@@ -143,6 +143,17 @@ Bridge(MainActivity a) {
         a.startActivity(chooser);
     }
 
+    /** Shares any text, for example a mesh radio message into the Meshtastic app. */
+    @JavascriptInterface
+    public void shareText(String text, String title) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, text);
+        Intent chooser = Intent.createChooser(send, title == null || title.isEmpty() ? "Share" : title);
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        a.startActivity(chooser);
+    }
+
     /** Opens Android's print screen for the page. Its print layout shows only the pay-me cards. */
     @JavascriptInterface
     public void print(String title) {

@@ -71,7 +71,11 @@ a visit, and Onion Browser can't keep a copy at all. Test it in airplane mode no
   don't agree with each other. Online, the server's real amounts replace what the radio said.
 - **Wait for the answer** before paying again. Ask for your coins again before each payment,
   so you don't try to spend the same coin twice.
-- **The Android app** doesn't have the mesh screen yet; use the web wallet in Chrome.
+- **The Android app** (More > "No internet? Pay over mesh radio") runs its own node, so its wallet
+  already knows its coins: it makes and signs the payment itself and only sends the `FIRC T`
+  lines, never `FIRC U`, so fake coin lists can't reach it. It keeps the payment and also sends
+  it over the internet once the phone is back online. It warns when an `ok` answer has the
+  wrong payment number. The radio code is `assets/mesh.js`, an identical copy of the web wallet's.
 
 ## For developers
 

@@ -60,6 +60,11 @@
   .paid-title { font-size:15px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; color:var(--ok); }
   .paid-amt { font-size:34px; font-weight:300; margin:4px 0; }
   /* pay-me card screen, and printing only the sheet of cards (10 per page, 3.5 x 2 in each) */
+  /* mesh radio */
+  textarea { width:100%; min-height:90px; resize:vertical; background:#0d0d0d; color:var(--text); border:1px solid #333; border-radius:4px; padding:10px; font:14px/1.4 monospace; margin-top:8px; outline:none; }
+  textarea:focus { border-color:var(--fire); }
+  .mline-n { color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; margin-top:14px; }
+  .mline { background:#0d0d0d; border:1px solid #2a2a2a; border-radius:4px; padding:8px 10px; margin-top:6px; font-family:monospace; font-size:13px; word-break:break-all; }
   #paycard { position:fixed; inset:0; background:var(--bg); z-index:9; display:none; overflow-y:auto; padding:0 14px 40px; }
   .pc-img { width:100%; display:block; border-radius:6px; background:#fff; margin:6px 0 14px; }
   #printSheet { display:none; }
@@ -257,6 +262,45 @@
     <div class="msg" id="sendMsg"></div>
   </div>
   <div class="note">Sending is final. Check the address before you tap Send.</div>
+  <button class="link" onclick="openMesh(true)" style="width:100%">No internet? Pay over mesh radio</button>
+</div>
+
+<!-- ===================== MESH RADIO (no internet) ===================== -->
+<div class="screen" id="scr-mesh">
+  <div class="back"><button class="alt" onclick="tab('more')">&larr; Back</button><h1>Pay over mesh radio</h1></div>
+  <div class="card">
+    <div class="sub" style="margin:0">For when there's no internet. You need the Meshtastic app with a radio, and a FierCoin gateway within radio reach (see the guide). Your phone makes and signs the payment itself. You copy a few short messages into the Meshtastic app.</div>
+    <div class="sub" id="meshNet"></div>
+  </div>
+  <div class="card" id="meshForm">
+    <h2>1. Who and how much</h2>
+    <button onclick="startScan('mesh')">Scan QR code</button>
+    <div class="label" style="margin-top:14px">Send to</div>
+    <div class="sendrow">
+      <input id="meshTo" placeholder="firc1..." autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="alt" onclick="pasteAddr('meshTo', 'meshMsg')">Paste</button>
+    </div>
+    <div class="label" style="margin-top:14px">Amount (FIRC)</div>
+    <div class="sendrow">
+      <input id="meshAmt" placeholder="0" inputmode="decimal">
+      <button class="alt" onclick="meshMax()">Max</button>
+    </div>
+    <div class="sub">You can send: <b id="meshCan" style="color:var(--text)">0</b> FIRC</div>
+    <button onclick="meshMake()">Make the radio messages</button>
+    <div class="msg" id="meshMsg"></div>
+  </div>
+  <div class="card hidden" id="meshOut">
+    <h2>2. Send these messages</h2>
+    <div class="sub" style="margin:0">In the Meshtastic app, send each message below, in order, on the gateway's channel.</div>
+    <div id="meshLines"></div>
+    <div class="msg" id="meshCopied"></div>
+    <h2 style="margin-top:18px">3. Check the gateway's answer</h2>
+    <div class="sub" style="margin:0">Paste the gateway's answer here. It starts with "FIRC ok" or "FIRC err".</div>
+    <textarea id="meshRes" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="FIRC ok …"></textarea>
+    <button class="alt" onclick="meshReadResult()">Check the answer</button>
+    <div class="msg" id="meshDone"></div>
+    <button class="alt" onclick="meshNew()">Make another payment</button>
+  </div>
 </div>
 
 <!-- ===================== RECEIVE ===================== -->
@@ -296,6 +340,11 @@
     <button onclick="addNode()">Connect</button>
     <div class="nodes" id="nodes"></div>
     <div class="note" id="connInfo"></div>
+  </div></details>
+
+  <details id="dMesh"><summary>No internet? Pay over mesh radio</summary><div class="inner">
+    <div class="note" style="margin-top:0">Pay with no internet, through Meshtastic radios and a FierCoin gateway within radio reach. Your phone makes and signs the payment itself. The guide shows how to get set up.</div>
+    <button onclick="openMesh()">Pay over mesh radio</button>
   </div></details>
 
   <details><summary>Explorer</summary><div class="inner">
@@ -377,6 +426,7 @@
 <script src="jsQR.js"></script>
 <script src="qrcode.js"></script>
 <script src="fierpay.js"></script>
+<script src="mesh.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let ready = false, mining = false, polling = null, peerCount = 0, spendable = 0, startedAt = 0;
@@ -408,7 +458,7 @@ function duration(sec) {
 function tab(name) {
   if (name !== 'receive') charge = null; // leaving the Receive screen ends a charge
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === 'scr-' + name);
-  const navName = (name === 'send' || name === 'receive') ? 'home' : name;
+  const navName = (name === 'send' || name === 'receive') ? 'home' : name === 'mesh' ? 'more' : name;
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.id === 'tab-' + navName);
   $('actionBar').classList.toggle('hidden', !(name === 'home' || name === 'history'));
   window.scrollTo(0, 0);
@@ -497,6 +547,8 @@ function refresh() {
   try {
     blocks = call('getblockchaininfo').blocks;
     peerCount = call('getconnectioncount');
+    $('meshNet').textContent = peerCount > 0 ? 'You’re online right now, so the payment also goes out over the internet.' : 'No internet right now: the radio messages are how this payment gets out.';
+    resendRadio();
     const pill = $('pill');
     if (peerCount > 0) { pill.className = 'pill ok'; pill.textContent = '● ' + peerCount + (peerCount === 1 ? ' peer' : ' peers'); }
     else { pill.className = 'pill'; pill.textContent = 'Connecting…'; }
@@ -510,7 +562,7 @@ function refresh() {
     const b = call('getbalances', [], true).mine;
     spendable = b.trusted;
     $('bal').innerHTML = esc(fmt(b.trusted)) + '<span class="unit">FIRC</span>';
-    $('canSend').textContent = fmt(b.trusted);
+    $('canSend').textContent = $('meshCan').textContent = fmt(b.trusted);
     all = call('listtransactions', ['*', 200], true);
     gotTxs = true;
     const waiting = all.filter(t => t.category === 'immature');
@@ -649,9 +701,10 @@ function renderSetup() {
 }
 
 // ---------- receive ----------
-function pasteAddr() {
-  if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { $('sendTo').value = t.trim(); }, () => show('sendMsg', 'Press and hold in the box, then tap Paste.', false));
-  else show('sendMsg', 'Press and hold in the box, then tap Paste.', false);
+function pasteAddr(input, msg) {
+  input = input || 'sendTo'; msg = msg || 'sendMsg';
+  if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { $(input).value = t.trim(); }, () => show(msg, 'Press and hold in the box, then tap Paste.', false));
+  else show(msg, 'Press and hold in the box, then tap Paste.', false);
 }
 function copyAddr() {
   Fier.copy($('addr').textContent); show('recvMsg', 'Copied! Paste it to whoever is paying you.');
@@ -778,7 +831,7 @@ function sendCoins() {
   try { valid = call('validateaddress', [to]).isvalid; } catch (e) {}
   if (!valid) { show('sendMsg', 'That is not a FierCoin address. It should start with firc1.', false); return; }
   if (amt > spendable + 1e-9) {
-    show('sendMsg', 'You can send up to ' + fmt(spendable) + ' FIRC right now. Mined coins have to wait (see History) before you can send them.', false);
+    show('sendMsg', 'You can send up to ' + fmt(spendable) + ' FIRC right now. Mined coins have to wait (see Transactions) before you can send them.', false);
     return;
   }
   const all = sendAll && Math.abs(amt - spendable) < 1e-8;
@@ -786,10 +839,100 @@ function sendCoins() {
   try {
     if (!unlockIfNeeded()) return;
     call('sendtoaddress', all ? [to, amt, '', '', true] : [to, amt], true);
-    show('sendMsg', '✅ Sent! It shows in History and is confirmed in a few minutes.');
+    show('sendMsg', '✅ Sent! It shows in Transactions and is confirmed in a few minutes.');
     $('sendTo').value = ''; $('sendAmt').value = ''; sendAll = false;
     refresh();
   } catch (e) { show('sendMsg', 'Not sent: ' + (e.message || e), false); }
+}
+
+// ---------- mesh radio (no internet) ----------
+// This phone's own wallet makes and signs the payment, with no internet, and keeps it.
+// mesh.js (the same file as the web wallet's) turns it into short "FIRC T" lines that the
+// person copies into the Meshtastic app. A gateway with internet passes the payment on.
+let meshPending = null, meshAll = false;
+function openMesh(fromSend) {
+  if (fromSend) { meshNew(); $('meshTo').value = $('sendTo').value; $('meshAmt').value = $('sendAmt').value; meshAll = sendAll; }
+  tab('mesh');
+}
+function meshMax() { $('meshAmt').value = String(Math.round(spendable * 1e8) / 1e8); meshAll = true; }
+function meshNew() {
+  meshPending = null;
+  $('meshOut').classList.add('hidden'); $('meshForm').classList.remove('hidden');
+  for (const id of ['meshMsg', 'meshCopied', 'meshDone']) $(id).style.display = 'none';
+}
+function meshMake() {
+  const to = $('meshTo').value.trim(), sats = toSats($('meshAmt').value);
+  if (!to) return show('meshMsg', 'Scan their QR code or type their address first.', false);
+  let valid = false;
+  try { valid = call('validateaddress', [to]).isvalid; } catch (e) {}
+  if (!valid) return show('meshMsg', 'That is not a FierCoin address. It should start with firc1.', false);
+  if (!(sats >= 10000)) return show('meshMsg', 'Type how much FIRC to send (at least 0.0001).', false);
+  const amt = sats / 1e8;
+  if (amt > spendable + 1e-9) return show('meshMsg', 'You can send up to ' + fmt(spendable) + ' FIRC right now. Mined coins have to wait (see Transactions) before you can send them.', false);
+  const all = meshAll && Math.abs(amt - spendable) < 1e-8;
+  if (!confirm('Pay ' + fmt(amt) + ' FIRC' + (all ? ' (everything, minus a tiny fee)' : '') + ' to\n\n' + to + '\n\nover the mesh radio? This can\'t be undone.')) return;
+  let hex, lines, txid;
+  try {
+    if (!unlockIfNeeded()) return;
+    const made = call('walletcreatefundedpsbt', [[], [{ [to]: amt }], 0, all ? { subtractFeeFromOutputs: [0] } : {}], true);
+    const signed = call('walletprocesspsbt', [made.psbt], true);
+    const fin = call('finalizepsbt', [signed.psbt]);
+    if (!fin.complete) throw { message: 'The wallet couldn’t sign it. If your wallet has a password, try again and type it.' };
+    hex = fin.hex;
+    lines = FIRCMesh.paymentLines(hex); // too big for the radio: it stops here, before anything is sent
+    txid = call('sendrawtransaction', [hex]); // the phone keeps it, and sends it over the internet too whenever it's online
+  } catch (e) { return show('meshMsg', 'Not made: ' + (e.message || e), false); }
+  meshPending = { id: lines[0].split(' ')[2], txid };
+  rememberRadio(txid, hex);
+  const box = $('meshLines'); box.innerHTML = '';
+  lines.forEach((line, i) => {
+    const n = document.createElement('div'); n.className = 'mline-n'; n.textContent = 'Message ' + (i + 1) + ' of ' + lines.length;
+    const t = document.createElement('div'); t.className = 'mline'; t.textContent = line;
+    const row = document.createElement('div'); row.className = 'row2';
+    const copy = document.createElement('button'); copy.className = 'alt'; copy.textContent = 'Copy';
+    copy.onclick = () => { Fier.copy(line); show('meshCopied', 'Copied message ' + (i + 1) + ' of ' + lines.length + '. Paste it in the Meshtastic app and send it.'); };
+    const share = document.createElement('button'); share.className = 'alt'; share.textContent = 'Share';
+    share.onclick = () => Fier.shareText(line, 'Send it with Meshtastic');
+    row.appendChild(copy); row.appendChild(share);
+    box.appendChild(n); box.appendChild(t); box.appendChild(row);
+  });
+  $('meshRes').value = ''; $('meshCopied').style.display = 'none'; $('meshDone').style.display = 'none';
+  $('meshForm').classList.add('hidden'); $('meshOut').classList.remove('hidden');
+  $('meshTo').value = ''; $('meshAmt').value = ''; meshAll = false;
+  window.scrollTo(0, 0);
+  refresh();
+}
+function meshReadResult() {
+  const p = meshPending, r = p && FIRCMesh.parseResult($('meshRes').value, p.id);
+  if (!r) return show('meshDone', 'That isn’t the gateway’s answer for this payment. Look for "FIRC ok ' + (p ? p.id : '') + '".', false);
+  const later = 'Your phone keeps this payment and sends it over the internet by itself once it’s back online. You can also send the same messages again.';
+  if (r.conflict) return show('meshDone', 'You got both "sent" and "not sent" answers for this payment, so someone may be faking them. ' + later, false);
+  if (r.ok && r.txid.toLowerCase() !== p.txid) return show('meshDone', 'This "sent" answer has the wrong payment number, so it may be fake. ' + later, false);
+  if (r.ok) return show('meshDone', '✅ Sent! It will confirm in about 2.5 minutes. Payment number: ' + r.txid);
+  show('meshDone', 'The gateway says it was not sent: ' + r.message.replace(/[.!?]?$/, '.') + ' ' + later, false);
+}
+// Radio payments stay on this phone until they're in a block. Back online, the phone sends them out too.
+function radioKey() { return 'radio:' + W(); }
+function radioList() { try { return JSON.parse(localStorage.getItem(radioKey())) || []; } catch (e) { return []; } }
+function rememberRadio(txid, hex) {
+  const list = radioList().filter(p => p.txid !== txid); list.push({ txid, hex });
+  localStorage.setItem(radioKey(), JSON.stringify(list.slice(-20)));
+}
+let radioSentAt = 0;
+function resendRadio() {
+  if (peerCount < 1 || Date.now() - radioSentAt < 10 * 60 * 1000) return;
+  const list = radioList();
+  if (!list.length) return;
+  radioSentAt = Date.now();
+  const keep = [];
+  for (const p of list) {
+    let conf;
+    try { conf = call('gettransaction', [p.txid], true).confirmations; } catch (e) { continue; } // no longer in this wallet
+    if (conf !== 0) continue; // in a block (or replaced): done
+    try { call('sendrawtransaction', [p.hex]); } catch (e) {}
+    keep.push(p);
+  }
+  localStorage.setItem(radioKey(), JSON.stringify(keep));
 }
 
 // ---------- connect ----------
@@ -969,8 +1112,10 @@ function exSearch() {
 }
 
 // ---- QR scanning ----
-let scanStream = null, scanTimer = null;
+let scanStream = null, scanTimer = null, scanFor = 'send'; // 'send' or 'mesh': which screen the scan fills in
 function handleQr(text) {
+  const to = scanFor === 'mesh' ? 'meshTo' : 'sendTo', amt = scanFor === 'mesh' ? 'meshAmt' : 'sendAmt', msg = scanFor === 'mesh' ? 'meshMsg' : 'sendMsg';
+  const button = scanFor === 'mesh' ? 'Make the radio messages' : 'Send';
   text = (text || '').trim();
   let addr = text, amount = '';
   const m = text.match(/^[a-z]+:(.*)$/i);
@@ -984,14 +1129,16 @@ function handleQr(text) {
   addr = addr.replace(/^\/\//, '').trim();
   let valid = false;
   try { valid = call('validateaddress', [addr]).isvalid; } catch (e) {}
-  if (!valid) { show('sendMsg', 'That QR code is not a FierCoin address: ' + text.slice(0, 60), false); return; }
-  $('sendTo').value = addr;
-  if (amount) $('sendAmt').value = amount;
-  show('sendMsg', amount ? 'Scanned! Address and amount filled in. Check them, then tap Send.' : 'Scanned! Now type the amount and tap Send.');
+  if (!valid) { show(msg, 'That QR code is not a FierCoin address: ' + text.slice(0, 60), false); return; }
+  $(to).value = addr;
+  if (amount) $(amt).value = amount;
+  show(msg, amount ? 'Scanned! Address and amount filled in. Check them, then tap ' + button + '.' : 'Scanned! Now type the amount and tap ' + button + '.');
 }
-function startScan() {
+function startScan(target) {
+  scanFor = target === 'mesh' ? 'mesh' : 'send';
+  const msg = scanFor === 'mesh' ? 'meshMsg' : 'sendMsg';
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    show('sendMsg', 'The camera is not available here. Use "scan a picture" instead.', false); return;
+    show(msg, 'The camera is not available here. Type or paste the address instead.', false); return;
   }
   navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
     .then(stream => {
@@ -1000,7 +1147,7 @@ function startScan() {
       $('scanner').style.display = 'flex';
       scanTimer = setInterval(scanFrame, 250);
     })
-    .catch(e => show('sendMsg', 'Could not open the camera (' + (e.name || e) + '). Allow camera access for FierCoin in your phone Settings, or use "scan a picture".', false));
+    .catch(e => show(msg, 'Could not open the camera (' + (e.name || e) + '). Allow camera access for FierCoin in your phone Settings, or type or paste the address.', false));
 }
 function scanFrame() {
   const v = $('scanVideo');
@@ -1017,6 +1164,7 @@ function stopScan() {
   $('scanner').style.display = 'none';
 }
 function scanPicture(input) {
+  scanFor = 'send'; // the picture option is on the Send screen
   const f = input.files && input.files[0]; input.value = '';
   if (!f) return;
   const img = new Image();
