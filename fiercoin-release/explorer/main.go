@@ -407,14 +407,17 @@ func pause() {
 // ---------- web server ----------
 
 var (
-	reHex64  = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
-	reNumber = regexp.MustCompile(`^[0-9]{1,9}$`)
-	reAddr   = regexp.MustCompile(`^[0-9A-Za-z]{20,100}$`)
+	reHex64   = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+	reNumber  = regexp.MustCompile(`^[0-9]{1,9}$`)
+	reAddr    = regexp.MustCompile(`^[0-9A-Za-z]{20,100}$`)
+	reHexOnly = regexp.MustCompile(`^[0-9a-f]+$`)
 )
 
 type server struct {
-	rpc *rpcClient
-	ix  *index
+	rpc    *rpcClient
+	ix     *index
+	vaults *vaultBook   // coin vaults (vault.go)
+	mtp    func() int64 // the network's median time; replaced in tests
 }
 
 func writeJSON(w http.ResponseWriter, v interface{}) {
@@ -443,10 +446,14 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	s.ix.mu.RLock()
 	supply, indexed := s.ix.supply, len(s.ix.blocks)
 	s.ix.mu.RUnlock()
+	mtn, _ := info["mediantime"].(json.Number)
+	mt, _ := mtn.Int64()
+	_, locked := s.vaultRows(mt, "", false)
 	writeJSON(w, map[string]interface{}{
 		"blocks": info["blocks"], "difficulty": info["difficulty"], "chain": info["chain"],
 		"peers": peers, "hashps": hashps, "mempool": mempool["size"],
 		"supply": float64(supply) / 1e8, "maxsupply": 84000000, "indexed": indexed - 1,
+		"mediantime": mt, "locked": float64(locked) / 1e8,
 	})
 }
 
@@ -535,6 +542,10 @@ func (s *server) address(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "Not a FierCoin address.")
 		return
 	}
+	var vault interface{}
+	if v, ok := s.vaults.get(a); ok {
+		vault = map[string]interface{}{"unlock": v.Unlock, "pubkey": v.Pubkey, "script": v.Script, "locked": v.Unlock >= s.medianTime()}
+	}
 	s.ix.mu.RLock()
 	defer s.ix.mu.RUnlock()
 	info := s.ix.addrs[a]
@@ -544,7 +555,7 @@ func (s *server) address(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 404, "That is not a FierCoin address.")
 			return
 		}
-		writeJSON(w, map[string]interface{}{"address": a, "balance": 0, "received": 0, "sent": 0, "txcount": 0, "txs": []txRef{}})
+		writeJSON(w, map[string]interface{}{"address": a, "balance": 0, "received": 0, "sent": 0, "txcount": 0, "txs": []txRef{}, "vault": vault})
 		return
 	}
 	txs := make([]txRef, 0, 100)
@@ -554,7 +565,7 @@ func (s *server) address(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{
 		"address": a, "balance": float64(info.Received-info.Sent) / 1e8,
 		"received": float64(info.Received) / 1e8, "sent": float64(info.Sent) / 1e8,
-		"txcount": len(info.Txs), "txs": txs,
+		"txcount": len(info.Txs), "txs": txs, "vault": vault,
 	})
 }
 
@@ -563,17 +574,23 @@ func (s *server) richlist(w http.ResponseWriter, r *http.Request) {
 	type row struct {
 		Address string  `json:"address"`
 		Balance float64 `json:"balance"`
+		Unlock  int64   `json:"unlock,omitempty"` // a coin vault: locked until then
 	}
 	rows := []row{}
 	for a, info := range s.ix.addrs {
 		if b := info.Received - info.Sent; b > 0 && !strings.HasPrefix(a, "(") {
-			rows = append(rows, row{a, float64(b) / 1e8})
+			rows = append(rows, row{Address: a, Balance: float64(b) / 1e8})
 		}
 	}
 	s.ix.mu.RUnlock()
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Balance > rows[j].Balance })
 	if len(rows) > 50 {
 		rows = rows[:50]
+	}
+	for i := range rows {
+		if v, ok := s.vaults.get(rows[i].Address); ok {
+			rows[i].Unlock = v.Unlock
+		}
 	}
 	writeJSON(w, rows)
 }
@@ -686,6 +703,11 @@ func main() {
 	mux.HandleFunc("/api/mempool", s.mempool)
 	mux.HandleFunc("/api/search", s.search)
 	s.addWalletAPI(mux)
+	hrp := "firc"
+	if *regtest {
+		hrp = "rfirc"
+	}
+	s.addVaultAPI(mux, newVaultBook(filepath.Join(*datadir, "vaults.json"), hrp))
 	if *welcome > 0 {
 		s.addWelcomeAPI(mux, *welcome, *welcomeWallet, *welcomeWork, *datadir)
 		fmt.Printf("Welcome coins: %g FIRC for each new wallet, paid from the node's %q wallet.\n", *welcome, *welcomeWallet)

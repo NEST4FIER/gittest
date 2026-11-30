@@ -111,6 +111,14 @@
   .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
   .stats div { background:#0d0d0d; border-radius:4px; padding:10px; } .stats b { display:block; font-size:20px; font-weight:500; }
   .warn { border-left:3px solid var(--warn); }
+  .vrow { border-top:1px solid var(--line); padding:12px 0 4px; }
+  .vrow:first-of-type { border-top:0; padding-top:4px; }
+  .vtop { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .vbal { font-size:26px; font-weight:300; margin:4px 0 0; }
+  .vbtns { display:flex; gap:8px; } .vbtns .btn { flex:1; }
+  .vqr { background:#fff; border-radius:6px; padding:10px; width:180px; margin:6px auto; display:none; }
+  .vqr svg { width:100%; height:auto; display:block; }
+  .vrow a { color:var(--fire); text-decoration:none; font-weight:600; }
   .overlay { position:fixed; inset:0; background:rgba(0,0,0,.9); display:none; align-items:center; justify-content:center; z-index:10; padding:20px; }
   .overlay.on { display:flex; }
   .overlay .card { width:100%; max-width:440px; }
@@ -322,6 +330,7 @@
     <button class="btn alt" onclick="startAdd('s-restore')">Add a wallet from 12 words</button>
   </div>
   <button class="btn alt" onclick="openMesh()">No internet? Pay over mesh radio</button>
+  <button class="btn alt" onclick="openVault()">Coin vault: lock coins until a date</button>
   <button class="btn alt" onclick="showWords()">Show my 12 words (backup)</button>
   <button class="btn alt" onclick="window.open('/', '_blank')">Open the FierCoin explorer</button>
   <button class="btn alt" onclick="window.open('https://nest4fier.github.io/gittest/fiercoin/', '_blank')">FierCoin website</button>
@@ -348,6 +357,25 @@
 </section>
 
 <!-- ===== Pop-ups ===== -->
+<section class="screen" id="s-vault">
+  <div class="card">
+    <h2>Coin vault</h2>
+    <p class="small" style="margin-top:0">Lock coins until a date you pick. Nobody can move them before then, not even you, and anyone can check the lock on the FierCoin explorer. It shows people you're in it for the long run.</p>
+    <p class="small">After the date, one tap moves them back to this wallet. Your 12 words open your vaults too, so keep them safe.</p>
+  </div>
+  <div class="card" id="vault-list"><span class="muted">Loading…</span></div>
+  <div class="card">
+    <h2>Make a vault</h2>
+    <div class="label">Locked until</div>
+    <input type="date" id="v-date">
+    <div class="label">Your password</div>
+    <input type="password" id="v-pass" autocomplete="current-password">
+    <button class="btn" id="v-make" onclick="makeVault()">Make my vault</button>
+    <p class="muted small">Making a vault doesn't move any coins. You put coins in it afterwards, from this wallet or any other.</p>
+  </div>
+  <button class="btn alt" onclick="tab('s-more')">Back</button>
+</section>
+
 <div class="overlay" id="ov-pass">
   <div class="card">
     <h2>Enter your password</h2>
@@ -547,6 +575,7 @@ function cancelAdd() { adding = false; $('welcome-back').style.display = 'none';
 let pendingName = '';
 async function saveWallet(words, pass, backedUp) {
   const k = FIRC.keyFromMnemonic(words, NET);
+  store('firc.vaultpub.' + k.address, FIRC.pubKey(k.priv)); // finds this wallet's coin vaults on any phone
   const list = allWallets();
   const have = list.find((w) => w.address === k.address);
   if (have) { toast('That wallet is already on this phone, as "' + (have.name || 'Wallet') + '".'); wallet = have; store('firc.wallet', JSON.stringify(wallet)); adding = false; $('welcome-back').style.display = 'none'; return openWallet(); }
@@ -795,7 +824,9 @@ async function doSend() {
     const k = FIRC.keyFromMnemonic(words, NET);
     p = FIRC.buildPayment({ utxos: spendable(), to, amount, sendAll: all, feeRate: FEE_RATE, priv: k.priv, net: NET });
   } catch (e) { return toast(e.message); }
-  $('cf-text').innerHTML = `Send <b>${fmt(p.amount)} FIRC</b> to<br><span class="addr" style="display:block;margin:8px 0">${esc(to)}</span>Network fee: ${fmt(p.fee)} FIRC`;
+  const vault = await vaultInfo(to);
+  $('cf-text').innerHTML = `Send <b>${fmt(p.amount)} FIRC</b> to<br><span class="addr" style="display:block;margin:8px 0">${esc(to)}</span>Network fee: ${fmt(p.fee)} FIRC` +
+    (vault ? `<br><br><b>This is a coin vault.</b> These coins can't be moved until ${esc(vaultDay(vault.unlock))}, not even by its owner.` : '');
   $('ov-confirm').classList.add('on');
   $('cf-ok').textContent = meshMode ? 'Show radio messages' : 'Send now';
   $('cf-ok').onclick = async () => {
@@ -808,6 +839,137 @@ async function doSend() {
       tab('s-home'); setTimeout(refresh, 1500);
     } catch (e) { toast(e.message, 6000); }
     $('send-btn').disabled = false;
+  };
+}
+
+// ---------- coin vault: coins locked until a date ----------
+// A vault is an address whose coins the network won't let anyone move before the unlock time
+// (FIRC.vaultScript in firc-lib.js). It's tied to this wallet's key, so the 12 words open it.
+// The server lists each vault (POST /api/vault), so the explorer shows the lock to everyone,
+// and a new phone can find its vaults again (GET /api/vaults?pubkey=).
+function vaultsKey() { return 'firc.vaults.' + wallet.address; }
+function myVaults() { try { return JSON.parse(store(vaultsKey())) || []; } catch (e) { return []; } }
+function saveVaults(list) { store(vaultsKey(), JSON.stringify(list)); }
+const vaultDay = (t) => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const isoDay = (d) => d.toISOString().slice(0, 10);
+// Is this address a coin vault (one of mine, or one the server knows)? {unlock} or null.
+async function vaultInfo(addr) {
+  const mine = myVaults().find((v) => v.address === addr);
+  if (mine) return mine;
+  if (meshMode) return null; // no internet
+  try { const d = await api('/address/' + encodeURIComponent(addr)); return d.vault || null; } catch (e) { return null; }
+}
+function openVault() {
+  const now = new Date(), year = new Date(), min = new Date(Date.now() + 2 * 86400000), max = new Date();
+  year.setUTCFullYear(now.getUTCFullYear() + 1); max.setUTCFullYear(now.getUTCFullYear() + 10);
+  $('v-date').value = isoDay(year); $('v-date').min = isoDay(min); $('v-date').max = isoDay(max);
+  $('v-pass').value = '';
+  show('s-vault');
+  renderVaults();
+}
+let vaultView = [];
+async function renderVaults() {
+  const list = myVaults(), pub = store('firc.vaultpub.' + wallet.address);
+  let mt = 0;
+  try {
+    if (pub) { // also the vaults this wallet made on another phone
+      const r = await api('/vaults?pubkey=' + pub);
+      mt = r.mediantime;
+      for (const v of r.vaults) if (!list.some((x) => x.address === v.address)) list.push({ address: v.address, script: v.script, unlock: v.unlock });
+      saveVaults(list);
+    } else mt = (await api('/status')).mediantime;
+  } catch (e) {}
+  const find = pub ? '' : '<button class="btn alt" onclick="findVaults()">Made vaults on another phone? Find them</button>';
+  if (!list.length) { $('vault-list').innerHTML = '<h2>Your vaults</h2><p class="muted small" style="margin:0">No vaults yet. Make one below.</p>' + find; return; }
+  list.sort((a, b) => a.unlock - b.unlock);
+  vaultView = await Promise.all(list.map(async (v) => {
+    let coins = [], err = false;
+    try { coins = (await api('/utxos/' + v.address)).utxos; } catch (e) { err = true; }
+    const ready = coins.filter((c) => c.height > 0), waiting = coins.filter((c) => !c.height);
+    return { ...v, coins: ready, total: ready.reduce((s, c) => s + c.value, 0), waiting: waiting.reduce((s, c) => s + c.value, 0), err };
+  }));
+  let h = '<h2>Your vaults</h2>';
+  vaultView.forEach((v, i) => {
+    const open = mt > v.unlock, days = Math.ceil((v.unlock * 1000 - Date.now()) / 86400000);
+    const status = open ? '<span class="pill ok">Unlocked</span>' : days > 0 ? `<span class="pill">${days.toLocaleString()} ${days === 1 ? 'day' : 'days'} left</span>` : '<span class="pill">Unlocks within the hour</span>';
+    h += `<div class="vrow"><div class="vtop"><b>${open ? 'Unlocked since' : 'Locked until'} ${esc(vaultDay(v.unlock))}</b>${status}</div>` +
+      `<div class="vbal">${v.err ? '…' : fmt(v.total)} <small class="muted">FIRC</small></div>` +
+      (v.waiting ? `<p class="small" style="margin:2px 0">+ ${fmt(v.waiting)} FIRC on the way (counts once it's in a block)</p>` : '') +
+      `<div class="addr small">${esc(v.address)}</div><div class="vqr" id="vqr-${i}"></div>` +
+      `<div class="vbtns"><button class="btn alt" onclick="vaultCopy(${i})">Copy address</button><button class="btn alt" onclick="vaultQr(${i})">QR code</button></div>` +
+      (open ? '' : `<button class="btn alt" onclick="vaultFill(${i})">Put coins in from this wallet</button>`) +
+      (open && v.total > 0 ? `<button class="btn" onclick="unlockVault(${i})">Move ${fmt(v.total)} FIRC to my wallet</button>` : '') +
+      `<p class="small" style="margin:6px 0 0"><a href="/#/address/${esc(v.address)}" target="_blank">See it on the explorer</a></p></div>`;
+  });
+  $('vault-list').innerHTML = h + find;
+}
+// Wallets added before coin vaults: the password gives the key the server knows the vaults by.
+async function findVaults() {
+  const pass = await askPass();
+  if (!pass) return;
+  try { store('firc.vaultpub.' + wallet.address, FIRC.pubKey(FIRC.keyFromMnemonic(await unlock(pass), NET).priv)); } catch (e) { return toast(e.message); }
+  await renderVaults();
+  toast(myVaults().length ? 'Found your vaults.' : 'No vaults found for this wallet.');
+}
+function vaultCopy(i) {
+  navigator.clipboard.writeText(vaultView[i].address).then(() => toast('Vault address copied.'), () => toast('Press and hold the address to copy it.'));
+}
+function vaultQr(i) {
+  const el = $('vqr-' + i);
+  if (el.style.display === 'block') { el.style.display = 'none'; return; }
+  const q = qrcode(0, 'M'); q.addData(FierPay.payUri(vaultView[i].address)); q.make();
+  el.innerHTML = q.createSvgTag(4, 0); el.style.display = 'block';
+}
+function vaultFill(i) { openSend(); $('to').value = vaultView[i].address; }
+async function makeVault() {
+  const day = $('v-date').value;
+  if (!day) return toast('Pick a date.');
+  const lockAt = Math.floor(Date.parse(day + 'T12:00:00Z') / 1000), now = Date.now() / 1000; // noon UTC that day
+  if (!(lockAt > now + 86400)) return toast('Pick a date at least 2 days from now.');
+  if (lockAt > now + 10 * 366 * 86400) return toast('Pick a date within 10 years.');
+  const pass = $('v-pass').value;
+  if (!pass) return toast('Type your password.');
+  let words;
+  try { words = await unlock(pass); } catch (e) { return toast(e.message); }
+  $('v-make').disabled = true;
+  try {
+    const pub = FIRC.pubKey(FIRC.keyFromMnemonic(words, NET).priv);
+    const script = FIRC.vaultScript(pub, lockAt), address = FIRC.vaultAddress(script, NET);
+    const r = await api('/vault', { script }); // the server lists it, so everyone can see the lock
+    if (r.address !== address) throw new Error('The server worked out a different vault address. Nothing was changed.');
+    store('firc.vaultpub.' + wallet.address, pub);
+    const list = myVaults();
+    if (!list.some((v) => v.address === address)) list.push({ address, script, unlock: lockAt });
+    saveVaults(list);
+    $('v-pass').value = '';
+    toast('Your vault is ready. Now put coins in it.', 4000);
+    await renderVaults();
+  } catch (e) { toast(e.message, 6000); }
+  $('v-make').disabled = false;
+}
+async function unlockVault(i) {
+  const v = vaultView[i];
+  const pass = await askPass();
+  if (!pass) return;
+  let words;
+  try { words = await unlock(pass); } catch (e) { return toast(e.message); }
+  let p;
+  try {
+    const k = FIRC.keyFromMnemonic(words, NET);
+    p = FIRC.buildVaultUnlock({ utxos: v.coins, script: v.script, priv: k.priv, to: wallet.address, feeRate: FEE_RATE, net: NET });
+  } catch (e) { return toast(e.message, 6000); }
+  $('cf-text').innerHTML = `Move <b>${fmt(p.amount)} FIRC</b> from your vault back to this wallet?<br>Network fee: ${fmt(p.fee)} FIRC`;
+  $('cf-ok').textContent = 'Move them';
+  $('ov-confirm').classList.add('on');
+  $('cf-ok').onclick = async () => {
+    closeOv('ov-confirm');
+    try {
+      await api('/broadcast', { hex: p.hex });
+      toast('Done. The coins are on their way back to your wallet.', 5000);
+      setTimeout(() => { renderVaults(); refresh(); }, 1500);
+    } catch (e) {
+      toast(/non-final/i.test(e.message) ? "Not yet: the network's clock hasn't reached the unlock time. Try again in an hour." : e.message, 7000);
+    }
   };
 }
 

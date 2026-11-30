@@ -72,3 +72,64 @@ export function buildPayment({ utxos, to, amount, sendAll, feeRate, priv, net = 
   tx.sign(privKey); tx.finalize();
   return { hex: tx.hex, txid: tx.id, fee: Number(fee), amount: Number(amount) };
 }
+
+// ---------- coin vaults: coins locked until a date ----------
+// A vault is paid to as P2WSH, with this script:
+//   <unlock time> OP_CHECKLOCKTIMEVERIFY OP_DROP <public key> OP_CHECKSIG
+// The network refuses any payment out of it before the unlock time; after that, only this key
+// can move the coins. The Explorer (explorer/vault.go) checks the same script.
+export function pubKey(priv) { return hex.encode(secp256k1.getPublicKey(hex.decode(priv), true)); }
+
+export function vaultScript(pubHex, unlock) {
+  const pub = hex.decode(pubHex);
+  if (pub.length !== 33 || (pub[0] !== 2 && pub[0] !== 3)) throw new Error('That is not a public key.');
+  if (!Number.isInteger(unlock) || unlock < 500000000 || unlock > 0xffffffff) throw new Error('The unlock time must be a date.');
+  const n = [];
+  for (let x = unlock; x > 0; x = Math.floor(x / 256)) n.push(x % 256);
+  if (n[n.length - 1] & 0x80) n.push(0); // keeps the number positive
+  return hex.encode(Uint8Array.from([n.length, ...n, 0xb1, 0x75, 0x21, ...pub, 0xac]));
+}
+
+// Reads a vault script back: {unlock, pubkey}, or throws.
+export function parseVault(scriptHex) {
+  const s = hex.decode(scriptHex);
+  const n = s[0];
+  if (!(n >= 1 && n <= 5) || s.length !== 1 + n + 3 + 33 + 1 || s[1 + n] !== 0xb1 || s[2 + n] !== 0x75 || s[3 + n] !== 0x21 || s[s.length - 1] !== 0xac) {
+    throw new Error('That is not a coin vault.');
+  }
+  let unlock = 0;
+  for (let i = n; i >= 1; i--) unlock = unlock * 256 + s[i];
+  return { unlock, pubkey: hex.encode(s.slice(4 + n, 37 + n)) };
+}
+
+export function vaultAddress(scriptHex, net = 'main') {
+  return btc.Address(NETWORKS[net]).encode({ type: 'wsh', hash: sha256(hex.decode(scriptHex)) });
+}
+
+// Moves everything in a vault to `to`, once the unlock time has passed.
+// utxos: [{txid, vout, value}] of the vault's address (value in satoshis).
+export function buildVaultUnlock({ utxos, script, priv, to, feeRate, net = 'main' }) {
+  const ws = hex.decode(script);
+  const { unlock, pubkey } = parseVault(script);
+  const privKey = hex.decode(priv);
+  if (hex.encode(secp256k1.getPublicKey(privKey, true)) !== pubkey) throw new Error('This vault belongs to a different wallet.');
+  const spk = btc.OutScript.encode({ type: 'wsh', hash: sha256(ws) });
+  const total = utxos.reduce((s, c) => s + BigInt(c.value), 0n);
+  const vsize = 11 + 72 * utxos.length + 31; // each input: 41 bytes, plus (signature + script) / 4
+  const fee = BigInt(Math.ceil(vsize * feeRate));
+  const amount = total - fee;
+  if (!utxos.length || amount <= 1000n) throw new Error('Not enough FIRC in the vault to pay the network fee.');
+  // The lock time must reach the unlock time, and the inputs must not be "final" (sequence below
+  // 0xffffffff), or the network ignores the lock time and the vault's check fails.
+  const tx = new btc.Transaction({ lockTime: unlock, allowUnknownInputs: true });
+  for (const c of utxos) {
+    tx.addInput({ txid: c.txid, index: c.vout, sequence: 0xfffffffe, witnessUtxo: { script: spk, amount: BigInt(c.value) } });
+  }
+  tx.addOutput({ script: addressScript(to, net), amount });
+  utxos.forEach((c, i) => {
+    const hash = tx.preimageWitnessV0(i, ws, btc.SigHash.ALL, BigInt(c.value));
+    const sig = secp256k1.sign(hash, privKey).toDERRawBytes(); // low-S, deterministic (RFC 6979)
+    tx.updateInput(i, { finalScriptWitness: [Uint8Array.from([...sig, btc.SigHash.ALL]), ws] }, true);
+  });
+  return { hex: tx.hex, txid: tx.id, fee: Number(fee), amount: Number(amount) };
+}
