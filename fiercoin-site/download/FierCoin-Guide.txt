@@ -147,12 +147,23 @@ Apple doesn't allow mining apps in the App Store, so FierCoin for iPhone is a we
 - New phone? Add the web app to its Home Screen the same way, then tap "I already have 12 words".
 
 
+WELCOME COINS (phone apps)
+--------------------------
+A new wallet can get 25 FIRC for free, once, so you can try a payment before you mine anything.
+On the "Balance" tab, tap "Get my 25 free FIRC". Your phone does a few seconds of work first
+(that keeps robots from taking the gift), and then the coins are on their way.
+- One gift per wallet. The offer only shows while the FierCoin server has coins to give.
+- The coins come from the FierCoin server's "welcome" wallet. The server fills it by mining
+  when nobody else is.
+
+
 LETTING FRIENDS JOIN
 --------------------
 There's nothing to set up, on your side or theirs:
 1. Send them to the FierCoin website (or send them this guide).
 2. They install FierCoin on their PC or phone and open it.
 That's all. They're on the same network as you, so you can send each other coins right away.
+On a phone, their new wallet can get 25 FIRC to try it out (see WELCOME COINS).
 (No IP addresses, no "port forwarding" and no "addnode" lines are needed any more.)
 
 
@@ -313,6 +324,9 @@ HONEST WARNINGS
 - It is not on exchanges, in MetaMask, or on Uniswap. It has its own wallets (the FierCoin apps).
 - Litecoin mining machines ("ASICs") also use Scrypt. If someone points one at FierCoin, they
   could win most blocks. Hourly difficulty adjustment keeps the network working if they leave.
+- When few people are mining, payments take longer to confirm. If no block has been found for
+  10 minutes, the FierCoin server mines one, so payments still go through, just more slowly
+  (often 15 to 30 minutes at quiet times).
 - Some antivirus programs flag ANY program that can mine. If yours does, it's because of the miner.
 - Keep your wallet backup and password safe. Nobody, including me, can recover lost coins.
 
@@ -334,6 +348,9 @@ Address formats:     firc1... (bech32), F... (legacy), f... (script)
 Genesis message:     "FierCoin 13/Nov/2026 Regaining our democracy in the USA"
 Genesis block hash:  71be9b5072981f23c2eeac18ffc20d99cabc31b82ff7cf23353c9ef6cae5a2b3
 Built-in miner:      setgenerate / getgenerate commands, or gen=1 in the config file
+Quiet times:         after 10 minutes with no new block, the main server mines with one
+                     low-priority thread, and stops when anyone else finds a block
+Welcome coins:       25 FIRC once per new wallet, from the main server (/api/welcome)
 Explorer:            https://68-183-155-121.sslip.io/  (or http://68.183.155.121)
 iPhone web app:      https://68-183-155-121.sslip.io/wallet/
 Website:             https://nest4fier.github.io/gittest/fiercoin/

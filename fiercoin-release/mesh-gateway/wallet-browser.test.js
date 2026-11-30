@@ -9,6 +9,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 const V = require('./test-vectors.json');
 
 const WEB = path.join(__dirname, '../explorer/web');
@@ -22,6 +23,30 @@ function findBrowser() {
   return c.find((p) => p && fs.existsSync(p));
 }
 
+// The stand-in server's welcome coins (S.welcome = {bits, paid: [], available}), checked like
+// the real ones (explorer/welcome.go): the work is checked here with Node's own SHA-256.
+const zeroBits = (h) => { let n = 0; for (const x of h) { if (x) return n + Math.clz32(x) - 24; n += 8; } return n; };
+function welcomeApi(S, req, res) {
+  const W = S.welcome, send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
+  if (!W) return send(200, { enabled: false });
+  if (req.method === 'GET') {
+    W.challenge = Math.floor(Date.now() / 1000) + '.' + crypto.randomBytes(8).toString('hex') + '.' + crypto.randomBytes(16).toString('hex');
+    return send(200, { enabled: true, available: W.available !== false, amount: 25, bits: W.bits, challenge: W.challenge });
+  }
+  let body = '';
+  req.on('data', (d) => { body += d; });
+  req.on('end', () => {
+    const j = JSON.parse(body);
+    W.contentType = req.headers['content-type'];
+    const h = crypto.createHash('sha256').update(j.challenge + '|' + j.address + '|' + j.nonce).digest();
+    if (j.challenge !== W.challenge || !/^[0-9]{1,20}$/.test(j.nonce) || zeroBits(h) < W.bits) return send(400, { error: "That proof of work isn't right." });
+    W.challenge = null; // works once
+    if (W.paid.includes(j.address)) return send(409, { error: 'This wallet already got its welcome coins.' });
+    W.paid.push(j.address);
+    send(200, { txid: 'ee'.repeat(32), amount: 25 });
+  });
+}
+
 // A stand-in FierCoin server: the wallet files plus a tiny API. `S` changes how it behaves:
 // S.down = 502 for every wallet file (like Caddy with the Explorer stopped), S.slowMs = answer
 // wallet files late, S.apiDown = no live data (no internet), S.version = a marker put into index.html, S.utxos = the online coin list.
@@ -30,6 +55,7 @@ function startServer(S = {}) {
   const srv = http.createServer((req, res) => {
     calls.push(req.url);
     if (S.apiDown && req.url.startsWith('/api/')) { res.writeHead(502); return res.end(); }
+    if (req.url === '/api/welcome') return welcomeApi(S, req, res);
     if (req.url === '/api/status') return res.end(JSON.stringify({ blocks: 100, hashps: 1 }));
     if (req.url.startsWith('/api/utxos/')) return res.end(JSON.stringify({ tip: 100, utxos: S.utxos || [] }));
     if (req.url.startsWith('/api/')) { res.writeHead(404); return res.end('{}'); }
@@ -234,8 +260,8 @@ test('fake radio answers: changed amounts, forged "not sent", mixed answers, coi
   });
 });
 
-test('the pay-me card and mesh radio code is the same in the web wallet and the Android app', () => {
-  for (const f of ['fierpay.js', 'mesh.js']) {
+test('the pay-me card, mesh radio and welcome coins code is the same in the web wallet and the Android app', () => {
+  for (const f of ['fierpay.js', 'mesh.js', 'welcome.js']) {
     const web = fs.readFileSync(path.join(WEB, 'wallet', f));
     const app = fs.readFileSync(path.join(__dirname, '../android-app/assets', f));
     assert.ok(web.equals(app), `copy explorer/web/wallet/${f} to android-app/assets/${f}`);
@@ -269,6 +295,9 @@ function androidStandIn(pay) {
   };
   window.__st = st;
   window.confirm = () => true;
+  // The app asks the real FierCoin server for welcome coins: here that goes to a stand-in, or nowhere.
+  const realFetch = window.fetch;
+  window.fetch = (u, o) => realFetch.call(window, String(u).replace('https://68-183-155-121.sslip.io', window.__welcomeServer || 'http://127.0.0.1:9'), o);
   window.Fier = { activeWallet: () => 'phone', setActiveWallet: () => {}, rpc, walletRpc: rpc, running: () => true, start: () => {}, stop: () => {},
     cpuCount: () => 4, lastError: () => '', nodes: () => '', addNode: () => {}, removeNode: () => {}, copy: () => {}, share: () => {}, shareText: () => {},
     openUrl: () => {}, backup: () => '', restoreWallet: () => '', batterySettings: () => {}, print: () => {}, saveImage: () => '', assetDataUrl: () => '' };
@@ -304,6 +333,76 @@ test('Android app: pays over the mesh radio with its own wallet, with no interne
     assert.equal(await b.evaluate('__st.sent'), 2);
   } finally {
     b.close();
+  }
+});
+
+test('welcome.js does the same work as the server (same SHA-256, any length)', async () => {
+  const FW = require('../explorer/web/wallet/welcome.js');
+  // The vector explorer/welcome_test.go checks too.
+  assert.equal(FW.hashHex('1700000000.0011223344556677.0123456789abcdef0123456789abcdef', 'firc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh', 12345),
+    '2b848e4780fde664f3059479a274432ff7ca68321bed05344a5d465fb8f45a2c');
+  // Every length around the 64-byte blocks, and short and long nonces.
+  for (let len = 0; len < 150; len++) {
+    const c = crypto.randomBytes(80).toString('hex').slice(0, len);
+    for (const n of [0, 9, 12345, 4294967296, 99999999999999]) {
+      assert.equal(FW.hashHex(c, 'firc1q', n), crypto.createHash('sha256').update(c + '|firc1q|' + n).digest('hex'), `length ${len}, nonce ${n}`);
+    }
+  }
+  const nonce = await FW.solve('1.2.3', 'firc1qtest', 14);
+  assert.ok(zeroBits(crypto.createHash('sha256').update('1.2.3|firc1qtest|' + nonce).digest()) >= 14);
+});
+
+test('welcome coins in the web wallet: one gift per wallet, after a little work', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const S = { welcome: { bits: 12, paid: [] } };
+  await withWallet(S, async (b) => {
+    await b.evaluate(`(async () => { show('s-restore'); $('r-words').value = '${WORDS}'; $('r-pass').value = 'secret1'; await restore(); })()`);
+    const addr = V.coins.address;
+    await until(b.evaluate, "$('wl-card').style.display === 'block'", 'the welcome offer');
+    assert.equal(await b.evaluate("$('wl-btn').textContent"), 'Get my 25 free FIRC');
+    await b.shot('5-welcome');
+    await b.evaluate('claimWelcome()');
+    assert.match(await b.evaluate("$('wl-text').textContent"), /^25 FIRC are on the way/);
+    assert.deepEqual(S.welcome.paid, [addr]);
+    assert.equal(S.welcome.contentType, 'text/plain', 'a simple request, so no CORS preflight is needed');
+    // Done once: no offer again for this wallet.
+    await b.evaluate('checkWelcome()');
+    assert.equal(await b.evaluate("$('wl-card').style.display"), 'none');
+    // The same wallet on another phone: the server says no, and the button goes away.
+    await b.evaluate(`store('firc.welcome.${addr}', null); checkWelcome()`);
+    await until(b.evaluate, "$('wl-card').style.display === 'block'", 'the welcome offer again');
+    await b.evaluate('claimWelcome()');
+    assert.match(await b.evaluate("$('wl-text').textContent"), /already got its welcome coins/);
+    assert.equal(await b.evaluate("$('wl-btn').style.display"), 'none');
+    assert.equal(await b.evaluate(`store('firc.welcome.${addr}')`), 'done');
+    assert.equal(S.welcome.paid.length, 1);
+    // The pot is empty: no offer.
+    S.welcome.available = false;
+    await b.evaluate(`store('firc.welcome.${addr}', null); checkWelcome()`);
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(await b.evaluate("$('wl-card').style.display"), 'none');
+  });
+});
+
+test('Android app: welcome coins from the FierCoin server', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const S = { welcome: { bits: 12, paid: [] } };
+  const { srv, port } = await startServer(S);
+  const b = await launch(exe);
+  try {
+    await b.page('Page.enable');
+    await b.page('Page.addScriptToEvaluateOnNewDocument', { source: `window.__welcomeServer = 'http://127.0.0.1:${port}'; (${androidStandIn})(${JSON.stringify(V.payment)})` });
+    await b.page('Page.navigate', { url: 'file://' + path.join(__dirname, '../android-app/assets/index.html') });
+    await until(b.evaluate, "typeof claimWelcome === 'function' && !$('wlCard').classList.contains('hidden')", 'the welcome offer');
+    assert.equal(await b.evaluate("$('wlBtn').textContent"), 'Get my 25 free FIRC');
+    await b.evaluate('claimWelcome()');
+    assert.match(await b.evaluate("$('wlText').textContent"), /^25 FIRC are on the way/);
+    assert.deepEqual(S.welcome.paid, ['firc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh']);
+    assert.equal(await b.evaluate("localStorage.getItem('welcome:phone')"), 'ee'.repeat(32));
+    await b.evaluate('checkWelcome()');
+    assert.ok(await b.evaluate("$('wlCard').classList.contains('hidden')"));
+  } finally {
+    b.close();
+    srv.close();
+    srv.closeAllConnections();
   }
 });
 

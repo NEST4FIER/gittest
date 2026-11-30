@@ -611,6 +611,9 @@ func main() {
 	listen := flag.String("listen", ":8080", "address and port for the explorer website")
 	regtest := flag.Bool("regtest", false, "use the local test network (for developers)")
 	noBrowser := flag.Bool("nobrowser", false, "don't open the web browser")
+	welcome := flag.Float64("welcome", 0, "give this many FIRC to each new wallet that asks for welcome coins (0 = off; only for a public server with a funded wallet)")
+	welcomeWallet := flag.String("welcomewallet", "welcome", "the node's wallet that pays the welcome coins")
+	welcomeWork := flag.Int("welcomework", 20, "proof of work asked before paying welcome coins (bits; each one doubles it)")
 	flag.Parse()
 	log.SetFlags(log.Ltime)
 
@@ -683,6 +686,12 @@ func main() {
 	mux.HandleFunc("/api/mempool", s.mempool)
 	mux.HandleFunc("/api/search", s.search)
 	s.addWalletAPI(mux)
+	if *welcome > 0 {
+		s.addWelcomeAPI(mux, *welcome, *welcomeWallet, *welcomeWork, *datadir)
+		fmt.Printf("Welcome coins: %g FIRC for each new wallet, paid from the node's %q wallet.\n", *welcome, *welcomeWallet)
+	} else {
+		mux.HandleFunc("/api/welcome", welcomeOff)
+	}
 	sub, _ := fs.Sub(webFiles, "web")
 	mux.Handle("/", http.FileServer(http.FS(sub)))
 
