@@ -18,7 +18,7 @@ The first round of posts (X thread, Reddit, Discord announcement, a note for a l
 2. **Fill the welcome wallet.** The installer prints its address at the end. 2,500 FIRC covers 100 new wallets. Wallets only show the offer while it has coins, so if it's empty, the posts that mention welcome coins won't make sense.
 3. **Open every link** in the post you're about to use and check it works.
 4. **Fill in everything in [square brackets].**
-5. **Decide what you'll say about the coins you hold.** People will open the explorer and see that a few addresses hold most of the coins. Say it first, in your own words. It's even better to lock part of them for a year (the coin vault, coming next) and say so.
+5. **Decide what you'll say about the coins you hold.** People will open the explorer and see that a few addresses hold most of the coins. Say it first, in your own words. It's even better to lock part of them for a year and say so: in the iPhone web wallet, More > Coin vault. Anyone can then check the lock on the explorer's Vaults page.
 
 ## Order
 
