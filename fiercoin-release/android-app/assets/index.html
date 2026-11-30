@@ -198,6 +198,12 @@
     <div class="msg" id="walletErr"></div>
   </div>
 
+  <div class="card hidden" id="wlCard">
+    <h2>Welcome to FierCoin</h2>
+    <div class="sub" id="wlText" style="margin-top:0"></div>
+    <button id="wlBtn" onclick="claimWelcome()"></button>
+  </div>
+
   <div class="card warncard" id="setupCard">
     <h2>Keep your coins safe (2 steps)</h2>
     <div class="check">
@@ -427,6 +433,7 @@
 <script src="qrcode.js"></script>
 <script src="fierpay.js"></script>
 <script src="mesh.js"></script>
+<script src="welcome.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 let ready = false, mining = false, polling = null, peerCount = 0, spendable = 0, startedAt = 0;
@@ -487,6 +494,7 @@ function waitForNode(tries) {
     ensureWallet();
     $('loading').style.display = 'none';
     ready = true; refresh();
+    checkWelcome();
     if (!polling) polling = setInterval(refresh, 4000);
   } catch (e) {
     if (tries > 120) { loading('FierCoin is taking too long to start.<br>' + esc(e.message || e), true); return; }
@@ -845,6 +853,39 @@ function sendCoins() {
   } catch (e) { show('sendMsg', 'Not sent: ' + (e.message || e), false); }
 }
 
+// ---------- welcome coins: a small gift for a new wallet, from the FierCoin server ----------
+const WELCOME_SERVER = 'https://68-183-155-121.sslip.io';
+function welcomeKey() { return 'welcome:' + W(); }
+async function checkWelcome() {
+  $('wlCard').classList.add('hidden');
+  if (localStorage.getItem(welcomeKey())) return; // this wallet already got them
+  const wallet = W();
+  let st;
+  try { st = await FierWelcome.status(WELCOME_SERVER); } catch (e) { return; } // no internet: no offer
+  if (!st.enabled || !st.available || W() !== wallet) return;
+  $('wlText').textContent = 'Get ' + st.amount + ' free FIRC to try it out: pay a friend, or charge for something. One gift per wallet.';
+  $('wlBtn').textContent = 'Get my ' + st.amount + ' free FIRC';
+  $('wlBtn').disabled = false; $('wlBtn').classList.remove('hidden');
+  $('wlCard').classList.remove('hidden');
+}
+async function claimWelcome() {
+  const key = welcomeKey(), b = $('wlBtn'), addr = $('addr').textContent;
+  if (!/^[A-Za-z0-9]{20,}$/.test(addr)) return; // the address isn't shown yet
+  b.disabled = true;
+  $('wlText').textContent = 'Your phone does a few seconds of work first. It keeps robots from taking the gift.';
+  try {
+    const r = await FierWelcome.claim(WELCOME_SERVER, addr, (ms) => { b.textContent = 'Working… ' + Math.round(ms / 1000) + ' s'; });
+    localStorage.setItem(key, r.txid || 'done');
+    $('wlText').textContent = r.amount + ' FIRC are on the way to you. They show up as soon as the app is up to date with the network.';
+    b.classList.add('hidden');
+    setTimeout(refresh, 3000);
+  } catch (e) {
+    if (e.status === 409) { localStorage.setItem(key, 'done'); b.classList.add('hidden'); }
+    $('wlText').textContent = e.message;
+    b.disabled = false; b.textContent = 'Try again';
+  }
+}
+
 // ---------- mesh radio (no internet) ----------
 // This phone's own wallet makes and signs the payment, with no internet, and keeps it.
 // mesh.js (the same file as the web wallet's) turns it into short "FIRC T" lines that the
@@ -992,6 +1033,7 @@ function switchWallet(name) {
     ensureWallet();
     if (mining) call('setgenerate', [true, threads(), localStorage.getItem(addrKey())]); // mine into the wallet you're looking at
     refresh();
+    checkWelcome();
   } catch (e) { Fier.setActiveWallet(old); renderWalletPicker(); alert('Could not open that wallet: ' + (e.message || e)); }
 }
 function createNewWallet() {

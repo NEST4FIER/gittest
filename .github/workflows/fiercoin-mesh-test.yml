@@ -47,6 +47,9 @@ jobs:
         with:
           go-version-file: fiercoin-release/explorer/go.mod
           cache: false
+      - name: Explorer tests (welcome coins)
+        working-directory: fiercoin-release/explorer
+        run: go vet ./... && go test ./...
       - name: Build the Explorer for Linux and Windows
         working-directory: fiercoin-release/explorer
         run: |

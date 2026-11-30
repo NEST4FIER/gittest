@@ -216,6 +216,11 @@
     <div class="muted small" id="bal-extra"></div>
     <div class="status" id="net-line"></div>
   </div>
+  <div class="card" id="wl-card" style="display:none">
+    <h2>Welcome to FierCoin</h2>
+    <p class="small" id="wl-text" style="margin-top:0"></p>
+    <button class="btn" id="wl-btn" onclick="claimWelcome()"></button>
+  </div>
   <div class="card warn" id="backup-nag" style="display:none">
     <h2>Keep your coins safe</h2>
     <p class="small">Did you write down your 12 words? Without them, a lost phone means lost coins.</p>
@@ -408,6 +413,7 @@
 <script src="jsQR.js"></script>
 <script src="mesh.js"></script>
 <script src="fierpay.js"></script>
+<script src="welcome.js"></script>
 <script>
 'use strict';
 const API = '/api';
@@ -582,6 +588,7 @@ function openWallet() {
   renderWalletPicker();
   meshReset(); // radio coins belong to one wallet only
   tab('s-home'); refresh();
+  checkWelcome();
 }
 async function refresh() {
   try {
@@ -686,6 +693,36 @@ async function watchCharge(c) {
     }
   }
   chargeTimer = setTimeout(() => watchCharge(c), c.paid ? 10000 : 3000);
+}
+
+// ---------- welcome coins: a small gift for a new wallet, from the FierCoin server ----------
+async function checkWelcome() {
+  $('wl-card').style.display = 'none';
+  const addr = wallet && wallet.address;
+  if (!addr || store('firc.welcome.' + addr)) return; // this wallet already got them
+  let st;
+  try { st = await FierWelcome.status(''); } catch (e) { return; }
+  if (!st.enabled || !st.available || !wallet || wallet.address !== addr) return;
+  $('wl-text').textContent = 'Get ' + st.amount + ' free FIRC to try it out: pay a friend, or charge for something. One gift per wallet.';
+  $('wl-btn').textContent = 'Get my ' + st.amount + ' free FIRC';
+  $('wl-btn').disabled = false; $('wl-btn').style.display = 'block';
+  $('wl-card').style.display = 'block';
+}
+async function claimWelcome() {
+  const addr = wallet.address, b = $('wl-btn');
+  b.disabled = true;
+  $('wl-text').textContent = 'Your phone does a few seconds of work first. It keeps robots from taking the gift.';
+  try {
+    const r = await FierWelcome.claim('', addr, (ms) => { b.textContent = 'Working… ' + Math.round(ms / 1000) + ' s'; });
+    store('firc.welcome.' + addr, r.txid || 'done');
+    $('wl-text').textContent = r.amount + ' FIRC are on the way to you. They show up in a few seconds.';
+    b.style.display = 'none';
+    setTimeout(refresh, 2500);
+  } catch (e) {
+    if (e.status === 409) { store('firc.welcome.' + addr, 'done'); b.style.display = 'none'; }
+    $('wl-text').textContent = e.message;
+    b.disabled = false; b.textContent = 'Try again';
+  }
 }
 
 // ---------- pay-me card: print 10, or save one as a picture ----------
