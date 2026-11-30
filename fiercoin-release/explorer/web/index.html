@@ -38,13 +38,18 @@
   .arrow { text-align:center; font-size:26px; color:var(--fire); padding-top:24px; }
   .pill { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; background:#3a2b24; }
   .err { background:#4a1a12; border-color:#7a2a1a; }
+  .vault { border-color:#8a5a20; background:linear-gradient(180deg,#2c2013,#231a16); }
+  .vault h2 { display:flex; align-items:center; gap:8px; }
+  .lock { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:20px; font-size:12px; background:#4a3313; color:#ffd59a; white-space:nowrap; }
+  .lock svg, .vault h2 svg { width:14px; height:14px; flex:none; }
+  .vault h2 svg { width:18px; height:18px; }
   @media (max-width:640px) { .kv { grid-template-columns:1fr; } .kv div:nth-child(odd) { margin-top:6px; } .flow { grid-template-columns:1fr; } .arrow { padding:0; transform:rotate(90deg); } .hide-sm { display:none; } }
 </style>
 </head>
 <body>
 <div class="top"><div class="wrap bar">
   <a class="brand" href="#/"><img src="logo.png" alt="">FierCoin Explorer</a>
-  <div class="nav"><a href="#/">Blocks</a><a href="#/rich">Rich list</a></div>
+  <div class="nav"><a href="#/">Blocks</a><a href="#/rich">Rich list</a><a href="#/vaults">Vaults</a></div>
   <form onsubmit="return doSearch()"><input id="q" placeholder="Search block number, hash, transaction ID or address"><button>Search</button></form>
 </div></div>
 <div class="wrap" id="main">Loading...</div>
@@ -60,6 +65,11 @@ function hashps(h) { const u = ['H/s','kH/s','MH/s','GH/s','TH/s']; let i = 0; h
 const addrLink = a => a && a[0] !== '(' ? '<a class="mono" href="#/address/' + esc(a) + '">' + esc(a) + '</a>' : '<span class="muted">' + esc(a || '?') + '</span>';
 const txLink = (t, short) => '<a class="mono" href="#/tx/' + esc(t) + '">' + esc(short ? t.slice(0, 16) + '…' : t) + '</a>';
 const blockLink = h => '<a href="#/block/' + esc(h) + '">#' + esc(h) + '</a>';
+const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+const day = t => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+function until(t) { const d = Math.ceil((t * 1000 - Date.now()) / 86400000); return d > 1 ? 'in ' + d.toLocaleString() + ' days' : d === 1 ? 'tomorrow' : 'any time now'; }
+const lockPill = t => '<span class="lock" title="A coin vault: these coins can\'t be moved before ' + esc(when(t)) + '">' + LOCK + 'locked until ' + esc(day(t)) + '</span>';
+function vaultAsm(script) { const h = String(script || ''); const n = parseInt(h.slice(0, 2), 16); let v = 0; for (let i = n - 1; i >= 0; i--) v = v * 256 + parseInt(h.slice(2 + i * 2, 4 + i * 2), 16); return v + ' OP_CHECKLOCKTIMEVERIFY OP_DROP ' + h.slice(8 + n * 2, 74 + n * 2) + ' OP_CHECKSIG'; }
 function addrOf(spk) { if (!spk) return '?'; if (spk.address) return spk.address; if (spk.addresses && spk.addresses.length) return spk.addresses[0]; return '(' + (spk.type || '?') + ')'; }
 
 async function api(path) {
@@ -78,7 +88,8 @@ async function home(start) {
     '<div class="stat"><small>Network speed</small><b>' + hashps(s.hashps) + '</b></div>' +
     '<div class="stat"><small>Coins mined</small><b>' + fmt(s.supply) + '</b><small>of 84,000,000 FIRC</small></div>' +
     '<div class="stat"><small>Connected computers</small><b>' + esc(s.peers) + '</b></div>' +
-    '<div class="stat"><small>Waiting transactions</small><b>' + esc(s.mempool) + '</b></div></div>';
+    '<div class="stat"><small>Waiting transactions</small><b>' + esc(s.mempool) + '</b></div>' +
+    (s.locked > 0 ? '<div class="stat"><small>Locked in coin vaults</small><b>' + fmt(s.locked) + '</b><small>FIRC &middot; <a href="#/vaults">see them</a></small></div>' : '') + '</div>';
   h += '<div class="card"><h2>Latest blocks</h2><table><tr><th>Block</th><th>Time</th><th>Tx</th><th class="hide-sm">Mined by</th><th>Reward</th></tr>';
   for (const b of blocks) h += '<tr><td>' + blockLink(b.height) + '</td><td title="' + when(b.time) + '">' + ago(b.time) + '</td><td>' + b.ntx + '</td><td class="hide-sm">' + addrLink(b.miner) + '</td><td>' + sat(b.reward) + ' FIRC</td></tr>';
   h += '</table>';
@@ -132,9 +143,21 @@ async function txPage(id) {
   $('main').innerHTML = h + '</div>';
 }
 
+function vaultCard(v) {
+  const open = !v.locked;
+  return '<div class="card vault"><h2>' + LOCK + 'Coin vault</h2>' +
+    (open ? '<p><b>Unlocked since ' + esc(day(v.unlock)) + '.</b> The owner can move these coins now.</p>'
+      : '<p><b>Locked until ' + esc(day(v.unlock)) + '</b> (' + until(v.unlock) + '). Nobody can move these coins before then, not even their owner.</p>') +
+    '<p class="muted">How anyone can check: this address is made from the script below. The script says the coins can\'t be spent before the unlock time, and after that only with the key shown. The Explorer worked out this address from the script itself, and the FierCoin network enforces the lock for every node.</p>' +
+    '<div class="kv"><div>Unlock time</div><div>' + esc(when(v.unlock)) + ' <span class="muted">(' + esc(v.unlock) + ')</span></div>' +
+    '<div>Key</div><div class="mono">' + esc(v.pubkey) + '</div>' +
+    '<div>Script</div><div class="mono">' + esc(vaultAsm(v.script)) + '</div>' +
+    '<div>Script (hex)</div><div class="mono">' + esc(v.script) + '</div></div></div>';
+}
+
 async function addressPage(a) {
   const d = await api('address/' + encodeURIComponent(a));
-  let h = '<div class="card"><h2>Address</h2><div class="kv">' +
+  let h = (d.vault ? vaultCard(d.vault) : '') + '<div class="card"><h2>' + (d.vault ? 'Vault address' : 'Address') + '</h2><div class="kv">' +
     '<div>Address</div><div class="mono">' + esc(d.address) + '</div>' +
     '<div>Balance</div><div><b>' + fmt(d.balance) + ' FIRC</b></div>' +
     '<div>Total received</div><div class="in">' + fmt(d.received) + ' FIRC</div>' +
@@ -149,7 +172,18 @@ async function addressPage(a) {
 async function richPage() {
   const rows = await api('richlist');
   let h = '<div class="card"><h2>Rich list (top 50 addresses)</h2><table><tr><th>#</th><th>Address</th><th>Balance</th></tr>';
-  rows.forEach((r, i) => h += '<tr><td>' + (i + 1) + '</td><td>' + addrLink(r.address) + '</td><td>' + fmt(r.balance) + ' FIRC</td></tr>');
+  rows.forEach((r, i) => h += '<tr><td>' + (i + 1) + '</td><td>' + addrLink(r.address) + (r.unlock && r.unlock * 1000 > Date.now() ? ' ' + lockPill(r.unlock) : '') + '</td><td>' + fmt(r.balance) + ' FIRC</td></tr>');
+  $('main').innerHTML = h + '</table></div>';
+}
+
+async function vaultsPage() {
+  const d = await api('vaults');
+  let h = '<div class="card"><h2>Coin vaults</h2><p>Coins locked until a date. Nobody can move them before then, not even their owner, and anyone can check the lock (open a vault to see how).</p>' +
+    '<p><b>' + fmt(d.locked) + ' FIRC</b> locked right now.</p>' +
+    '<p class="muted">Anyone can lock their own coins: in the FierCoin web wallet, go to More &gt; Coin vault.</p></div>';
+  h += '<div class="card"><h2>Vaults with coins</h2><table><tr><th>Vault</th><th>Coins</th><th>Unlocks</th></tr>';
+  for (const v of d.vaults) h += '<tr><td>' + addrLink(v.address) + '</td><td>' + fmt(v.balance) + ' FIRC</td><td>' + (v.locked ? lockPill(v.unlock) + ' <small class="muted">' + until(v.unlock) + '</small>' : '<span class="muted">unlocked ' + esc(day(v.unlock)) + '</span>') + '</td></tr>';
+  if (!d.vaults.length) h += '<tr><td colspan="3" class="muted">No vaults with coins yet.</td></tr>';
   $('main').innerHTML = h + '</table></div>';
 }
 
@@ -161,6 +195,7 @@ async function route() {
     else if (p[0] === 'tx') await txPage(p[1]);
     else if (p[0] === 'address') await addressPage(p[1]);
     else if (p[0] === 'rich') await richPage();
+    else if (p[0] === 'vaults') await vaultsPage();
     else if (p[0] === 'blocks') await home(parseInt(p[1], 10));
     else await home();
   } catch (e) { fail(e); }

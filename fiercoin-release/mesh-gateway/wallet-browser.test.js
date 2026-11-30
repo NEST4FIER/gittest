@@ -10,6 +10,7 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
+const vm = require('vm');
 const V = require('./test-vectors.json');
 
 const WEB = path.join(__dirname, '../explorer/web');
@@ -47,6 +48,39 @@ function welcomeApi(S, req, res) {
   });
 }
 
+// A small bech32 encoder (BIP173), separate from the wallet's, to check vault addresses.
+function segwitAddress(hrp, program) {
+  const CH = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l', G = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  const poly = (v) => { let c = 1; for (const x of v) { const b = c >>> 25; c = ((c & 0x1ffffff) << 5) ^ x; for (let i = 0; i < 5; i++) if ((b >> i) & 1) c ^= G[i]; } return c >>> 0; };
+  const data = [0]; let acc = 0, bits = 0;
+  for (const b of program) { acc = ((acc << 8) | b) & 0xffff; bits += 8; while (bits >= 5) { bits -= 5; data.push((acc >> bits) & 31); } }
+  if (bits) data.push((acc << (5 - bits)) & 31);
+  const hx = [...hrp].map((c) => c.charCodeAt(0) >> 5).concat([0], [...hrp].map((c) => c.charCodeAt(0) & 31));
+  const m = (poly([...hx, ...data, 0, 0, 0, 0, 0, 0]) ^ 1) >>> 0;
+  return hrp + '1' + data.map((d) => CH[d]).join('') + [0, 1, 2, 3, 4, 5].map((i) => CH[(m >>> (5 * (5 - i))) & 31]).join('');
+}
+const vaultAddr = (scriptHex) => segwitAddress('firc', crypto.createHash('sha256').update(Buffer.from(scriptHex, 'hex')).digest());
+
+// The stand-in server's coin vaults (S.vaults = {}), checked the way explorer/vault.go does.
+function vaultApi(S, req, res) {
+  const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (req.url.startsWith('/api/vaults')) {
+    const pub = new URL(req.url, 'http://x').searchParams.get('pubkey');
+    const list = Object.entries(S.vaults || {}).filter(([, v]) => !pub || v.pubkey === pub).map(([address, v]) => ({ address, ...v }));
+    return send(200, { mediantime: S.mediantime || 0, locked: 0, vaults: list });
+  }
+  let body = '';
+  req.on('data', (d) => { body += d; });
+  req.on('end', () => {
+    const h = JSON.parse(body).script, b = Buffer.from(h, 'hex'), n = b[0];
+    if (!(n === 4 && b.length === 42 && b[5] === 0xb1 && b[6] === 0x75 && b[7] === 0x21 && b[41] === 0xac)) return send(400, { error: "That isn't a coin vault script." });
+    const address = vaultAddr(h);
+    S.vaults = S.vaults || {};
+    S.vaults[address] = { script: h, unlock: b.readUInt32LE(1), pubkey: b.subarray(8, 41).toString('hex') };
+    send(200, { address, unlock: S.vaults[address].unlock, pubkey: S.vaults[address].pubkey });
+  });
+}
+
 // A stand-in FierCoin server: the wallet files plus a tiny API. `S` changes how it behaves:
 // S.down = 502 for every wallet file (like Caddy with the Explorer stopped), S.slowMs = answer
 // wallet files late, S.apiDown = no live data (no internet), S.version = a marker put into index.html, S.utxos = the online coin list.
@@ -56,8 +90,17 @@ function startServer(S = {}) {
     calls.push(req.url);
     if (S.apiDown && req.url.startsWith('/api/')) { res.writeHead(502); return res.end(); }
     if (req.url === '/api/welcome') return welcomeApi(S, req, res);
-    if (req.url === '/api/status') return res.end(JSON.stringify({ blocks: 100, hashps: 1 }));
-    if (req.url.startsWith('/api/utxos/')) return res.end(JSON.stringify({ tip: 100, utxos: S.utxos || [] }));
+    if (req.url === '/api/vault' || req.url.startsWith('/api/vaults')) return vaultApi(S, req, res);
+    if (req.url === '/api/status') return res.end(JSON.stringify({ blocks: 100, hashps: 1, mediantime: S.mediantime || 0 }));
+    if (req.url.startsWith('/api/utxos/')) {
+      const a = decodeURIComponent(req.url.slice(11)); // S.utxosFor: coins of other addresses (a vault)
+      return res.end(JSON.stringify({ tip: 100, utxos: S.utxosFor && a in S.utxosFor ? S.utxosFor[a] : S.utxos || [] }));
+    }
+    if (req.url === '/api/broadcast') {
+      let body = '';
+      req.on('data', (d) => { body += d; });
+      return req.on('end', () => { (S.sent = S.sent || []).push(JSON.parse(body).hex); res.end(JSON.stringify({ txid: 'ff'.repeat(32) })); });
+    }
     if (req.url.startsWith('/api/')) { res.writeHead(404); return res.end('{}'); }
     if (S.down) { res.writeHead(502); return res.end('Bad Gateway'); }
     let p = path.join(WEB, decodeURIComponent(req.url.split('?')[0]));
@@ -404,6 +447,118 @@ test('Android app: welcome coins from the FierCoin server', { skip: !exe && 'no 
     srv.close();
     srv.closeAllConnections();
   }
+});
+
+// Reads a raw transaction: version, inputs (sequence), outputs, witnesses and lock time.
+function readTx(h) {
+  const b = Buffer.from(h, 'hex'); let o = 0;
+  const u8 = () => b[o++], u32 = () => { const v = b.readUInt32LE(o); o += 4; return v; };
+  const vint = () => { const v = u8(); if (v < 0xfd) return v; if (v === 0xfd) { const x = b.readUInt16LE(o); o += 2; return x; } return u32(); };
+  const bytes = (n) => { const x = b.subarray(o, o + n); o += n; return x.toString('hex'); };
+  const tx = { version: u32(), ins: [], outs: [] };
+  assert.equal(u8(), 0); assert.equal(u8(), 1); // segwit marker and flag
+  for (let i = vint(); i > 0; i--) tx.ins.push({ prev: bytes(32), vout: u32(), scriptSig: bytes(vint()), sequence: u32() });
+  for (let i = vint(); i > 0; i--) { const lo = u32(), hi = u32(); tx.outs.push({ value: hi * 2 ** 32 + lo, script: bytes(vint()) }); }
+  for (const inp of tx.ins) { inp.witness = []; for (let i = vint(); i > 0; i--) inp.witness.push(bytes(vint())); }
+  tx.lockTime = u32();
+  assert.equal(o, b.length);
+  return tx;
+}
+
+test('coin vault: the wallet makes the same script and address as the server, and its unlock payment carries the lock', () => {
+  vm.runInThisContext(fs.readFileSync(path.join(WEB, 'wallet', 'firc-lib.js'), 'utf8'));
+  const priv = '00'.repeat(31) + '01';
+  const script = FIRC.vaultScript(FIRC.pubKey(priv), 1830000000);
+  // The vector explorer/vault_test.go checks, worked out separately in Python.
+  assert.equal(script, '048095136db175210279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798ac');
+  assert.equal(FIRC.vaultAddress(script), 'firc1qmrd798cc8t76qt9z57ef69g7hucjecssrpe9r2u96388h9jlsg9sgxpn8d');
+  assert.equal(vaultAddr(script), FIRC.vaultAddress(script));
+  assert.deepEqual(FIRC.parseVault(script), { unlock: 1830000000, pubkey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798' });
+  assert.match(FIRC.vaultScript(FIRC.pubKey(priv), 2 ** 31), /^050000008000b17521/); // after 2038 the number needs a 5th byte
+  assert.throws(() => FIRC.vaultScript(FIRC.pubKey(priv), 400000), /date/);
+
+  const coins = [{ txid: 'aa'.repeat(32), vout: 1, value: 10e8 }, { txid: 'bb'.repeat(32), vout: 0, value: 2e8 }];
+  const u = FIRC.buildVaultUnlock({ utxos: coins, script, priv, to: V.coins.address, feeRate: 5 });
+  assert.equal(u.amount + u.fee, 12e8);
+  const tx = readTx(u.hex);
+  assert.equal(tx.lockTime, 1830000000, 'the lock time reaches the unlock time');
+  assert.equal(tx.ins.length, 2);
+  for (const inp of tx.ins) {
+    assert.equal(inp.sequence, 0xfffffffe, 'not "final", so the lock time counts');
+    assert.equal(inp.scriptSig, '');
+    assert.equal(inp.witness.length, 2);
+    assert.match(inp.witness[0], /^30[0-9a-f]+01$/, 'a DER signature, SIGHASH_ALL');
+    assert.equal(inp.witness[1], script);
+  }
+  assert.deepEqual(tx.outs, [{ value: u.amount, script: Buffer.from(FIRC.addressScript(V.coins.address)).toString('hex') }]);
+  // The fee estimate covers the real size (each input is 41 bytes + its witness / 4).
+  const weight = (Buffer.from(u.hex, 'hex').length - tx.ins.reduce((n, i) => n + 1 + i.witness.reduce((m, w) => m + 1 + w.length / 2, 0), 0) - 2) * 4 +
+    tx.ins.reduce((n, i) => n + 1 + i.witness.reduce((m, w) => m + 1 + w.length / 2, 0), 0) + 2;
+  assert.ok(u.fee >= Math.ceil(weight / 4) * 5, `fee ${u.fee} for ${Math.ceil(weight / 4)} vbytes`);
+  assert.throws(() => FIRC.buildVaultUnlock({ utxos: coins, script, priv: '00'.repeat(31) + '02', to: V.coins.address, feeRate: 5 }), /different wallet/);
+});
+
+test('coin vault in the web wallet: make one, see it locked, move the coins back after the date, find it on a new phone', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const S = { utxos: [{ txid: 'cc'.repeat(32), vout: 0, value: 5e8, height: 90, coinbase: false, mature: true }], utxosFor: {}, mediantime: Math.floor(Date.now() / 1000) };
+  vm.runInThisContext(fs.readFileSync(path.join(WEB, 'wallet', 'firc-lib.js'), 'utf8'));
+  const myPub = FIRC.pubKey(FIRC.keyFromMnemonic(WORDS).priv);
+  await withWallet(S, async (b) => {
+    await b.evaluate(`(async () => { show('s-restore'); $('r-words').value = '${WORDS}'; $('r-pass').value = 'secret1'; await restore(); })()`);
+    // Make a vault: a year from now by default.
+    await b.evaluate('openVault()');
+    const day = await b.evaluate("$('v-date').value");
+    await b.evaluate("$('v-pass').value = 'secret1'; makeVault()");
+    await until(b.evaluate, "myVaults().length === 1 && /Locked until/.test($('vault-list').textContent)", 'the new vault');
+    const v = await b.evaluate('myVaults()[0]');
+    assert.equal(v.unlock, Date.parse(day + 'T12:00:00Z') / 1000, 'locked until noon UTC on the chosen day');
+    assert.equal(v.address, vaultAddr(v.script), 'the address is the hash of the script (checked by the stand-in server too)');
+    assert.equal(S.vaults[v.address].pubkey, myPub, "the vault opens with this wallet's key");
+    assert.match(await b.evaluate("$('vault-list').textContent"), /(365|366) days left/);
+
+    // Paying into a vault says so before sending.
+    await b.evaluate('refresh()');
+    await until(b.evaluate, 'spendable().length === 1', 'the wallet coins');
+    await b.evaluate("vaultFill(0); $('amt').value = '1'; $('s-pass').value = 'secret1'; doSend()");
+    await until(b.evaluate, "$('ov-confirm').classList.contains('on')", 'the confirm box');
+    assert.match(await b.evaluate("$('cf-text').textContent"), /This is a coin vault\. These coins can't be moved until/);
+    await b.evaluate("closeOv('ov-confirm'); openVault()");
+
+    // Coins in the vault: locked, and no way to move them.
+    S.utxosFor[v.address] = [{ txid: 'dd'.repeat(32), vout: 0, value: 10e8, height: 101, coinbase: false, mature: true }];
+    await b.evaluate('renderVaults()');
+    let text = await b.evaluate("$('vault-list').textContent");
+    assert.match(text, /10\s*FIRC/);
+    assert.doesNotMatch(text, /Move/);
+    await b.shot('6-vault-locked');
+
+    // The date passes (the network's clock, the median time of the last blocks, goes past it).
+    S.mediantime = v.unlock + 3600;
+    await b.evaluate('renderVaults()');
+    text = await b.evaluate("$('vault-list').textContent");
+    assert.match(text, /Unlocked since/);
+    assert.match(text, /Move 10 FIRC to my wallet/);
+    await b.evaluate('unlockVault(0); 1');
+    await until(b.evaluate, "$('ov-pass').classList.contains('on')", 'the password box');
+    await b.evaluate("$('ov-pass-in').value = 'secret1'; $('ov-pass-ok').click()");
+    await until(b.evaluate, "$('ov-confirm').classList.contains('on')", 'the confirm box');
+    assert.match(await b.evaluate("$('cf-text').textContent"), /Move 9\.\d+ FIRC from your vault back to this wallet/);
+    await b.evaluate("$('cf-ok').click()");
+    for (let i = 0; i < 50 && !(S.sent && S.sent.length); i++) await new Promise((r) => setTimeout(r, 100));
+    const tx = readTx(S.sent[0]);
+    assert.equal(tx.lockTime, v.unlock);
+    assert.equal(tx.ins[0].prev, Buffer.from('dd'.repeat(32), 'hex').reverse().toString('hex'));
+    assert.equal(tx.ins[0].witness[1], v.script);
+    assert.equal(tx.outs[0].script, Buffer.from(FIRC.addressScript(V.coins.address)).toString('hex'), 'back to this wallet');
+
+    // A new phone: nothing saved here, but the server knows the vault by the wallet's key.
+    await b.evaluate("store(vaultsKey(), null); store('firc.vaultpub.' + wallet.address, null); renderVaults()");
+    await until(b.evaluate, "/Find them/.test($('vault-list').textContent)", 'the find button');
+    await b.evaluate('findVaults(); 1');
+    await until(b.evaluate, "$('ov-pass').classList.contains('on')", 'the password box');
+    await b.evaluate("$('ov-pass-in').value = 'secret1'; $('ov-pass-ok').click()");
+    await until(b.evaluate, 'myVaults().length === 1', 'the vault found again');
+    assert.equal(await b.evaluate('myVaults()[0].address'), v.address);
+  });
 });
 
 // Reads a QR code on the page with the same scanner code the wallet uses.
