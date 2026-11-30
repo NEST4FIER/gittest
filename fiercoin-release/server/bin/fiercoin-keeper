@@ -1,0 +1,115 @@
+#!/bin/bash
+# FierCoin keeper: keeps blocks coming when nobody else is mining.
+#
+# The FierCoin server installer runs this as a service (fiercoin-keeper). Every minute it
+# looks at the newest block. If no new block has come in for 10 minutes, this server mines
+# with one thread at the lowest priority (it only uses the processor when nothing else
+# needs it), paying into the node's "welcome" wallet: that's where the welcome coins for
+# new wallets come from. As soon as a new block comes in, from anyone, it stops again.
+# So payments don't wait for hours at night, and the server never competes with people
+# who mine.
+#
+# Turn it off for good:  touch /var/lib/fiercoin/keeper.off
+# See what it did:       journalctl -u fiercoin-keeper
+#
+# For tests: FIERCOIN_DATA, FIERCOIN_CLI, FIERCOIN_CLI_ARGS (e.g. -regtest),
+# FIERCOIN_KEEPER_IDLE (seconds), FIERCOIN_KEEPER_EVERY (seconds); --once looks one time.
+set -u
+
+DATA="${FIERCOIN_DATA:-/var/lib/fiercoin}"
+# shellcheck disable=SC2206 # FIERCOIN_CLI_ARGS is meant to split into words
+CLI=("${FIERCOIN_CLI:-/opt/fiercoin/fiercoin-cli}" ${FIERCOIN_CLI_ARGS:-} -datadir="$DATA")
+IDLE="${FIERCOIN_KEEPER_IDLE:-600}" # seconds without a new block before this server mines
+EVERY="${FIERCOIN_KEEPER_EVERY:-60}"
+WALLET=welcome
+STATE="$DATA/keeper.state" # newest block, when it came in, and whether the keeper started the mining
+OFF="$DATA/keeper.off"
+
+cli() { "${CLI[@]}" "$@" 2>/dev/null; }
+# A value from the node's answers, which print one "key": value per line.
+field() { sed -nE "s/^ *\"$1\": *\"?([^\",]*)\"?,?\$/\1/p" | head -1; }
+
+# The miner threads get the lowest priority, so the node and the website stay quick.
+lower_miner() {
+  local pid t
+  pid=$(cat "$DATA/fiercoind.pid" "$DATA"/*/fiercoind.pid 2>/dev/null | head -1)
+  [ -n "$pid" ] && [ -d "/proc/$pid/task" ] || return 0
+  for t in /proc/"$pid"/task/*; do
+    case "$(cat "$t/comm" 2>/dev/null)" in
+      *miner*)
+        renice -n 19 -p "${t##*/}" >/dev/null 2>&1
+        chrt --idle -p 0 "${t##*/}" >/dev/null 2>&1 ;;
+    esac
+  done
+}
+
+check() {
+  local info blocks headers best now last="" seen ours=0 gen want addr
+  info=$(cli getblockchaininfo) || return 0 # the node isn't running, or is still starting
+  blocks=$(field blocks <<<"$info")
+  headers=$(field headers <<<"$info")
+  best=$(field bestblockhash <<<"$info")
+  [ -n "$best" ] || return 0
+  now=$(date +%s)
+  seen=$now
+  [ -r "$STATE" ] && read -r last seen ours <"$STATE"
+  [ "$best" = "$last" ] || seen=$now # a new block came in
+  gen=$(cli getgenerate | field generating)
+  [ "$gen" = true ] || ours=0 # the node restarted, or mining was stopped by hand
+
+  # Mine only when this node has every block it knows of (not while catching up),
+  # and nothing new has come in for a while.
+  want=0
+  if [ ! -e "$OFF" ] && [ "${blocks:-0}" -gt 0 ] && [ "$blocks" = "$headers" ] && [ $((now - seen)) -ge "$IDLE" ]; then
+    want=1
+  fi
+
+  if [ "$want" = 1 ] && [ "$gen" != true ]; then
+    cli loadwallet "$WALLET" >/dev/null
+    addr=$(cli -rpcwallet="$WALLET" getnewaddress keeper bech32)
+    if [ -n "$addr" ] && cli setgenerate true 1 "$addr" >/dev/null; then
+      ours=1
+      echo "No new block for $(((now - seen) / 60)) minutes: mining into the welcome wallet ($addr)."
+    else
+      echo "No new block for $(((now - seen) / 60)) minutes, but mining couldn't start. Is the \"$WALLET\" wallet there?"
+    fi
+  elif [ "$want" = 0 ] && [ "$gen" = true ] && [ "$ours" = 1 ]; then
+    if cli setgenerate false >/dev/null; then
+      ours=0
+      if [ -e "$OFF" ]; then echo "$OFF is there: stopped mining."; else echo "A new block came in: stopped mining."; fi
+    fi
+  fi
+
+  [ "$ours" = 1 ] && lower_miner
+  printf '%s %s %s\n' "$best" "$seen" "$ours" >"$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"
+}
+
+# Stopping the keeper also stops the mining it started.
+NAP=""
+quit() {
+  local best seen ours=0
+  [ -n "$NAP" ] && kill "$NAP" 2>/dev/null
+  [ -r "$STATE" ] && read -r best seen ours <"$STATE"
+  if [ "$ours" = 1 ] && cli setgenerate false >/dev/null; then
+    echo "Keeper stopped: stopped mining."
+    printf '%s %s 0\n' "$best" "$seen" >"$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"
+  fi
+  exit 0
+}
+
+if [ "${1:-}" = --once ]; then
+  check
+  exit 0
+fi
+trap quit TERM INT
+if [ -e "$OFF" ]; then
+  echo "$OFF is there: this server won't mine. Delete that file to let it."
+else
+  echo "Watching for new blocks: this server mines when none has come for $((IDLE / 60)) minutes."
+fi
+while :; do
+  check
+  sleep "$EVERY" &
+  NAP=$!
+  wait "$NAP"
+done

@@ -7,11 +7,17 @@
 #   curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/server/install.sh | bash
 #
 # Safe to run again: it updates the programs and keeps the blockchain.
+#
+# It also gives welcome coins (25 FIRC for each new wallet, from the node's "welcome"
+# wallet), and keeps blocks coming: when no new block has come for 10 minutes, the server
+# mines with one low-priority thread into that wallet (see fiercoin-keeper). For a
+# different gift: FIERCOIN_WELCOME=10 (0 turns welcome coins off).
 set -euo pipefail
 
 BASE="${FIERCOIN_BASE:-https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/server/bin}"
 APP=/opt/fiercoin
 DATA=/var/lib/fiercoin
+WELCOME="${FIERCOIN_WELCOME:-25}"
 
 say() { printf '\n\033[1;33m==> %s\033[0m\n' "$*"; }
 die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
@@ -20,6 +26,7 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 [ "$(uname -m)" = x86_64 ] || die "This server is $(uname -m); FierCoin's server files are for x86_64 (Intel/AMD) servers."
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = "24.04" ] || die "Please use Ubuntu 24.04 (this server is ${PRETTY_NAME:-unknown})."
+[[ "$WELCOME" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "FIERCOIN_WELCOME must be a number of FIRC, like 25."
 
 say "Installing the libraries FierCoin needs"
 export DEBIAN_FRONTEND=noninteractive
@@ -33,7 +40,7 @@ $APT install -y -qq curl ca-certificates ufw caddy tor \
 say "Downloading FierCoin"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-for f in fiercoind fiercoin-cli fiercoin-explorer SHA256SUMS; do
+for f in fiercoind fiercoin-cli fiercoin-explorer fiercoin-keeper SHA256SUMS; do
   curl -fsSL "$BASE/$f" -o "$TMP/$f" || die "Could not download $f"
 done
 (cd "$TMP" && sha256sum -c SHA256SUMS >/dev/null) || die "Downloaded files are damaged (checksum mismatch). Try again."
@@ -41,9 +48,10 @@ done
 say "Installing"
 id fiercoin >/dev/null 2>&1 || useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin fiercoin
 mkdir -p "$APP" "$DATA"
+systemctl stop fiercoin-keeper 2>/dev/null || true # first, so it can stop any mining it started
 systemctl stop fiercoin-explorer 2>/dev/null || true
 systemctl stop fiercoind 2>/dev/null || true
-install -m 755 "$TMP/fiercoind" "$TMP/fiercoin-cli" "$TMP/fiercoin-explorer" "$APP/"
+install -m 755 "$TMP/fiercoind" "$TMP/fiercoin-cli" "$TMP/fiercoin-explorer" "$TMP/fiercoin-keeper" "$APP/"
 ln -sf "$APP/fiercoin-cli" /usr/local/bin/fiercoin-cli
 
 if [ ! -f "$DATA/fiercoin.conf" ]; then
@@ -52,13 +60,17 @@ if [ ! -f "$DATA/fiercoin.conf" ]; then
 server=1
 txindex=1
 listen=1
-disablewallet=1
 rpcbind=127.0.0.1
 rpcallowip=127.0.0.1
 maxconnections=64
 dbcache=100
+# The fee for the welcome coins (there are too few payments yet for the node to work one out).
+fallbackfee=0.0001
 EOF
 fi
+# Servers set up before welcome coins had the node's wallet turned off, and no fee setting.
+sed -i '/^disablewallet=1$/d' "$DATA/fiercoin.conf"
+grep -q '^fallbackfee=' "$DATA/fiercoin.conf" || printf '\n# The fee for the welcome coins.\nfallbackfee=0.0001\n' >>"$DATA/fiercoin.conf"
 chown -R fiercoin:fiercoin "$DATA"
 
 cat > /etc/systemd/system/fiercoind.service <<EOF
@@ -91,9 +103,27 @@ Requires=fiercoind.service
 [Service]
 User=fiercoin
 Group=fiercoin
-ExecStart=$APP/fiercoin-explorer -datadir=$DATA -listen 127.0.0.1:8080 -nobrowser
+ExecStart=$APP/fiercoin-explorer -datadir=$DATA -listen 127.0.0.1:8080 -nobrowser -welcome $WELCOME
 Restart=always
 RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat > /etc/systemd/system/fiercoin-keeper.service <<EOF
+[Unit]
+Description=FierCoin keeper (mines when no new block has come for 10 minutes)
+After=fiercoind.service
+
+[Service]
+User=fiercoin
+Group=fiercoin
+ExecStart=$APP/fiercoin-keeper
+Restart=always
+RestartSec=30
 NoNewPrivileges=true
 PrivateTmp=true
 
@@ -158,13 +188,31 @@ systemctl is-active --quiet tor@default || TOR_OK=0
 say "Starting FierCoin"
 systemctl daemon-reload
 systemctl enable --now fiercoind >/dev/null 2>&1
-sleep 5
+CLI=("$APP/fiercoin-cli" -datadir="$DATA")
+for _ in $(seq 1 90); do # the node reads its blockchain before it answers
+  "${CLI[@]}" getblockcount >/dev/null 2>&1 && break
+  sleep 2
+done
+
+# The welcome wallet: welcome coins are paid from it, and the server's mining fills it.
+WELCOME_ADDR=""
+if ! "${CLI[@]}" listwallets 2>/dev/null | grep -q '"welcome"'; then
+  "${CLI[@]}" loadwallet welcome true >/dev/null 2>&1 ||
+    "${CLI[@]}" -named createwallet wallet_name=welcome load_on_startup=true >/dev/null 2>&1 || true
+fi
+if "${CLI[@]}" listwallets 2>/dev/null | grep -q '"welcome"'; then
+  WELCOME_ADDR=$("${CLI[@]}" -rpcwallet=welcome getaddressesbylabel "top up" 2>/dev/null | grep -Eo '"[a-z0-9]{20,}"' | head -1 | tr -d '"' || true)
+  [ -n "$WELCOME_ADDR" ] || WELCOME_ADDR=$("${CLI[@]}" -rpcwallet=welcome getnewaddress "top up" bech32 2>/dev/null || true)
+fi
+
 systemctl enable --now fiercoin-explorer >/dev/null 2>&1
+systemctl enable fiercoin-keeper >/dev/null 2>&1
+systemctl restart fiercoin-keeper
 systemctl enable caddy >/dev/null 2>&1
 systemctl restart caddy
 sleep 5
 
-if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin-explorer && systemctl is-active --quiet caddy; then
+if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin-explorer && systemctl is-active --quiet caddy && systemctl is-active --quiet fiercoin-keeper; then
   # Wait up to 60 seconds for the node's .onion address.
   ONION=""
   if [ "$TOR_OK" = 1 ]; then
@@ -182,6 +230,25 @@ if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin
   else
     TORLINE="Private (Tor) address: Tor could not be set up. The node works without it."
   fi
+  if [ "$WELCOME" = 0 ]; then
+    WELCOMELINE="Welcome coins:      off (FIERCOIN_WELCOME=0)"
+  elif [ -n "$WELCOME_ADDR" ]; then
+    WELCOMELINE="Welcome coins:      $WELCOME FIRC for each new wallet, from this server's
+    welcome wallet. Wallets only offer them while it has coins: this
+    server's mining fills it, and you can add some yourself.
+    To add coins to it, send FIRC to: $WELCOME_ADDR"
+  else
+    WELCOMELINE="Welcome coins:      the welcome wallet could not be set up, so none are given.
+    Run this installer again to retry."
+  fi
+  if [ -e "$DATA/keeper.off" ]; then
+    KEEPERLINE="Keeping blocks coming: off ($DATA/keeper.off is there)."
+  else
+    KEEPERLINE="Keeping blocks coming: when no new block has come for 10 minutes,
+    this server mines with one low-priority thread into the welcome
+    wallet, and stops when a block comes in. To turn this off:
+      touch $DATA/keeper.off"
+  fi
   cat <<EOF
 
 =====================================================
@@ -191,6 +258,8 @@ if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin
   iPhone web wallet:  https://$HOST/wallet/
   Network address:    $IP:29333
   $TORLINE
+  $WELCOMELINE
+  $KEEPERLINE
 
   Next steps:
   - There's nothing to set up on the wallets. The PC and Android apps
@@ -209,10 +278,12 @@ if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin
   Useful commands on this server:
     fiercoin-cli -datadir=$DATA getblockcount      (how many blocks)
     fiercoin-cli -datadir=$DATA getconnectioncount (how many computers connected)
-    systemctl restart fiercoind fiercoin-explorer caddy  (restart everything)
+    fiercoin-cli -datadir=$DATA -rpcwallet=welcome getbalances (coins in the welcome wallet)
+    journalctl -u fiercoin-keeper                  (when this server mined)
+    systemctl restart fiercoind fiercoin-explorer caddy fiercoin-keeper  (restart everything)
 =====================================================
 EOF
 else
-  systemctl --no-pager status fiercoind fiercoin-explorer caddy | tail -30
+  systemctl --no-pager status fiercoind fiercoin-explorer caddy fiercoin-keeper | tail -30
   die "Something did not start. Send a screenshot of the text above."
 fi

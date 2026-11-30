@@ -1,6 +1,8 @@
 # Tests the FierCoin server installer on a fresh Ubuntu 24.04 machine.
 # Runs install.sh twice (it must be safe to run again), then checks that the node and Tor
-# are running and that the node got a private .onion address.
+# are running, that the node got a private .onion address, and that welcome coins and the
+# keeper are set up. The keeper is tested on a private test network (regtest): these test
+# machines join the real FierCoin network, so keeper.off keeps them from ever mining on it.
 # Uses the server files from this branch. No secrets, no outside input.
 name: Test FierCoin server installer
 
@@ -25,13 +27,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Never mine on the real network from a test machine
+        run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
+
       - name: Run install.sh (first time)
         run: sudo env FIERCOIN_BASE="file://$PWD/fiercoin-release/server/bin" bash fiercoin-release/server/install.sh | tee install1.log
 
       - name: Node and Tor are running
         run: |
-          systemctl is-active fiercoind fiercoin-explorer caddy
+          systemctl is-active fiercoind fiercoin-explorer caddy fiercoin-keeper
           systemctl is-active tor@default
+
+      - name: Welcome coins are set up, and the keeper respects keeper.off
+        run: |
+          sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
+          test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
+          grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
+          curl -fsS http://127.0.0.1:8080/api/welcome | tee /dev/stderr | grep -q '"enabled":true'
+          grep -E 'Welcome coins: +25 FIRC for each new wallet' install1.log
+          grep -E 'send FIRC to: [a-z0-9]{20,}' install1.log
+          grep -F 'Keeping blocks coming: off' install1.log
+          sudo journalctl -u fiercoin-keeper --no-pager | grep -F "won't mine"
+          sudo fiercoin-cli -datadir=/var/lib/fiercoin getgenerate | grep -q '"generating": false'
+
+      - name: Keeper test on a private test network (mines when idle, stops when a block comes)
+        run: sudo bash fiercoin-release/server/test-keeper.sh /opt/fiercoin
 
       - name: Node has a .onion address
         run: |
@@ -46,6 +66,7 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:8080/wallet/sw.js | grep -q 'firc-wallet-v1'
           curl -fsS http://127.0.0.1:8080/wallet/mesh.js | grep -q 'FIRCMesh'
+          curl -fsS http://127.0.0.1:8080/wallet/welcome.js | grep -q 'FierWelcome'
           curl -fsS http://127.0.0.1:8080/wallet/ | grep -q 'Pay over mesh radio'
 
       - name: Installer printed the .onion address
@@ -58,7 +79,12 @@ jobs:
       - name: Tor settings were added once, and everything still runs
         run: |
           test "$(grep -c '>>> FierCoin Tor control' /etc/tor/torrc)" = 1
-          systemctl is-active fiercoind fiercoin-explorer caddy tor@default
+          systemctl is-active fiercoind fiercoin-explorer caddy tor@default fiercoin-keeper
+          # One welcome wallet, one fee line, and the same top-up address both times.
+          test "$(sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -c '"welcome"')" = 1
+          test "$(grep -c '^fallbackfee=' /var/lib/fiercoin/fiercoin.conf)" = 1
+          a=$(grep -Eo 'send FIRC to: [a-z0-9]+' install1.log); b=$(grep -Eo 'send FIRC to: [a-z0-9]+' install2.log)
+          echo "first: $a  second: $b"; test -n "$a" && test "$a" = "$b"
           grep -E 'Private \(Tor\) address: +[a-z2-7]{56}\.onion:29333' install2.log
           # Same address both times: the onion key is kept with the blockchain.
           a=$(grep -Eo '[a-z2-7]{56}\.onion' install1.log | head -1)
@@ -72,6 +98,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: An older server's settings (wallet off, no fee setting), and never mine from a test machine
+        run: |
+          sudo mkdir -p /var/lib/fiercoin
+          printf '# FierCoin server settings\nserver=1\ntxindex=1\nlisten=1\ndisablewallet=1\nrpcbind=127.0.0.1\nrpcallowip=127.0.0.1\nmaxconnections=64\ndbcache=100\n' | sudo tee /var/lib/fiercoin/fiercoin.conf
+          sudo touch /var/lib/fiercoin/keeper.off
       - name: Install Tor with a broken setting
         run: |
           sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq tor >/dev/null
@@ -80,8 +111,14 @@ jobs:
         run: sudo env FIERCOIN_BASE="file://$PWD/fiercoin-release/server/bin" bash fiercoin-release/server/install.sh | tee install.log
       - name: Node runs and the summary says Tor failed
         run: |
-          systemctl is-active fiercoind fiercoin-explorer caddy
+          systemctl is-active fiercoind fiercoin-explorer caddy fiercoin-keeper
           grep -F 'Private (Tor) address: Tor could not be set up' install.log
+      - name: The update turned the wallet on and set up welcome coins
+        run: |
+          test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
+          grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
+          sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
+          curl -fsS http://127.0.0.1:8080/api/welcome | grep -q '"enabled":true'
 
   # The owner already set up Tor's control port: leave it alone, don't add a second one.
   tor-customised:
@@ -89,6 +126,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Never mine on the real network from a test machine
+        run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
       - name: Install Tor with its own ControlPort
         run: |
           sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq tor >/dev/null
