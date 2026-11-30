@@ -2,6 +2,8 @@
 
 Ready to copy and paste. Nothing here has been posted.
 
+The newer pieces are in [`marketing/`](marketing/README.md): the BitcoinTalk announcement with welcome coins and mesh radio, a Show HN post, a 60-second video script, short posts for Nostr and X, and a welcome message with rules for your Discord and Telegram.
+
 Before you post:
 - Read each site's rules first. Many subreddits and Discord servers ban posts about new coins.
 - Post a coin only where sharing projects is allowed: your own accounts, your own Discord server, or a channel made for it.
@@ -98,7 +100,7 @@ I forked Litecoin Core into a new chain called FierCoin (FIRC). Scrypt, 2.5-minu
 
 Why: money runs on trust, and I think that trust belongs to the people, not to whoever runs the system. As more of life goes digital (IDs, payments), I wanted a coin nobody owns: open code, no ID or bank needed, your keys, your coins.
 
-Honest bits: no ICO, no premine, nothing for sale. I mined most of the early coins because I was alone on the network for a while. Over 99.9% is still unmined, and it isn't tied to any party.
+Honest bits: no ICO, no premine, nothing for sale. I mined most of the early coins because I was alone on the network for a while. Almost all of it is still unmined, and it isn't tied to any party.
 
 Website: https://nest4fier.github.io/gittest/fiercoin/
 Explorer: https://68-183-155-121.sslip.io/
@@ -109,38 +111,7 @@ It has no price and might never have one. Happy to answer questions about how I 
 
 ## 4. Bitcointalk: Announcements (Altcoins)
 
-**Title:** [ANN] FierCoin (FIRC) | Freedom Is Everyone's Right | Scrypt PoW | No premine, no ICO | Mine on phone or PC
-
-**Body:**
-
-FierCoin is a new proof-of-work blockchain built from Litecoin Core 0.21.4. FIER stands for **Freedom Is Everyone's Right**: money that free people control, open to everyone, with no ID or bank needed.
-
-**Specs**
-- Algorithm: Scrypt (same as Litecoin)
-- Block time: 2.5 minutes, difficulty retarget every 24 blocks (1 hour)
-- Reward: 50 FIRC per block, halving every 840,000 blocks
-- Max supply: 84,000,000 FIRC
-- Launched: 13 Nov 2026
-- Genesis: "FierCoin 13/Nov/2026 Regaining our democracy in the USA"
-
-**Fair start, said plainly**
-- No premine, no ICO, no dev fee. Every coin was mined.
-- I was nearly the only miner at the start, so I hold most of the early coins. Every balance is visible on the explorer.
-- More than 99.9% of all FIRC is still unmined.
-
-**Wallets**
-- Windows wallet with a built-in CPU miner (`setgenerate true 2 YOUR_ADDRESS`)
-- Android app: wallet, one-tap miner, QR send/receive, explorer
-- iPhone: web app (wallet + miner) at https://68-183-155-121.sslip.io/wallet/
-
-**Links**
-- Website and downloads: https://nest4fier.github.io/gittest/fiercoin/
-- Why FIER: https://nest4fier.github.io/gittest/fiercoin/why.html
-- Explorer: https://68-183-155-121.sslip.io/
-- Source code: https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release
-- Seed node: 68.183.155.121:29333
-
-FIRC has no price and is not on any exchange. It isn't tied to any party, and it doesn't collect money for anyone. Feedback, node operators and pool operators welcome.
+The full announcement, ready to paste in BitcoinTalk's own format, is in [`marketing/bitcointalk-ann.md`](marketing/bitcointalk-ann.md). It has the specs, welcome coins, mesh radio payments, and the plain facts about who holds the coins.
 
 ---
 
