@@ -234,10 +234,77 @@ test('fake radio answers: changed amounts, forged "not sent", mixed answers, coi
   });
 });
 
-test('the pay-me card code is the same in the web wallet and the Android app', () => {
-  const web = fs.readFileSync(path.join(WEB, 'wallet/fierpay.js'));
-  const app = fs.readFileSync(path.join(__dirname, '../android-app/assets/fierpay.js'));
-  assert.ok(web.equals(app), 'copy explorer/web/wallet/fierpay.js to android-app/assets/fierpay.js');
+test('the pay-me card and mesh radio code is the same in the web wallet and the Android app', () => {
+  for (const f of ['fierpay.js', 'mesh.js']) {
+    const web = fs.readFileSync(path.join(WEB, 'wallet', f));
+    const app = fs.readFileSync(path.join(__dirname, '../android-app/assets', f));
+    assert.ok(web.equals(app), `copy explorer/web/wallet/${f} to android-app/assets/${f}`);
+  }
+});
+
+// The Android app's engine (fiercoind behind window.Fier), played by a stand-in whose wallet
+// "signs" the test-vector payment. Runs inside the page, before the app's own scripts.
+function androidStandIn(pay) {
+  const st = { hex: pay.hex, txid: pay.txid, sent: 0, peers: 0, conf: 0 };
+  const ok = (r) => JSON.stringify({ result: r, error: null });
+  const rpc = (m, a) => {
+    a = JSON.parse(a);
+    switch (m) {
+      case 'listwallets': return ok(['phone']);
+      case 'getnewaddress': return ok('firc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh');
+      case 'getaddressinfo': return ok({ ismine: true });
+      case 'validateaddress': return ok({ isvalid: /^firc1/.test(a[0]) });
+      case 'getblockchaininfo': return ok({ blocks: 100 });
+      case 'getconnectioncount': return ok(st.peers);
+      case 'getbalances': return ok({ mine: { trusted: 84000052.5, immature: 0, untrusted_pending: 0 } });
+      case 'getwalletinfo': return ok({});
+      case 'listtransactions': return ok([]);
+      case 'walletcreatefundedpsbt': return ok({ psbt: 'cHNidP8B' });
+      case 'walletprocesspsbt': return ok({ psbt: 'cHNidP8C', complete: true });
+      case 'finalizepsbt': return ok({ hex: st.hex, complete: true });
+      case 'sendrawtransaction': st.sent++; return ok(st.txid);
+      case 'gettransaction': return ok({ confirmations: st.conf });
+      default: return ok(null);
+    }
+  };
+  window.__st = st;
+  window.confirm = () => true;
+  window.Fier = { activeWallet: () => 'phone', setActiveWallet: () => {}, rpc, walletRpc: rpc, running: () => true, start: () => {}, stop: () => {},
+    cpuCount: () => 4, lastError: () => '', nodes: () => '', addNode: () => {}, removeNode: () => {}, copy: () => {}, share: () => {}, shareText: () => {},
+    openUrl: () => {}, backup: () => '', restoreWallet: () => '', batterySettings: () => {}, print: () => {}, saveImage: () => '', assetDataUrl: () => '' };
+}
+
+test('Android app: pays over the mesh radio with its own wallet, with no internet', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    await b.page('Page.enable'); // needed for the stand-in to be added to the next page
+    await b.page('Page.addScriptToEvaluateOnNewDocument', { source: `(${androidStandIn})(${JSON.stringify(V.payment)})` });
+    await b.page('Page.navigate', { url: 'file://' + path.join(__dirname, '../android-app/assets/index.html') });
+    await until(b.evaluate, "typeof meshMake === 'function' && getComputedStyle(document.getElementById('loading')).display === 'none'", 'the Android app page to start');
+    await b.evaluate("openMesh(); $('meshTo').value = 'firc1q4rsdpgwhsqmgjjq5jzm8kcvq7ulhu4ws0k55t6'; $('meshAmt').value = '1'; meshMake()");
+    const lines = await b.evaluate("[...document.querySelectorAll('#meshLines .mline')].map((e) => e.textContent)");
+    // The same pieces the gateway is tested with (only the random payment id differs).
+    const body = (l) => l.split(' ').slice(3).join(' ');
+    assert.deepEqual(lines.map(body), V.payment.lines.map(body));
+    for (const l of lines) assert.match(l, /^FIRC T [0-9a-z]{4} \d+\/\d+ [A-Za-z0-9_-]+$/);
+    assert.equal(await b.evaluate('__st.sent'), 1, 'the phone keeps the payment (it goes out over the internet when online)');
+    const id = lines[0].split(' ')[2];
+    const answer = (t) => b.evaluate(`$('meshRes').value = ${JSON.stringify(t)}; meshReadResult(); $('meshDone').textContent`);
+    assert.match(await answer(`FIRC ok ${id} ${'0'.repeat(64)}`), /wrong payment number/);
+    assert.match(await answer(`FIRC err ${id} Not sent\nFIRC ok ${id} ${V.payment.txid}`), /faking/);
+    assert.match(await answer(`Gateway: FIRC ok ${id} ${V.payment.txid}`), /Sent!/);
+    // Back online, the kept payment is sent out again, and forgotten once it's in a block.
+    await b.evaluate('__st.peers = 2; refresh()');
+    assert.equal(await b.evaluate('__st.sent'), 2);
+    await b.evaluate('__st.conf = 1; radioSentAt = 0; refresh()');
+    assert.equal(await b.evaluate("localStorage.getItem('radio:phone')"), '[]');
+    // Too big for the radio: nothing is sent.
+    await b.evaluate("meshNew(); __st.hex = '02' + 'ab'.repeat(3000); $('meshTo').value = 'firc1q4rsdpgwhsqmgjjq5jzm8kcvq7ulhu4ws0k55t6'; $('meshAmt').value = '2'; meshMake()");
+    assert.match(await b.evaluate("$('meshMsg').textContent"), /too big/);
+    assert.equal(await b.evaluate('__st.sent'), 2);
+  } finally {
+    b.close();
+  }
 });
 
 // Reads a QR code on the page with the same scanner code the wallet uses.

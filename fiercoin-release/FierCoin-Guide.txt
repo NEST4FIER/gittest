@@ -228,14 +228,26 @@ Get ready while you still have internet:
 1. Get a Meshtastic radio (for example a Heltec V3, LILYGO T-Beam or RAK WisBlock; in the
    US choose 915 MHz) and the free Meshtastic app. Pair them, set the region, and join the
    private channel of the person who runs the gateway (they share a QR code).
-2. Open the FierCoin web wallet once with internet. It saves a copy of itself on your phone,
-   so it opens later with no internet. (Use the web wallet in Safari or Chrome; the Android
-   app doesn't have this yet.) On an iPhone, also add it to the Home Screen (Share > Add to
-   Home Screen) and open it from there: Safari deletes the saved copy of a website you
-   haven't opened for 7 days. Onion Browser can't keep a copy at all. Every month or so,
-   turn on airplane mode and check that the wallet still opens.
+2. Android app: nothing else to do. It keeps your whole wallet on the phone and works with
+   no internet by itself.
+   iPhone (web wallet): open the FierCoin web wallet once with internet. It saves a copy of
+   itself on your phone, so it opens later with no internet. Also add it to the Home Screen
+   (Share > Add to Home Screen) and open it from there: Safari deletes the saved copy of a
+   website you haven't opened for 7 days. Onion Browser can't keep a copy at all. Every
+   month or so, turn on airplane mode and check that the wallet still opens.
 
-To pay with no internet (web wallet: More > "No internet? Pay over mesh radio"):
+To pay with no internet on the Android app (More > "No internet? Pay over mesh radio",
+or the link under Send):
+1. Scan or paste their address, type the amount and tap "Make the radio messages".
+   Your phone makes and signs the payment itself. It doesn't need to ask for your coins.
+2. The app shows a few short messages ("FIRC T ..."). Send each one in the Meshtastic app,
+   in order: tap "Copy" and paste it there, or tap "Share" and pick Meshtastic.
+3. Paste the gateway's answer ("FIRC ok" or "FIRC err") and tap "Check the answer".
+   Your phone also keeps the payment and sends it over the internet by itself once it's
+   back online, so it isn't lost if the radio doesn't get through. An answer can be faked:
+   the app warns you if a "sent" answer has the wrong payment number.
+
+To pay with no internet on the web wallet (iPhone: More > "No internet? Pay over mesh radio"):
 1. Copy the message the wallet shows ("FIRC U ...") and send it in the Meshtastic app.
    Paste the gateway's answer ("FIRC u ..." lines) into the wallet and tap "Read my coins".
 2. Tap "Make a payment" and fill it in as usual. The wallet shows a few short messages
@@ -249,8 +261,10 @@ To pay with no internet (web wallet: More > "No internet? Pay over mesh radio"):
 
 Good to know:
 - It's slow: each radio message takes a few seconds or more.
-- Only your 6 biggest coins come over the radio. Lots of small mined coins? Send everything
-  to yourself in one payment while you still have internet.
+- Web wallet: only your 6 biggest coins come over the radio. Android app: a payment that
+  needs lots of small coins can be too big for the radio, and the app says so and sends
+  nothing. Lots of small mined coins? Send everything to yourself in one payment while you
+  still have internet.
 - Use a private channel. On the default "LongFast" channel anyone nearby can read the messages.
 - Radio signals can be traced to roughly where they come from.
 Running a gateway: see "mesh-gateway/README.md" in the FierCoin source.
