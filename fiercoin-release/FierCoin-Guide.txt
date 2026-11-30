@@ -157,6 +157,21 @@ On the "Balance" tab, tap "Get my 25 free FIRC". Your phone does a few seconds o
   when nobody else is.
 
 
+COIN VAULT (lock coins until a date)
+------------------------------------
+In the iPhone web wallet: More > "Coin vault: lock coins until a date".
+1. Pick a date, type your password and tap "Make my vault".
+2. Put coins in: tap "Put coins in from this wallet", or send FIRC to the vault's address
+   from any wallet (the PC wallet and the Android app too). "QR code" shows it for scanning.
+3. Until that date nobody can move those coins, not even you. Anyone can see the lock on
+   the explorer: open the vault's address, or the "Vaults" page.
+4. After the date, open the vault screen and tap "Move ... FIRC to my wallet".
+- The lock is built into the vault's address, so every FierCoin computer enforces it.
+- Your 12 words open your vaults on any phone (the vault screen finds them again).
+- The coins can move about an hour after noon (UTC) on the date you picked.
+Why lock coins? It shows people that those coins aren't going anywhere for a while.
+
+
 LETTING FRIENDS JOIN
 --------------------
 There's nothing to set up, on your side or theirs:
@@ -351,6 +366,7 @@ Built-in miner:      setgenerate / getgenerate commands, or gen=1 in the config 
 Quiet times:         after 10 minutes with no new block, the main server mines with one
                      low-priority thread, and stops when anyone else finds a block
 Welcome coins:       25 FIRC once per new wallet, from the main server (/api/welcome)
+Coin vaults:         P2WSH: <time> CHECKLOCKTIMEVERIFY DROP <key> CHECKSIG, listed at /api/vaults
 Explorer:            https://68-183-155-121.sslip.io/  (or http://68.183.155.121)
 iPhone web app:      https://68-183-155-121.sslip.io/wallet/
 Website:             https://nest4fier.github.io/gittest/fiercoin/
