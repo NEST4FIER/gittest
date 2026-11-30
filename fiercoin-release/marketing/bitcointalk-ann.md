@@ -3,6 +3,7 @@
 Board: **Altcoins (Announcements)**. BitcoinTalk uses BBCode, not Markdown: copy everything inside the box below as it is.
 
 Before you post:
+
 - Fill in the two [FILL IN] parts (what you hold, and the date of the numbers).
 - New BitcoinTalk accounts can't post links or pictures for a while, and some boards need a higher rank. If yours can't post on the Announcements board yet, post in **Altcoin Discussion** first and move it later.
 - Update the numbers in "Where it is today" on the day you post. The explorer's front page has them.

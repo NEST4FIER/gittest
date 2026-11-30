@@ -5,12 +5,14 @@ Pin this before you invite anyone. Scammers go straight for new coin groups. The
 ## Settings to turn on first
 
 **Discord:**
+
 - Server Settings > Safety Setup: set the verification level to **Medium** (members need a verified email and a Discord account older than 5 minutes).
 - Make `#announcements` read-only for everyone but you.
 - Make a `#help` channel for questions.
 - Tell members they can turn off private messages from server members (Privacy Settings). Most scams come by private message.
 
 **Telegram:**
+
 - Turn on **Slow Mode** (30 seconds).
 - In Permissions, turn off "Add Members" and "Pin Messages" for members.
 - Make only people you trust admins. Scammers copy an admin's name and picture, so tell members to check the username.

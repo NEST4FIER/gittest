@@ -3,6 +3,7 @@
 Hacker News readers like things they can try, plain talk, and code. They dislike hype, politics and anything that looks like selling a coin. So this post is about the radio part and how it works. Leave the "why" (freedom, digital IDs) out of it. If someone asks why, answer briefly and plainly.
 
 How to post:
+
 - Post on a weekday morning, US Eastern time, at https://news.ycombinator.com/submit
 - **Title** goes in "title", the **link** in "url", and the **text** in "text". If the text doesn't show up at the top of the page, post it as the first comment.
 - Stay for the first 3 hours and answer every comment, including the rude ones. Say "I don't know" when you don't.
