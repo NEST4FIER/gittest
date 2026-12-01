@@ -77,7 +77,8 @@ grep -q '^fallbackfee=' "$DATA/fiercoin.conf" || printf '\n# The fee for the wel
 GEO="$DATA/dbip-country-lite.csv.gz"
 if [ -z "$(find "$GEO" -mtime -25 2>/dev/null)" ]; then
   for month in "$(date -u +%Y-%m)" "$(date -u -d "$(date -u +%Y-%m-15) -1 month" +%Y-%m)"; do
-    if curl -fsSL --max-time 180 "https://download.db-ip.com/free/dbip-country-lite-$month.csv.gz" -o "$GEO.tmp" && gzip -t "$GEO.tmp" 2>/dev/null; then
+    # (This month's file appears a few days into the month; until then last month's is used.)
+    if curl -fsL --max-time 180 "https://download.db-ip.com/free/dbip-country-lite-$month.csv.gz" -o "$GEO.tmp" && gzip -t "$GEO.tmp" 2>/dev/null; then
       mv -f "$GEO.tmp" "$GEO"
       break
     fi
