@@ -43,12 +43,21 @@ jobs:
           sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
           test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
           grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
-          curl -fsS http://127.0.0.1:8080/api/welcome | tee /dev/stderr | grep -q '"enabled":true'
+          curl -fsS http://127.0.0.1:8080/api/welcome | tee /dev/stderr | grep '"enabled":true' >/dev/null
           grep -E 'Welcome coins: +25 FIRC for each new wallet' install1.log
           grep -E 'send FIRC to: [a-z0-9]{20,}' install1.log
           grep -F 'Keeping blocks coming: off' install1.log
           sudo journalctl -u fiercoin-keeper --no-pager | grep -F "won't mine"
           sudo fiercoin-cli -datadir=/var/lib/fiercoin getgenerate | grep -q '"generating": false'
+
+      - name: Network page, Pay page and gift links are served (the country list is best effort)
+        run: |
+          curl -fsS http://127.0.0.1:8080/api/stats | tee /dev/stderr | grep '"payments"' >/dev/null
+          curl -fsS http://127.0.0.1:8080/api/network | tee /dev/stderr | grep '"total"' >/dev/null
+          curl -fsS http://127.0.0.1:8080/world.svg | grep 'id="US"' >/dev/null
+          curl -fsS http://127.0.0.1:8080/pay/ | grep 'Pay with FierCoin' >/dev/null
+          curl -fsS http://127.0.0.1:8080/wallet/ | grep 'Send FIRC with a link' >/dev/null
+          ls -la /var/lib/fiercoin/dbip-country-lite.csv.gz || echo "(no country list: the map shows totals only)"
 
       - name: Keeper test on a private test network (mines when idle, stops when a block comes)
         run: sudo bash fiercoin-release/server/test-keeper.sh /opt/fiercoin
@@ -64,10 +73,10 @@ jobs:
 
       - name: Web wallet with its offline copy and mesh screen is served
         run: |
-          curl -fsS http://127.0.0.1:8080/wallet/sw.js | grep -q 'firc-wallet-v1'
-          curl -fsS http://127.0.0.1:8080/wallet/mesh.js | grep -q 'FIRCMesh'
-          curl -fsS http://127.0.0.1:8080/wallet/welcome.js | grep -q 'FierWelcome'
-          curl -fsS http://127.0.0.1:8080/wallet/ | grep -q 'Pay over mesh radio'
+          curl -fsS http://127.0.0.1:8080/wallet/sw.js | grep 'firc-wallet-v1' >/dev/null
+          curl -fsS http://127.0.0.1:8080/wallet/mesh.js | grep 'FIRCMesh' >/dev/null
+          curl -fsS http://127.0.0.1:8080/wallet/welcome.js | grep 'FierWelcome' >/dev/null
+          curl -fsS http://127.0.0.1:8080/wallet/ | grep 'Pay over mesh radio' >/dev/null
 
       - name: Installer printed the .onion address
         run: |
@@ -118,7 +127,7 @@ jobs:
           test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
           grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
           sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
-          curl -fsS http://127.0.0.1:8080/api/welcome | grep -q '"enabled":true'
+          curl -fsS http://127.0.0.1:8080/api/welcome | grep '"enabled":true' >/dev/null
 
   # The owner already set up Tor's control port: leave it alone, don't add a second one.
   tor-customised:

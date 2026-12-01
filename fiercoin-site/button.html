@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay with FierCoin button</title>
+<meta name="description" content="Put a Pay with FierCoin button on your website, or send a payment link. Free, no sign-up.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pay with FierCoin button">
+<meta property="og:description" content="Put a Pay with FierCoin button on your website, or send a payment link. Free, no sign-up.">
+<meta property="og:url" content="https://nest4fier.github.io/gittest/fiercoin/button.html">
+<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="site.css">
+<style>
+  .form label { display:block; color:var(--muted); font-size:13px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; margin:14px 0 6px; }
+  .form input { width:100%; box-sizing:border-box; padding:12px; border-radius:4px; border:1px solid var(--line); background:#0a0a0a; color:var(--text); font:16px Roboto, system-ui, sans-serif; }
+  .form small { color:var(--muted); }
+  .preview { background:#fff; border-radius:6px; padding:28px; text-align:center; margin:10px 0; }
+  .err { color:#ff8a65; }
+  textarea.copybox { width:100%; box-sizing:border-box; min-height:120px; color:var(--text); font:13px/1.45 ui-monospace, "Roboto Mono", Menlo, monospace; }
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin</a><a class="pill" href="https://68-183-155-121.sslip.io/">Explorer</a></div></div>
+<nav class="tabs"><div class="wrap"><a href="index.html">Home</a><a href="why.html">Why FIER</a><a href="about.html">About</a><a href="accept.html" class="on">Accept</a><a href="share.html">Share</a></div></nav>
+<header>
+  <div class="wrap">
+    <h1>Pay with FierCoin</h1>
+    <p class="tag">A button for your website, or a link to send by text or email. Your customer sees the price and a QR code, and the page says "Paid" when the coins arrive.</p>
+  </div>
+</header>
+<main class="wrap">
+
+<section>
+  <h2>1. Fill in your details</h2>
+  <div class="form">
+    <label for="f-to">Your FierCoin address</label>
+    <input id="f-to" placeholder="firc1…" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <small>In the app: tap your FierCoin card (or Receive) and copy your address.</small>
+    <label for="f-amt">Price in FIRC</label>
+    <input id="f-amt" inputmode="decimal" placeholder="20">
+    <small>Leave it empty to let the customer type any amount.</small>
+    <label for="f-label">Your shop's name</label>
+    <input id="f-label" maxlength="60" placeholder="Maria's Bakery">
+    <label for="f-memo">What it's for (optional)</label>
+    <input id="f-memo" maxlength="100" placeholder="One loaf of sourdough">
+    <label for="f-back">Page to come back to after paying (optional)</label>
+    <input id="f-back" placeholder="https://your-shop.com/thank-you" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <small>After paying, the customer gets a "Back to your shop" button. The payment number is added to the end of this link as <code>fiercoin_tx</code>.</small>
+  </div>
+  <p class="err" id="f-err"></p>
+</section>
+
+<section>
+  <h2>2. Your payment link</h2>
+  <p>Send it by text, email or chat, or put it in a QR code.</p>
+  <div class="copybox" id="o-link">Fill in your address above.</div>
+  <p><a class="btn alt" href="#" onclick="copyOut('o-link', 'Payment link'); return false">Copy the link</a> <a class="btn alt" id="o-try" href="#" target="_blank" rel="noopener">Try it</a></p>
+</section>
+
+<section>
+  <h2>3. Your button</h2>
+  <p>This is how it looks on a website:</p>
+  <div class="preview" id="o-preview"></div>
+  <p>Copy this code into your website (most site builders have an "HTML" or "Embed code" block):</p>
+  <textarea class="copybox" id="o-html" readonly></textarea>
+  <p><a class="btn alt" href="#" onclick="copyOut('o-html', 'Button code'); return false">Copy the code</a></p>
+</section>
+
+<section>
+  <div class="card warn">
+    <h3>Good to know</h3>
+    <ul>
+      <li>The payment page only shows the payment. It never holds your coins: they go straight to your address.</li>
+      <li>Before you hand anything over, check that the coins arrived in your own wallet.</li>
+      <li>If several people pay you at the same moment, the page can't tell their payments apart. For a busy shop, check each order in your wallet.</li>
+      <li>Payments can't be reversed. Refunds are done by sending FIRC back.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+<footer><div class="wrap">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license). <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a></div></footer>
+<script>
+const PAY = 'https://68-183-155-121.sslip.io/pay/';
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const reAddr = /^(firc1[02-9ac-hj-np-z]{39,59}|[Ff5][1-9A-HJ-NP-Za-km-z]{25,34})$/;
+function build() {
+  const to = $('f-to').value.trim(), amt = $('f-amt').value.trim().replace(',', '.'), label = $('f-label').value.trim(), memo = $('f-memo').value.trim(), back = $('f-back').value.trim();
+  let err = '';
+  if (to && !reAddr.test(to)) err = "That doesn't look like a FierCoin address. It usually starts with firc1.";
+  else if (amt && !/^\d+(\.\d{1,8})?$/.test(amt)) err = 'The price should be a number, like 20 or 2.5.';
+  else if (back && !/^https?:\/\/[^\s]+$/i.test(back)) err = 'The page to come back to should start with https://';
+  $('f-err').textContent = err;
+  if (!to || err) { $('o-link').textContent = 'Fill in your address above.'; $('o-preview').innerHTML = ''; $('o-html').value = ''; $('o-try').style.display = 'none'; return; }
+  const q = new URLSearchParams({ to });
+  if (amt) q.set('amount', amt);
+  if (label) q.set('label', label);
+  if (memo) q.set('memo', memo);
+  if (back) q.set('return', back);
+  const url = PAY + '?' + q.toString();
+  const text = amt ? 'Pay ' + amt + ' FIRC with FierCoin' : 'Pay with FierCoin';
+  const html = '<a href="' + esc(url) + '" target="_blank" rel="noopener" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#e65100;background:linear-gradient(180deg,#ff8f00,#d84315);color:#ffffff;font:700 16px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-decoration:none">' + esc(text) + '</a>';
+  $('o-link').textContent = url;
+  $('o-try').href = url; $('o-try').style.display = '';
+  $('o-preview').innerHTML = html;
+  $('o-html').value = html;
+}
+function copyOut(id, what) {
+  const el = $(id), text = el.value !== undefined && el.tagName === 'TEXTAREA' ? el.value : el.textContent;
+  if (!$('o-html').value) return;
+  navigator.clipboard.writeText(text).then(() => alert(what + ' copied.'), () => { el.focus(); if (el.select) el.select(); });
+}
+for (const id of ['f-to', 'f-amt', 'f-label', 'f-memo', 'f-back']) $(id).addEventListener('input', build);
+build();
+</script>
+</body>
+</html>

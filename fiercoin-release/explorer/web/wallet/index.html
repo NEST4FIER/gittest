@@ -118,7 +118,8 @@
   .vbtns { display:flex; gap:8px; } .vbtns .btn { flex:1; }
   .vqr { background:#fff; border-radius:6px; padding:10px; width:180px; margin:6px auto; display:none; }
   .vqr svg { width:100%; height:auto; display:block; }
-  .vrow a { color:var(--fire); text-decoration:none; font-weight:600; }
+  .vrow a, a.link { color:var(--fire); text-decoration:none; font-weight:600; }
+  .gift-card { border-left:3px solid var(--fire); }
   .overlay { position:fixed; inset:0; background:rgba(0,0,0,.9); display:none; align-items:center; justify-content:center; z-index:10; padding:20px; }
   .overlay.on { display:flex; }
   .overlay .card { width:100%; max-width:440px; }
@@ -160,6 +161,13 @@
   <div class="card">
     <h2>Welcome to FierCoin</h2>
     <p>A free wallet and miner for FierCoin (FIRC). Your coins are protected by 12 secret words that only you will know.</p>
+  </div>
+  <div class="card gift-card" id="gift-banner" style="display:none">
+    <h2>You got a gift</h2>
+    <div class="vbal" id="gb-amt">…</div>
+    <p class="small" id="gb-text" style="margin:6px 0 0"></p>
+    <p class="small">Make a free wallet to keep it. It takes about 2 minutes.</p>
+    <button class="btn alt" onclick="showGift()">I have a FierCoin wallet: send it to my address</button>
   </div>
   <button class="btn" onclick="show('s-create')">Create a new wallet</button>
   <button class="btn alt" onclick="show('s-restore')">I already have 12 words</button>
@@ -278,6 +286,7 @@
   <div class="card">
     <h2>Send FIRC</h2>
     <button class="btn" onclick="scan()">Scan QR code</button>
+    <p class="small center" style="margin:4px 0 0"><a href="#" onclick="openGift(); return false" class="link">Or send it as a gift link anyone can open</a></p>
     <div class="label" style="margin-top:14px">Send to</div>
     <div class="sendrow">
       <input id="to" placeholder="firc1…" autocapitalize="none" autocorrect="off" spellcheck="false">
@@ -331,6 +340,7 @@
   </div>
   <button class="btn alt" onclick="openMesh()">No internet? Pay over mesh radio</button>
   <button class="btn alt" onclick="openVault()">Coin vault: lock coins until a date</button>
+  <button class="btn alt" onclick="openGift()">Send FIRC with a link (a gift)</button>
   <button class="btn alt" onclick="showWords()">Show my 12 words (backup)</button>
   <button class="btn alt" onclick="window.open('/', '_blank')">Open the FierCoin explorer</button>
   <button class="btn alt" onclick="window.open('https://nest4fier.github.io/gittest/fiercoin/', '_blank')">FierCoin website</button>
@@ -357,6 +367,37 @@
 </section>
 
 <!-- ===== Pop-ups ===== -->
+<section class="screen" id="s-gift">
+  <div class="card">
+    <h2>Send FIRC with a link</h2>
+    <p class="small" style="margin-top:0">Put some FIRC in a link and send it by text, email or chat. Whoever opens the link gets the coins, even if they don't have FierCoin yet: the link helps them make a free wallet.</p>
+    <div class="label">Amount (FIRC)</div>
+    <input id="g-amt" inputmode="decimal" placeholder="0">
+    <div class="label">Message (optional)</div>
+    <input id="g-note" maxlength="80" placeholder="Happy birthday!">
+    <div class="label">Your password</div>
+    <input type="password" id="g-pass" autocomplete="current-password">
+    <button class="btn" id="g-make" onclick="makeGift()">Make the gift link</button>
+    <p class="muted small">Anyone who gets the link can take the coins, so send it only to the person it's for. Until they open it, you can take the coins back below.</p>
+  </div>
+  <div class="card" id="gift-made" style="display:none">
+    <h2>Your gift link is ready</h2>
+    <p class="small" style="margin-top:0" id="g-made-text"></p>
+    <div class="addr small" id="g-link"></div>
+    <div class="vqr" id="g-qr"></div>
+    <button class="btn" onclick="shareGift()">Send the link</button>
+    <div class="vbtns"><button class="btn alt" onclick="copyGift()">Copy the link</button><button class="btn alt" onclick="toggleGiftQr()">QR code</button></div>
+  </div>
+  <div class="card" id="gift-list"></div>
+  <div class="card">
+    <h2>Got a gift link?</h2>
+    <p class="small" style="margin-top:0">Paste it here to add the coins to this wallet.</p>
+    <input id="g-paste" placeholder="https://…/wallet/#gift=…" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <button class="btn alt" onclick="pasteGift()">Open the gift</button>
+  </div>
+  <button class="btn alt" onclick="tab('s-more')">Back</button>
+</section>
+
 <section class="screen" id="s-vault">
   <div class="card">
     <h2>Coin vault</h2>
@@ -375,6 +416,19 @@
   </div>
   <button class="btn alt" onclick="tab('s-more')">Back</button>
 </section>
+
+<div class="overlay" id="ov-gift">
+  <div class="card">
+    <h2>You got a gift</h2>
+    <div class="vbal" id="gf-amt">…</div>
+    <p class="small" id="gf-text"></p>
+    <button class="btn" id="gf-take" onclick="takeGift(false)">Add it to my wallet</button>
+    <div class="label" style="margin-top:12px">Or send it to a FierCoin address</div>
+    <input id="gf-to" placeholder="firc1…" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <button class="btn alt" id="gf-send" onclick="takeGift(true)">Send it to this address</button>
+    <button class="btn alt" onclick="closeOv('ov-gift')">Later</button>
+  </div>
+</div>
 
 <div class="overlay" id="ov-pass">
   <div class="card">
@@ -618,6 +672,8 @@ function openWallet() {
   meshReset(); // radio coins belong to one wallet only
   tab('s-home'); refresh();
   checkWelcome();
+  if (pendingGift) setTimeout(showGift, 400); // opened from a gift link
+  else if (pendingPay) setTimeout(openPayLink, 400); // opened from a "Pay with FierCoin" page
 }
 async function refresh() {
   try {
@@ -840,6 +896,221 @@ async function doSend() {
     } catch (e) { toast(e.message, 6000); }
     $('send-btn').disabled = false;
   };
+}
+
+// ---------- links that open the wallet: #gift=<key> and #pay=<fiercoin: link> ----------
+let pendingGift = null, pendingPay = null;
+function readLinks() {
+  const h = location.hash.slice(1), q = new URLSearchParams(h);
+  if (q.get('gift')) {
+    pendingGift = { wif: q.get('gift'), note: (q.get('note') || '').slice(0, 80) };
+    try { sessionStorage.setItem('firc.gift', JSON.stringify(pendingGift)); } catch (e) {}
+  } else {
+    try { pendingGift = JSON.parse(sessionStorage.getItem('firc.gift')); } catch (e) {}
+  }
+  if (q.get('pay')) pendingPay = q.get('pay');
+  // The key shouldn't stay in the address bar or the history.
+  if (h) history.replaceState(null, '', location.pathname + location.search);
+}
+function forgetGift() { pendingGift = null; try { sessionStorage.removeItem('firc.gift'); } catch (e) {} }
+
+// ---------- gift links: FIRC in a link that anyone can open ----------
+// The sender's wallet puts the coins on a key of their own (FIRC.giftKeys), and the link carries
+// that key. Whoever opens the link moves the coins to their wallet. Until then the sender can take
+// them back, and the 12 words find every gift again.
+const GIFT_FEE = 1000; // added to each gift: the network fee for picking it up
+function giftsKey() { return 'firc.gifts.' + wallet.address; }
+function myGifts() { try { return JSON.parse(store(giftsKey())) || []; } catch (e) { return []; } }
+function saveGifts(list) { store(giftsKey(), JSON.stringify(list)); }
+function giftUrl(wif, note) { return location.origin + location.pathname.replace(/[^/]*$/, '') + '#gift=' + wif + (note ? '&note=' + encodeURIComponent(note) : ''); }
+let madeGift = null;
+function openGift() {
+  $('g-amt').value = ''; $('g-note').value = ''; $('g-pass').value = ''; $('g-paste').value = '';
+  $('gift-made').style.display = 'none'; madeGift = null;
+  show('s-gift');
+  renderGifts();
+}
+// Is a gift address still unused (no coins ever, none on the way)?
+async function giftUnused(addr) {
+  const [a, u] = await Promise.all([api('/address/' + encodeURIComponent(addr)), api('/utxos/' + encodeURIComponent(addr))]);
+  return !a.txcount && !u.utxos.length && !(u.pending || []).length;
+}
+async function makeGift() {
+  const amount = parseAmount($('g-amt').value), note = $('g-note').value.trim();
+  if (!amount || amount < 1000000) return toast('Type an amount (at least 0.01 FIRC).');
+  const pass = $('g-pass').value;
+  if (!pass) return toast('Type your password.');
+  let words;
+  try { words = await unlock(pass); } catch (e) { return toast(e.message); }
+  $('g-make').disabled = true;
+  try {
+    // The next gift key nobody has used yet (gifts made on another phone count too).
+    let n = myGifts().reduce((m, g) => Math.max(m, g.n + 1), 0), g;
+    for (;; n++) { g = FIRC.giftKeys(words, n, 1, NET)[0]; if (await giftUnused(g.address)) break; }
+    const k = FIRC.keyFromMnemonic(words, NET);
+    const p = FIRC.buildPayment({ utxos: spendable(), to: g.address, amount: amount + GIFT_FEE, feeRate: FEE_RATE, priv: k.priv, net: NET });
+    $('cf-text').innerHTML = `Put <b>${fmt(amount)} FIRC</b> in a gift link?<br>Network fees: ${fmt(p.fee + GIFT_FEE)} FIRC (the person you send it to pays nothing).`;
+    $('cf-ok').textContent = 'Make the link';
+    $('ov-confirm').classList.add('on');
+    $('cf-ok').onclick = async () => {
+      closeOv('ov-confirm');
+      try {
+        await api('/broadcast', { hex: p.hex });
+        const list = myGifts();
+        list.push({ n: g.n, address: g.address, amount, note, at: Math.floor(Date.now() / 1000), txid: p.txid });
+        saveGifts(list);
+        madeGift = { url: giftUrl(g.wif, note), amount, note };
+        $('g-link').textContent = madeGift.url;
+        $('g-made-text').textContent = 'It holds ' + fmt(amount) + ' FIRC. Send it to the person it\'s for. Anyone with the link can take the coins.';
+        $('g-qr').style.display = 'none';
+        $('gift-made').style.display = 'block';
+        $('g-amt').value = ''; $('g-note').value = ''; $('g-pass').value = '';
+        $('gift-made').scrollIntoView({ behavior: 'smooth' });
+        setTimeout(() => { renderGifts(); refresh(); }, 1500);
+      } catch (e) { toast(e.message, 6000); }
+    };
+  } catch (e) { toast(e.message, 6000); }
+  $('g-make').disabled = false;
+}
+function giftMessage() {
+  return 'I sent you ' + fmt(madeGift.amount) + ' FIRC (FierCoin).' + (madeGift.note ? ' ' + madeGift.note : '') + ' Open this link to get it: ' + madeGift.url;
+}
+async function shareGift() {
+  if (navigator.share) { try { await navigator.share({ title: 'A FierCoin gift', text: giftMessage() }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  copyGift();
+}
+function copyGift() {
+  navigator.clipboard.writeText(giftMessage()).then(() => toast('Copied. Paste it in a text or chat.'), () => toast('Press and hold the link to copy it.'));
+}
+function toggleGiftQr() {
+  const el = $('g-qr');
+  if (el.style.display === 'block') { el.style.display = 'none'; return; }
+  const q = qrcode(0, 'L'); q.addData(madeGift.url); q.make();
+  el.innerHTML = q.createSvgTag(4, 0); el.style.display = 'block';
+}
+let giftView = [];
+async function renderGifts() {
+  const list = myGifts().sort((a, b) => b.at - a.at);
+  const find = '<button class="btn alt" onclick="findGifts()">Made gifts on another phone? Find them</button>';
+  if (!list.length) { $('gift-list').innerHTML = '<h2>Your gift links</h2><p class="muted small" style="margin:0">None yet.</p>' + find; return; }
+  giftView = await Promise.all(list.map(async (g) => {
+    try {
+      const [a, u] = await Promise.all([api('/address/' + g.address), api('/utxos/' + g.address)]);
+      return { ...g, left: u.utxos.reduce((s, c) => s + c.value, 0), used: a.received > 0 || u.utxos.length > 0 };
+    } catch (e) { return { ...g, left: null }; }
+  }));
+  let h = '<h2>Your gift links</h2>';
+  giftView.forEach((g, i) => {
+    const waiting = g.left > 0, gone = g.left === 0 && g.used;
+    const status = g.left == null ? '' : waiting ? '<span class="pill">Not opened yet</span>' : gone ? (g.back ? '<span class="pill">Taken back</span>' : '<span class="pill ok">Picked up</span>') : '<span class="pill">On its way</span>';
+    h += `<div class="vrow"><div class="vtop"><b>${fmt(g.amount)} FIRC</b>${status}</div>` +
+      `<p class="small muted" style="margin:2px 0">${esc(new Date(g.at * 1000).toLocaleDateString())}${g.note ? ' · ' + esc(g.note) : ''}</p>` +
+      (waiting ? `<div class="vbtns"><button class="btn alt" onclick="giftAgain(${i})">Copy the link</button><button class="btn alt" onclick="giftBack(${i})">Take it back</button></div>` : '') + '</div>';
+  });
+  $('gift-list').innerHTML = h + find;
+}
+async function giftAgain(i) {
+  const pass = await askPass(); if (!pass) return;
+  let words; try { words = await unlock(pass); } catch (e) { return toast(e.message); }
+  const g = giftView[i], k = FIRC.giftKeys(words, g.n, 1, NET)[0];
+  madeGift = { url: giftUrl(k.wif, g.note), amount: g.amount, note: g.note };
+  copyGift();
+}
+async function giftBack(i) {
+  const pass = await askPass(); if (!pass) return;
+  let words; try { words = await unlock(pass); } catch (e) { return toast(e.message); }
+  const g = giftView[i], k = FIRC.giftKeys(words, g.n, 1, NET)[0];
+  try {
+    const coins = (await api('/utxos/' + k.address)).utxos;
+    if (!coins.length) return toast('It was just picked up.');
+    const p = FIRC.buildPayment({ utxos: coins, to: wallet.address, sendAll: true, feeRate: FEE_RATE, priv: k.priv, net: NET });
+    await api('/broadcast', { hex: p.hex });
+    const list = myGifts(); const mine = list.find((x) => x.n === g.n); if (mine) mine.back = true; saveGifts(list);
+    toast('Taken back: ' + fmt(p.amount) + ' FIRC are on their way to your wallet. The old link no longer works.', 6000);
+    setTimeout(() => { renderGifts(); refresh(); }, 1500);
+  } catch (e) { toast(e.message, 6000); }
+}
+// Gifts made on another phone: the 12 words give the same keys. Stops after 10 unused in a row.
+async function findGifts() {
+  const pass = await askPass(); if (!pass) return;
+  let words; try { words = await unlock(pass); } catch (e) { return toast(e.message); }
+  toast('Looking for your gifts…', 8000);
+  const list = myGifts(); let found = 0;
+  try {
+    for (let n = 0, unused = 0; unused < 10 && n < 500; n++) {
+      const g = FIRC.giftKeys(words, n, 1, NET)[0];
+      const a = await api('/address/' + g.address);
+      if (!a.txcount) { unused++; continue; }
+      unused = 0;
+      if (!list.some((x) => x.n === n)) { list.push({ n, address: g.address, amount: a.received ? Math.round(a.received * COIN) - GIFT_FEE : 0, note: '', at: a.txs.length ? a.txs[a.txs.length - 1].time : 0 }); found++; }
+    }
+  } catch (e) { return toast(e.message); }
+  saveGifts(list); await renderGifts();
+  toast(found ? 'Found ' + found + (found === 1 ? ' gift.' : ' gifts.') : 'No other gifts found.');
+}
+// ---- opening a gift link ----
+async function giftState() {
+  const g = FIRC.giftFromWif(pendingGift.wif, NET);
+  const [u, a] = await Promise.all([api('/utxos/' + g.address), api('/address/' + g.address)]);
+  return { g, coins: u.utxos, total: u.utxos.reduce((s, c) => s + c.value, 0), used: a.received > 0 || (u.pending || []).length > 0 };
+}
+function giftWords(st) {
+  if (st.total > 0) return (pendingGift.note ? '"' + pendingGift.note + '"' : 'Someone sent you FierCoin.');
+  return st.used ? 'This gift was already picked up.' : "This gift hasn't arrived yet. Try again in a minute.";
+}
+async function giftBanner() {
+  $('gift-banner').style.display = 'block';
+  try {
+    const st = await giftState();
+    $('gb-amt').innerHTML = fmt(st.total) + ' <small class="muted">FIRC</small>';
+    $('gb-text').textContent = giftWords(st);
+  } catch (e) { $('gb-amt').textContent = ''; $('gb-text').textContent = e.message; }
+}
+async function showGift() {
+  if (!pendingGift) return;
+  $('gf-amt').textContent = '…'; $('gf-text').textContent = ''; $('gf-to').value = '';
+  $('gf-take').style.display = wallet ? 'block' : 'none';
+  $('ov-gift').classList.add('on');
+  try {
+    const st = await giftState();
+    $('gf-amt').innerHTML = fmt(st.total) + ' <small class="muted">FIRC</small>';
+    $('gf-text').textContent = giftWords(st);
+    $('gf-take').disabled = $('gf-send').disabled = !st.total;
+    if (!st.total && st.used) forgetGift();
+  } catch (e) { $('gf-text').textContent = e.message; $('gf-take').disabled = $('gf-send').disabled = true; forgetGift(); }
+}
+async function takeGift(elsewhere) {
+  const to = elsewhere ? $('gf-to').value.trim() : wallet && wallet.address;
+  if (!to || !FIRC.isAddress(to, NET)) return toast("That isn't a FierCoin address.");
+  $('gf-take').disabled = $('gf-send').disabled = true;
+  try {
+    const st = await giftState();
+    if (!st.total) { $('gf-text').textContent = giftWords(st); return; }
+    const p = FIRC.buildPayment({ utxos: st.coins, to, sendAll: true, feeRate: FEE_RATE, priv: st.g.priv, net: NET });
+    await api('/broadcast', { hex: p.hex });
+    forgetGift();
+    closeOv('ov-gift'); $('gift-banner').style.display = 'none';
+    toast(fmt(p.amount) + ' FIRC are on their way' + (elsewhere ? ' to that address.' : ' to your wallet. They show up in a few seconds.'), 6000);
+    if (wallet && !elsewhere) setTimeout(refresh, 1500);
+  } catch (e) { toast(e.message, 6000); $('gf-take').disabled = $('gf-send').disabled = false; }
+}
+function pasteGift() {
+  const m = $('g-paste').value.match(/gift=([1-9A-HJ-NP-Za-km-z]{50,60})(?:&note=([^&\s]*))?/);
+  if (!m) return toast("That doesn't look like a gift link.");
+  let note = ''; try { note = decodeURIComponent(m[2] || '').slice(0, 80); } catch (e) {}
+  pendingGift = { wif: m[1], note };
+  showGift();
+}
+// ---- a "Pay with FierCoin" page sent us here: open Send, filled in ----
+function openPayLink() {
+  const m = String(pendingPay || '').trim().replace(/^(fiercoin|firc):/i, '').split('?');
+  pendingPay = null;
+  if (!FIRC.isAddress(m[0], NET)) return toast("That payment link doesn't have a FierCoin address.");
+  openSend();
+  $('to').value = m[0];
+  const amt = new URLSearchParams(m[1] || '').get('amount');
+  if (amt && /^\d+(\.\d{1,8})?$/.test(amt)) $('amt').value = amt;
+  toast('Check the amount and address, then type your password to pay.', 5000);
 }
 
 // ---------- coin vault: coins locked until a date ----------
@@ -1182,8 +1453,11 @@ document.addEventListener('visibilitychange', async () => {
   const saved = store('firc.wallet');
   if (saved) { try { wallet = JSON.parse(saved); } catch (e) {} }
   if (wallet && wallet.net) NET = wallet.net; // works offline too, when the server can't be asked
+  readLinks();
   if (wallet && wallet.address) { if (!store('firc.wallets')) { if (!wallet.name) wallet.name = 'My wallet'; saveActive(); } return openWallet(); }
   refresh();
+  // Opened from a gift link: straight to the gift (on an iPhone, the Home Screen app wouldn't see it).
+  if (pendingGift) { show('s-welcome'); return giftBanner(); }
   if (isIOS() && !standalone() && !store('firc.skipInstall')) show('s-install');
   else show('s-welcome');
 })();

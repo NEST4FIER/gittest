@@ -71,6 +71,21 @@ fi
 # Servers set up before welcome coins had the node's wallet turned off, and no fee setting.
 sed -i '/^disablewallet=1$/d' "$DATA/fiercoin.conf"
 grep -q '^fallbackfee=' "$DATA/fiercoin.conf" || printf '\n# The fee for the welcome coins.\nfallbackfee=0.0001\n' >>"$DATA/fiercoin.conf"
+
+# The explorer's Network page counts connected computers by country (never showing their
+# addresses), using the free DB-IP country list (CC BY 4.0). Refreshed when over 25 days old.
+GEO="$DATA/dbip-country-lite.csv.gz"
+if [ -z "$(find "$GEO" -mtime -25 2>/dev/null)" ]; then
+  for month in "$(date -u +%Y-%m)" "$(date -u -d "$(date -u +%Y-%m-15) -1 month" +%Y-%m)"; do
+    # (This month's file appears a few days into the month; until then last month's is used.)
+    if curl -fsL --max-time 180 "https://download.db-ip.com/free/dbip-country-lite-$month.csv.gz" -o "$GEO.tmp" && gzip -t "$GEO.tmp" 2>/dev/null; then
+      mv -f "$GEO.tmp" "$GEO"
+      break
+    fi
+  done
+  rm -f "$GEO.tmp"
+  [ -f "$GEO" ] || echo "The country list for the explorer's map couldn't be downloaded. The map shows totals only."
+fi
 chown -R fiercoin:fiercoin "$DATA"
 
 cat > /etc/systemd/system/fiercoind.service <<EOF
@@ -103,7 +118,7 @@ Requires=fiercoind.service
 [Service]
 User=fiercoin
 Group=fiercoin
-ExecStart=$APP/fiercoin-explorer -datadir=$DATA -listen 127.0.0.1:8080 -nobrowser -welcome $WELCOME
+ExecStart=$APP/fiercoin-explorer -datadir=$DATA -listen 127.0.0.1:8080 -nobrowser -welcome $WELCOME -geoip $DATA/dbip-country-lite.csv.gz
 Restart=always
 RestartSec=10
 NoNewPrivileges=true

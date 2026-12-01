@@ -42,6 +42,13 @@
   .vault h2 { display:flex; align-items:center; gap:8px; }
   .lock { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:20px; font-size:12px; background:#4a3313; color:#ffd59a; white-space:nowrap; }
   .lock svg, .vault h2 svg { width:14px; height:14px; flex:none; }
+  .chart svg, .map svg { display:block; width:100%; height:auto; }
+  .map path { fill:#2b211c; stroke:#16110f; stroke-width:.6; }
+  .map path.n1 { fill:#1b64be; } .map path.n2 { fill:#338ced; } .map path.n3 { fill:#6aabf1; } .map path.n4 { fill:#b6d5f8; }
+  .map path.on, .chart .bar.on { stroke:#fff4ea; stroke-width:1.2; }
+  .key { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:13px; color:var(--muted); margin-top:8px; }
+  .key i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  #tip { position:fixed; pointer-events:none; background:#000; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-size:13px; display:none; z-index:5; }
   .vault h2 svg { width:18px; height:18px; }
   @media (max-width:640px) { .kv { grid-template-columns:1fr; } .kv div:nth-child(odd) { margin-top:6px; } .flow { grid-template-columns:1fr; } .arrow { padding:0; transform:rotate(90deg); } .hide-sm { display:none; } }
 </style>
@@ -49,10 +56,11 @@
 <body>
 <div class="top"><div class="wrap bar">
   <a class="brand" href="#/"><img src="logo.png" alt="">FierCoin Explorer</a>
-  <div class="nav"><a href="#/">Blocks</a><a href="#/rich">Rich list</a><a href="#/vaults">Vaults</a></div>
+  <div class="nav"><a href="#/">Blocks</a><a href="#/rich">Rich list</a><a href="#/vaults">Vaults</a><a href="#/network">Network</a></div>
   <form onsubmit="return doSearch()"><input id="q" placeholder="Search block number, hash, transaction ID or address"><button>Search</button></form>
 </div></div>
 <div class="wrap" id="main">Loading...</div>
+<div id="tip"></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -187,15 +195,78 @@ async function vaultsPage() {
   $('main').innerHTML = h + '</table></div>';
 }
 
+// ---------- the Network page: counters, payments per day, and where the computers are ----------
+const NBIN = (n) => (n >= 10 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0);
+function tip(e, html) { const t = $('tip'); if (!html) { t.style.display = 'none'; return; } t.innerHTML = html; t.style.display = 'block'; t.style.left = Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8) + 'px'; t.style.top = (e.clientY + 14) + 'px'; }
+function paymentsChart(days) {
+  const W = 1000, H = 230, L = 40, B = 26, T = 10, max = Math.max(4, ...days.map((d) => d.payments));
+  const step = Math.pow(10, Math.floor(Math.log10(max))), nice = Math.ceil(max / step) * step, ticks = [0, nice / 2, nice];
+  const y = (v) => T + (H - T - B) * (1 - v / nice), bw = (W - L) / days.length;
+  let g = '';
+  for (const v of ticks) g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#3a2b24"/><text x="${L - 6}" y="${y(v) + 4}" fill="#c9b3a3" font-size="12" text-anchor="end">${v.toLocaleString()}</text>`;
+  days.forEach((d, i) => {
+    const x = L + i * bw + 1, w = Math.max(2, bw - 3), top = y(d.payments), h = y(0) - top, r = Math.min(4, w / 2, h);
+    const label = new Date(d.day + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    if (d.payments > 0) g += `<path class="bar" d="M${x},${y(0)} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${y(0)} Z" fill="#338ced"/>`;
+    g += `<rect x="${x - 1}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-tip="${esc(label)}: <b>${d.payments.toLocaleString()}</b> payments, ${d.blocks.toLocaleString()} blocks"/>`;
+    if (i % 5 === 4 || i === days.length - 1) g += `<text x="${x + w / 2}" y="${H - 6}" fill="#c9b3a3" font-size="12" text-anchor="middle">${esc(label)}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Payments per day, last 30 days">${g}</svg>`;
+}
+async function networkPage() {
+  const [st, nw, svg] = await Promise.all([api('stats'), api('network').catch(() => null), fetch('world.svg').then((r) => (r.ok ? r.text() : '')).catch(() => '')]);
+  const tile = (label, value, small) => '<div class="stat"><small>' + label + '</small><b>' + value + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</div>';
+  const countries = nw ? Object.entries(nw.countries).sort((a, b) => b[1] - a[1]) : [];
+  let h = '<div class="grid">' +
+    tile('Payments today', st.payments.day.toLocaleString(), 'last 24 hours') +
+    tile('Payments this week', st.payments.week.toLocaleString()) +
+    tile('Payments in all', st.payments.total.toLocaleString(), st.since ? 'since ' + esc(day(st.since)) : '') +
+    tile('Blocks today', st.blocks_day.toLocaleString(), 'one every ~2.5 min is normal') +
+    tile('Miners this week', st.miners_week.toLocaleString()) +
+    (nw ? tile('Computers connected', nw.total.toLocaleString(), 'to this server right now') : '') +
+    (nw && nw.geo ? tile('Countries', countries.length.toLocaleString()) : '') +
+    (st.welcome_given != null ? tile('Welcome gifts given', st.welcome_given.toLocaleString(), 'to new wallets') : '') +
+    (st.locked > 0 ? tile('Locked in coin vaults', fmt(st.locked), 'FIRC') : '') + '</div>';
+  h += '<div class="card"><h2>Payments per day</h2><p class="muted" style="margin-top:0">Every transaction except the miners\' own rewards, in the last 30 days.</p><div class="chart" id="pchart">' + paymentsChart(st.days) + '</div></div>';
+  h += '<div class="card"><h2>Where the computers are</h2>';
+  if (!nw) h += '<p class="muted">The node didn\'t answer just now. Try again in a minute.</p>';
+  else {
+    h += '<p class="muted" style="margin-top:0">Computers connected to this server right now, by country. Only the counts are shown, never anyone\'s address.</p>';
+    if (svg && nw.geo) {
+      h += '<div class="map" id="map">' + svg + '</div><div class="key"><span><i style="background:#2b211c"></i>none</span><span><i style="background:#1b64be"></i>1</span><span><i style="background:#338ced"></i>2&ndash;3</span><span><i style="background:#6aabf1"></i>4&ndash;9</span><span><i style="background:#b6d5f8"></i>10 or more</span></div>';
+    } else if (!nw.geo) h += '<p class="muted">This server doesn\'t have the country list, so it can only count them: ' + nw.total + '.</p>';
+    h += '<table style="margin-top:12px"><tr><th>Country</th><th>Computers</th></tr>';
+    for (const [cc, n] of countries) h += '<tr><td data-cc="' + esc(cc) + '">' + esc(cc) + '</td><td>' + n + '</td></tr>';
+    if (nw.private) h += '<tr><td class="muted">Through Tor or a local network</td><td>' + nw.private + '</td></tr>';
+    if (nw.unknown) h += '<tr><td class="muted">Country not known</td><td>' + nw.unknown + '</td></tr>';
+    if (!nw.total) h += '<tr><td colspan="2" class="muted">None right now.</td></tr>';
+    h += '</table><p class="muted" style="font-size:12px">Countries from the free <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a> list (CC BY 4.0). Map shapes from Natural Earth.</p>';
+  }
+  $('main').innerHTML = h + '</div>';
+  // Colour the map, and name the countries in the table.
+  const map = $('map');
+  if (map && nw) {
+    for (const [cc, n] of countries) { const p = map.querySelector('#' + CSS.escape(cc)); if (p) { p.classList.add('n' + NBIN(n)); p.dataset.n = n; } }
+    map.addEventListener('mousemove', (e) => { const p = e.target.closest('path'); map.querySelectorAll('path.on').forEach((x) => x.classList.remove('on')); if (!p) return tip(e); p.classList.add('on'); const n = Number(p.dataset.n || 0); tip(e, esc(p.dataset.name) + ': <b>' + n + '</b> ' + (n === 1 ? 'computer' : 'computers')); });
+    map.addEventListener('mouseleave', (e) => { tip(e); map.querySelectorAll('path.on').forEach((x) => x.classList.remove('on')); });
+    document.querySelectorAll('td[data-cc]').forEach((td) => { const p = map.querySelector('#' + CSS.escape(td.dataset.cc)); if (p) td.textContent = p.dataset.name; });
+  }
+  const chart = $('pchart');
+  chart.addEventListener('mousemove', (e) => { const r = e.target.closest('rect[data-tip]'); tip(e, r ? r.dataset.tip : ''); });
+  chart.addEventListener('mouseleave', (e) => tip(e));
+}
+
 async function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
   window.scrollTo(0, 0);
+  $('tip').style.display = 'none';
   try {
     if (p[0] === 'block') await blockPage(p[1]);
     else if (p[0] === 'tx') await txPage(p[1]);
     else if (p[0] === 'address') await addressPage(p[1]);
     else if (p[0] === 'rich') await richPage();
     else if (p[0] === 'vaults') await vaultsPage();
+    else if (p[0] === 'network') await networkPage();
     else if (p[0] === 'blocks') await home(parseInt(p[1], 10));
     else await home();
   } catch (e) { fail(e); }

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay with FierCoin</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/logo.png">
+<style>
+  :root { --bg:#16110f; --card:#231a16; --line:#3a2b24; --text:#fff4ea; --muted:#c9b3a3; --fire:#ff8f00; --red:#d84315; --ok:#81c784; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+  .wrap { max-width:460px; margin:0 auto; padding:18px 16px 40px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:18px; color:var(--text); text-decoration:none; }
+  .brand img { width:30px; height:30px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; margin:14px 0; }
+  .shop { color:var(--muted); font-size:14px; margin:0; }
+  .memo { margin:4px 0 0; }
+  .amt { font-size:40px; font-weight:800; margin:6px 0 0; line-height:1.1; }
+  .amt small { font-size:18px; color:var(--muted); font-weight:600; }
+  .qr { background:#fff; border-radius:12px; padding:12px; width:min(250px,78%); margin:14px auto 6px; }
+  .qr svg { display:block; width:100%; height:auto; }
+  .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.6px; margin:12px 0 4px; }
+  .addr { font-family:ui-monospace, Consolas, monospace; font-size:13px; word-break:break-all; background:#120d0b; border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .row { display:flex; gap:8px; } .row .btn { flex:1; }
+  .btn { display:block; width:100%; border:0; border-radius:12px; padding:13px 16px; font-weight:700; font-size:16px; color:#fff; background:linear-gradient(180deg,var(--fire),var(--red)); cursor:pointer; text-align:center; text-decoration:none; margin-top:10px; }
+  .alt { background:#3a2b24; }
+  .status { text-align:center; padding:12px; border-radius:12px; background:#120d0b; margin-top:14px; }
+  .status.paid { background:#1d3a1f; color:var(--ok); font-weight:800; font-size:20px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .err { background:#4a1a12; border-color:#7a2a1a; }
+  a { color:var(--fire); }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#000; color:#fff; padding:10px 14px; border-radius:10px; display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="brand" href="/"><img src="/logo.png" alt="">FierCoin</a>
+  <div id="main"><div class="card">Loading…</div></div>
+  <p class="muted">FierCoin is a coin nobody owns. This page only shows the payment: it never holds anyone's coins. <a href="https://nest4fier.github.io/gittest/fiercoin/">What's FierCoin?</a></p>
+</div>
+<div id="toast"></div>
+<script src="/wallet/qrcode.js"></script>
+<script src="/wallet/fierpay.js"></script>
+<script>
+// "Pay with FierCoin": a checkout page a shop links to from its own website.
+//   /pay/?to=<address>&amount=<FIRC>&label=<shop name>&memo=<what it's for>&return=<shop page>
+// It shows the price and a QR code, watches the address, and says Paid when new coins arrive.
+// The shop should still check the payment itself (the return link carries the payment number).
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const COIN = 100000000;
+const fmt = (sats) => (sats / COIN).toLocaleString('en-US', { maximumFractionDigits: 8 });
+function toSats(s) {
+  if (!/^\d+(\.\d{1,8})?$/.test(s)) return null;
+  const [a, b = ''] = s.split('.');
+  return Number(a) * COIN + Number((b + '00000000').slice(0, 8));
+}
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => (e.style.display = 'none'), 2500); }
+function copy(text, what) { navigator.clipboard.writeText(text).then(() => toast(what + ' copied'), () => toast('Press and hold to copy')); }
+async function api(path) { const r = await fetch('/api/' + path, { cache: 'no-store' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'The FierCoin server is not answering.'); return j; }
+
+const q = new URLSearchParams(location.search);
+const to = (q.get('to') || '').trim(), label = (q.get('label') || '').trim().slice(0, 60), memo = (q.get('memo') || '').trim().slice(0, 100);
+const want = q.get('amount') ? toSats(q.get('amount').trim()) : 0;
+let back = null;
+try { const u = new URL(q.get('return') || ''); if (u.protocol === 'https:' || u.protocol === 'http:') back = u; } catch (e) {}
+
+let seen = null, paidTx = null;
+async function start() {
+  if (want === null || want < 0 || want > 84e6 * COIN) return fail('The price in this payment link isn\'t a number of FIRC.');
+  try { await api('address/' + encodeURIComponent(to)); } catch (e) { return fail('This payment link doesn\'t have a valid FierCoin address.'); }
+  const uri = FierPay.payUri(to, want || undefined);
+  const qr = qrcode(0, 'M'); qr.addData(uri); qr.make();
+  $('main').innerHTML = '<div class="card">' +
+    (label ? `<p class="shop">Pay ${esc(label)}</p>` : '<p class="shop">Payment request</p>') +
+    (memo ? `<p class="memo">${esc(memo)}</p>` : '') +
+    `<div class="amt">${want ? fmt(want) + ' <small>FIRC</small>' : '<small>Any amount</small>'}</div>` +
+    `<div class="qr">${qr.createSvgTag(5, 0)}</div>` +
+    '<p class="muted" style="text-align:center;margin:0">Scan it with the FierCoin app on your phone.</p>' +
+    '<div class="label">Or pay this address</div>' +
+    `<div class="addr">${esc(to)}</div>` +
+    `<div class="row"><button class="btn alt" onclick="copy(to, 'Address')">Copy address</button>${want ? '<button class="btn alt" onclick="copy(fmt(want), \'Amount\')">Copy amount</button>' : ''}</div>` +
+    `<a class="btn" href="/wallet/#pay=${encodeURIComponent(uri)}" target="_blank" rel="noopener">Pay with the FierCoin web wallet</a>` +
+    '<div class="status" id="status">Waiting for your payment…</div>' +
+    '</div>';
+  // The coins already at the address don't count: only new ones do.
+  try { seen = new Set((await api('utxos/' + encodeURIComponent(to))).utxos.map((c) => c.txid + ':' + c.vout)); } catch (e) { seen = new Set(); }
+  watch();
+}
+function fail(msg) { $('main').innerHTML = `<div class="card err">${esc(msg)}<p class="muted">Ask the shop for a new link.</p></div>`; }
+async function watch() {
+  try {
+    const u = await api('utxos/' + encodeURIComponent(to));
+    const fresh = u.utxos.filter((c) => !seen.has(c.txid + ':' + c.vout) && !c.coinbase);
+    const got = fresh.reduce((s, c) => s + c.value, 0);
+    if (got > 0 && got >= want) {
+      paidTx = fresh[0].txid;
+      const confirmed = fresh.every((c) => c.height > 0);
+      $('status').className = 'status paid';
+      $('status').innerHTML = (want ? 'Paid' : 'Received ' + fmt(got) + ' FIRC') +
+        `<div class="muted" style="font-weight:400;margin-top:4px">${confirmed ? 'Confirmed by the network.' : 'On its way: the network confirms it in about 2.5 minutes.'} <a href="/#/tx/${esc(paidTx)}" target="_blank" rel="noopener">See the payment</a></div>` +
+        (back ? `<a class="btn" href="${esc(backLink())}">Back to ${esc(back.host)}</a>` : '');
+      if (confirmed) return;
+      return setTimeout(watch, 10000);
+    }
+    if (got > 0) $('status').textContent = 'Got ' + fmt(got) + ' of ' + fmt(want) + ' FIRC. Waiting for the rest…';
+  } catch (e) { $('status').textContent = 'Checking… (' + e.message + ')'; }
+  setTimeout(watch, 3000);
+}
+function backLink() { const u = new URL(back.href); u.searchParams.set('fiercoin_tx', paidTx); return u.href; }
+start();
+</script>
+</body>
+</html>

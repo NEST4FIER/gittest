@@ -109,6 +109,11 @@ func (w *walletAPI) utxos(rw http.ResponseWriter, r *http.Request) {
 		writeErr(rw, 400, "Not a FierCoin address.")
 		return
 	}
+	if w.s.fresh() { // a new block: the unconfirmed list changed too
+		w.memMu.Lock()
+		w.memAt = time.Time{}
+		w.memMu.Unlock()
+	}
 	memTxs, memSpent := w.mempool()
 	out := []utxo{}
 	pending := []string{}
@@ -130,18 +135,22 @@ func (w *walletAPI) utxos(rw http.ResponseWriter, r *http.Request) {
 			out = append(out, utxo{Txid: key[:i], Vout: n, Value: o.Value, Height: o.Height, Coinbase: o.Coinbase, Mature: mature})
 		}
 	}
-	w.s.ix.mu.RUnlock()
 	for _, m := range memTxs {
 		for _, o := range m.Outs {
+			key := m.Txid + ":" + strconv.Itoa(o.N)
 			if o.Addr != a {
 				continue
 			}
+			if _, inBlock := w.s.ix.outs[key]; inBlock {
+				continue // already confirmed (the unconfirmed list can be up to 3 seconds old), listed above
+			}
 			pending = append(pending, m.Txid)
-			if _, spent := memSpent[m.Txid+":"+strconv.Itoa(o.N)]; !spent {
+			if _, spent := memSpent[key]; !spent {
 				out = append(out, utxo{Txid: m.Txid, Vout: o.N, Value: o.Value, Mature: true})
 			}
 		}
 	}
+	w.s.ix.mu.RUnlock()
 	writeJSON(rw, map[string]interface{}{"address": a, "tip": tip, "utxos": out, "pending": uniq(pending)})
 }
 

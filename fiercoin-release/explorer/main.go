@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -176,6 +177,7 @@ type blockSum struct {
 }
 
 type index struct {
+	syncMu  sync.Mutex // one update at a time (the regular one, and fresh() for a wallet)
 	mu      sync.RWMutex
 	blocks  []blockSum
 	outs    map[string]*outRef
@@ -252,6 +254,8 @@ func (ix *index) addBlock(b *block) {
 
 // sync brings the index up to the node's tip. On a reorg it rebuilds from scratch (the chain is small).
 func (ix *index) sync(c *rpcClient) error {
+	ix.syncMu.Lock()
+	defer ix.syncMu.Unlock()
 	var tip int
 	if err := c.into(&tip, "getblockcount"); err != nil {
 		return err
@@ -414,10 +418,17 @@ var (
 )
 
 type server struct {
-	rpc    *rpcClient
-	ix     *index
-	vaults *vaultBook   // coin vaults (vault.go)
-	mtp    func() int64 // the network's median time; replaced in tests
+	rpc     *rpcClient
+	ix      *index
+	vaults  *vaultBook            // coin vaults (vault.go)
+	welcome *welcomeAPI           // welcome coins, when this server gives them (welcome.go)
+	geo     atomic.Pointer[geoDB] // the country list for the Network page (geoip.go)
+	mtp     func() int64          // the network's median time; replaced in tests
+	now     func() time.Time      // the clock; replaced in tests
+
+	netMu   sync.Mutex // the Network page's counts, kept for a minute (stats.go)
+	netAt   time.Time
+	netBody *peerCount
 }
 
 func writeJSON(w http.ResponseWriter, v interface{}) {
@@ -536,12 +547,38 @@ func (s *server) tx(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, t)
 }
 
+// fresh brings the index up to the node's newest block before a wallet is answered. The
+// regular update runs every 15 seconds; without this, a payment just confirmed in a new block
+// would look unspent for those seconds, and a wallet could try to spend the same coin again.
+// It reports whether a new block was added.
+func (s *server) fresh() bool {
+	if s.rpc == nil {
+		return false
+	}
+	var best string
+	if err := s.rpc.into(&best, "getbestblockhash"); err != nil {
+		return false
+	}
+	s.ix.mu.RLock()
+	n := len(s.ix.blocks)
+	same := n > 0 && s.ix.blocks[n-1].Hash == best
+	s.ix.mu.RUnlock()
+	if same {
+		return false
+	}
+	if err := s.ix.sync(s.rpc); err != nil {
+		log.Println("Update problem:", err)
+	}
+	return true
+}
+
 func (s *server) address(w http.ResponseWriter, r *http.Request) {
 	a := strings.TrimPrefix(r.URL.Path, "/api/address/")
 	if !reAddr.MatchString(a) {
 		writeErr(w, 400, "Not a FierCoin address.")
 		return
 	}
+	s.fresh()
 	var vault interface{}
 	if v, ok := s.vaults.get(a); ok {
 		vault = map[string]interface{}{"unlock": v.Unlock, "pubkey": v.Pubkey, "script": v.Script, "locked": v.Unlock >= s.medianTime()}
@@ -631,6 +668,7 @@ func main() {
 	welcome := flag.Float64("welcome", 0, "give this many FIRC to each new wallet that asks for welcome coins (0 = off; only for a public server with a funded wallet)")
 	welcomeWallet := flag.String("welcomewallet", "welcome", "the node's wallet that pays the welcome coins")
 	welcomeWork := flag.Int("welcomework", 20, "proof of work asked before paying welcome coins (bits; each one doubles it)")
+	geoip := flag.String("geoip", "", "DB-IP country list (dbip-country-lite CSV, .gz is fine) for the Network page's map")
 	flag.Parse()
 	log.SetFlags(log.Ltime)
 
@@ -702,6 +740,19 @@ func main() {
 	mux.HandleFunc("/api/richlist", s.richlist)
 	mux.HandleFunc("/api/mempool", s.mempool)
 	mux.HandleFunc("/api/search", s.search)
+	mux.HandleFunc("/api/stats", s.stats)
+	mux.HandleFunc("/api/network", s.network)
+	if *geoip != "" {
+		go func() { // takes a second or two; the map shows countries once it's done
+			db, err := loadGeo(*geoip)
+			if err != nil {
+				log.Printf("Country list for the map not loaded: %v", err)
+				return
+			}
+			s.geo.Store(db)
+			log.Printf("Country list for the map loaded (%d ranges)", len(db.v4)+len(db.v6))
+		}()
+	}
 	s.addWalletAPI(mux)
 	hrp := "firc"
 	if *regtest {

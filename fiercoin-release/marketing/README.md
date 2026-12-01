@@ -7,7 +7,7 @@ Everything here is ready to copy and paste. Nothing has been posted.
 | [`bitcointalk-ann.md`](bitcointalk-ann.md) | The [ANN] post, in BitcoinTalk's own format (BBCode) | BitcoinTalk, Altcoin Announcements board |
 | [`show-hn.md`](show-hn.md) | A "Show HN" post about paying over mesh radio, plus answers to the questions people will ask | Hacker News |
 | [`video-script-60s.md`](video-script-60s.md) | A 60-second video of a payment with no internet | TikTok, YouTube Shorts, Instagram Reels, X |
-| [`short-posts.md`](short-posts.md) | 8 short posts, one idea each | Nostr and X, one every day or two |
+| [`short-posts.md`](short-posts.md) | 9 short posts, one idea each | Nostr and X, one every day or two |
 | [`community-welcome.md`](community-welcome.md) | Pinned welcome message, rules, and quick answers | Your FierCoin Discord server and Telegram group |
 
 The first round of posts (X thread, Reddit, Discord announcement, a note for a local shop) is in [`../launch-posts.md`](../launch-posts.md).
