@@ -738,7 +738,7 @@ test('a Pay with FierCoin link opens the wallet with Send filled in', { skip: !e
 test('Network page: counters, payments per day, and computers by country on the map', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
   const days = Array.from({ length: 30 }, (_, i) => ({ day: '2026-11-' + String(i + 1).padStart(2, '0'), payments: i % 7, blocks: 100 + i }));
   const S = {
-    stats: { height: 3940, since: 1794600000, payments: { day: 12, week: 80, total: 1234 }, blocks_day: 540, miners_week: 4, days, locked: 100, welcome_given: 7 },
+    stats: { height: 3940, since: 1794600000, payments: { day: 12, week: 80, total: 1234 }, blocks_day: 540, miners_week: 4, server_blocks_week: 30, days, locked: 100, welcome_given: 7 },
     network: { total: 15, countries: { US: 2, DE: 1, BR: 10 }, private: 1, unknown: 1, geo: true },
   };
   const { srv, port } = await startServer(S);
@@ -749,7 +749,7 @@ test('Network page: counters, payments per day, and computers by country on the 
     await b.page('Page.navigate', { url: `http://127.0.0.1:${port}/#/network` });
     await until(b.evaluate, "!!document.querySelector('#map svg') && !!document.querySelector('#pchart svg')", 'the network page');
     const text = await b.evaluate("document.getElementById('main').textContent");
-    for (const want of [/Payments in all\s*1,234/, /Welcome gifts given\s*7/, /Countries\s*3/, /Computers connected\s*15/, /Locked in coin vaults\s*100/, /Through Tor or a local network\s*1/]) assert.match(text, want);
+    for (const want of [/Payments in all\s*1,234/, /Miners this week\s*4\s*this server counts as one/, /Welcome gifts given\s*7/, /Countries\s*3/, /Computers connected\s*15/, /Locked in coin vaults\s*100/, /Through Tor or a local network\s*1/]) assert.match(text, want);
     assert.deepEqual(await b.evaluate("['US', 'DE', 'BR', 'FR'].map((c) => document.getElementById(c).getAttribute('class') || '')"), ['n2', 'n1', 'n4', '']);
     assert.match(text, /United States of America\s*2/, 'the table names the countries');
     assert.equal(await b.evaluate("document.querySelectorAll('#pchart rect[data-tip]').length"), 30);

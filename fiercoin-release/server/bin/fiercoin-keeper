@@ -66,7 +66,10 @@ check() {
 
   if [ "$want" = 1 ] && [ "$gen" != true ]; then
     cli loadwallet "$WALLET" >/dev/null
-    addr=$(cli -rpcwallet="$WALLET" getnewaddress keeper bech32)
+    # Always the same address, so the explorer shows this server's blocks as one miner.
+    # (Keepers before December 2026 took a new one each time; the explorer groups those too.)
+    addr=$(cli -rpcwallet="$WALLET" getaddressesbylabel keeper | sed -nE 's/^ *"([[:alnum:]]+)": *\{$/\1/p' | head -1)
+    [ -n "$addr" ] || addr=$(cli -rpcwallet="$WALLET" getnewaddress keeper bech32)
     if [ -n "$addr" ] && cli setgenerate true 1 "$addr" >/dev/null; then
       ours=1
       echo "No new block for $(((now - seen) / 60)) minutes: mining into the welcome wallet ($addr)."

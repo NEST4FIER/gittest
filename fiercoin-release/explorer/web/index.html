@@ -222,7 +222,7 @@ async function networkPage() {
     tile('Payments this week', st.payments.week.toLocaleString()) +
     tile('Payments in all', st.payments.total.toLocaleString(), st.since ? 'since ' + esc(day(st.since)) : '') +
     tile('Blocks today', st.blocks_day.toLocaleString(), 'one every ~2.5 min is normal') +
-    tile('Miners this week', st.miners_week.toLocaleString()) +
+    tile('Miners this week', st.miners_week.toLocaleString(), st.server_blocks_week ? 'this server counts as one' : '') +
     (nw ? tile('Computers connected', nw.total.toLocaleString(), 'to this server right now') : '') +
     (nw && nw.geo ? tile('Countries', countries.length.toLocaleString()) : '') +
     (st.welcome_given != null ? tile('Welcome gifts given', st.welcome_given.toLocaleString(), 'to new wallets') : '') +

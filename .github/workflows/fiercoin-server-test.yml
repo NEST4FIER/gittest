@@ -52,12 +52,19 @@ jobs:
 
       - name: Network page, Pay page and gift links are served (the country list is best effort)
         run: |
-          curl -fsS http://127.0.0.1:8080/api/stats | tee /dev/stderr | grep '"payments"' >/dev/null
-          curl -fsS http://127.0.0.1:8080/api/network | tee /dev/stderr | grep '"total"' >/dev/null
-          curl -fsS http://127.0.0.1:8080/world.svg | grep 'id="US"' >/dev/null
-          curl -fsS http://127.0.0.1:8080/pay/ | grep 'Pay with FierCoin' >/dev/null
-          curl -fsS http://127.0.0.1:8080/wallet/ | grep 'Send FIRC with a link' >/dev/null
-          ls -la /var/lib/fiercoin/dbip-country-lite.csv.gz || echo "(no country list: the map shows totals only)"
+          curl -fsS http://127.0.0.1:8080/api/stats -o /tmp/stats.json
+cat /tmp/stats.json >&2
+grep -q '"payments"' /tmp/stats.json
+curl -fsS http://127.0.0.1:8080/api/network -o /tmp/network.json
+cat /tmp/network.json >&2
+grep -q '"total"' /tmp/network.json
+curl -fsS http://127.0.0.1:8080/world.svg -o /tmp/world.svg
+grep -q 'id="US"' /tmp/world.svg
+curl -fsS http://127.0.0.1:8080/pay/ -o /tmp/pay.html
+grep -q 'Pay with FierCoin' /tmp/pay.html
+curl -fsS http://127.0.0.1:8080/wallet/ -o /tmp/wallet.html
+grep -q 'Send FIRC with a link' /tmp/wallet.html
+ls -la /var/lib/fiercoin/dbip-country-lite.csv.gz || echo "(no country list: the map shows totals only)"
 
       - name: Keeper test on a private test network (mines when idle, stops when a block comes)
         run: sudo bash fiercoin-release/server/test-keeper.sh /opt/fiercoin

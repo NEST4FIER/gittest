@@ -351,8 +351,9 @@ Anyone can look at the whole FierCoin blockchain in a web browser:
 (The plain address http://68.183.155.121 works too.)
 Type your firc1... address into the search box to see your balance and payments.
 The phone apps also link to it, under "More".
-The "Network" page shows payments per day, and where the computers connected to the main
-server are, by country. It only shows counts, never anyone's address.
+The "Network" page shows payments per day, miners this week (the main server counts as one),
+and where the computers connected to the main server are, by country. It only shows counts,
+never anyone's address.
 
 
 HONEST WARNINGS

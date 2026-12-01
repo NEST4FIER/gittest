@@ -32,6 +32,11 @@ once() { "$KEEPER" --once; }
 for _ in $(seq 1 60); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
 cli -named createwallet wallet_name=welcome >/dev/null
 cli generatetoaddress 1 "$(cli -rpcwallet=welcome getnewaddress)" >/dev/null
+# Keepers before December 2026 took a new address for every block, so a server may have several.
+old1=$(cli -rpcwallet=welcome getnewaddress keeper bech32)
+old2=$(cli -rpcwallet=welcome getnewaddress keeper bech32)
+keepers() { cli -rpcwallet=welcome getaddressesbylabel keeper | grep -c '"purpose"'; }
+mined_to() { sed -nE 's/.*mining into the welcome wallet \(([[:alnum:]]+)\)\.$/\1/p' | head -1; }
 
 export FIERCOIN_CLI="$BIN/fiercoin-cli" FIERCOIN_CLI_ARGS=-regtest FIERCOIN_DATA="$D" FIERCOIN_KEEPER_IDLE=3
 
@@ -46,6 +51,10 @@ out=$(once)
 generating || fail "not mining after the wait. It said: $out"
 grep -q 'mining into the welcome wallet' <<<"$out" || fail "it said: $out"
 ok "no new block for a while: $out"
+first=$(mined_to <<<"$out")
+[ "$first" = "$old1" ] || [ "$first" = "$old2" ] || fail "it took a new address ($first) instead of one it had"
+[ "$(keepers)" = 2 ] || fail "$(keepers) keeper addresses, not 2"
+ok "it reused one of its own addresses"
 
 pid=$(cat "$D/regtest/fiercoind.pid")
 threads=$(ps -L -o comm=,ni=,cls= -p "$pid" | grep miner) || fail "no miner thread"
@@ -82,6 +91,10 @@ FIERCOIN_KEEPER_EVERY=600 "$KEEPER" >"$D/keeper.log" &
 k=$!
 for _ in $(seq 1 40); do generating && break; sleep 0.5; done
 generating || fail "the keeper service didn't start mining: $(cat "$D/keeper.log")"
+for _ in $(seq 1 20); do second=$(mined_to <"$D/keeper.log"); [ -n "$second" ] && break; sleep 0.25; done
+[ "$second" = "$first" ] || fail "a different address the second time: $first, then $second"
+[ "$(keepers)" = 2 ] || fail "$(keepers) keeper addresses, not 2"
+ok "the same address again ($second)"
 kill -TERM "$k"
 wait "$k" || true
 if generating; then fail "still mining after the keeper was stopped"; fi
