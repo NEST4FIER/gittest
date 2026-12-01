@@ -172,6 +172,20 @@ In the iPhone web wallet: More > "Coin vault: lock coins until a date".
 Why lock coins? It shows people that those coins aren't going anywhere for a while.
 
 
+GIFT LINKS (send FIRC to anyone with a link)
+--------------------------------------------
+In the iPhone web wallet: More > "Send FIRC with a link (a gift)", or the link under "Send".
+1. Type the amount, a message if you like, and your password. Tap "Make the gift link".
+2. Tap "Send the link" to send it by text, email or chat, or show its QR code.
+3. Whoever opens the link gets the coins. If they don't have FierCoin yet, the link helps
+   them make a free wallet first. People with the PC wallet or the Android app can send it
+   to their own address instead.
+- Anyone who gets the link can take the coins, so send it only to the person it's for.
+- Until it's opened, you can take the coins back on the same screen. The link then stops working.
+- Your 12 words find your gift links again on another phone.
+- Got a gift link while using the Home Screen app? Paste it under "Got a gift link?".
+
+
 LETTING FRIENDS JOIN
 --------------------
 There's nothing to set up, on your side or theirs:
@@ -312,6 +326,12 @@ Charging an amount, like a card machine (phone apps):
    For a big amount, wait until it says "Confirmed by the network".
 If it says the payment was cancelled, the money didn't arrive. Don't hand anything over.
 
+Pay with FierCoin (shops with a website):
+On the FierCoin website, go to Accept > "Make your button". Type your address and price, and
+you get a "Pay with FierCoin" button for your website and a payment link to send by text or
+email. Your customer sees the price and a QR code, and the page says "Paid" when the coins
+arrive. Check that the coins arrived in your own wallet before you hand anything over.
+
 Pay-me cards (phone apps):
 On the Receive screen, tap "Print a pay-me card". Add a name if you like, such as your shop's
 name. Each card shows your address and its QR code, so people can pay you by scanning it.
@@ -331,6 +351,8 @@ Anyone can look at the whole FierCoin blockchain in a web browser:
 (The plain address http://68.183.155.121 works too.)
 Type your firc1... address into the search box to see your balance and payments.
 The phone apps also link to it, under "More".
+The "Network" page shows payments per day, and where the computers connected to the main
+server are, by country. It only shows counts, never anyone's address.
 
 
 HONEST WARNINGS
@@ -367,6 +389,8 @@ Quiet times:         after 10 minutes with no new block, the main server mines w
                      low-priority thread, and stops when anyone else finds a block
 Welcome coins:       25 FIRC once per new wallet, from the main server (/api/welcome)
 Coin vaults:         P2WSH: <time> CHECKLOCKTIMEVERIFY DROP <key> CHECKSIG, listed at /api/vaults
+Gift links:          a key per gift (m/84'/2026'/1'/0'/n'), as WIF after #gift= in the link
+Pay page:            https://68-183-155-121.sslip.io/pay/?to=...&amount=...&label=...
 Explorer:            https://68-183-155-121.sslip.io/  (or http://68.183.155.121)
 iPhone web app:      https://68-183-155-121.sslip.io/wallet/
 Website:             https://nest4fier.github.io/gittest/fiercoin/
