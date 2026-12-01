@@ -420,11 +420,12 @@ var (
 type server struct {
 	rpc     *rpcClient
 	ix      *index
-	vaults  *vaultBook            // coin vaults (vault.go)
-	welcome *welcomeAPI           // welcome coins, when this server gives them (welcome.go)
-	geo     atomic.Pointer[geoDB] // the country list for the Network page (geoip.go)
-	mtp     func() int64          // the network's median time; replaced in tests
-	now     func() time.Time      // the clock; replaced in tests
+	vaults  *vaultBook             // coin vaults (vault.go)
+	welcome *welcomeAPI            // welcome coins, when this server gives them (welcome.go)
+	geo     atomic.Pointer[geoDB]  // the country list for the Network page (geoip.go)
+	mtp     func() int64           // the network's median time; replaced in tests
+	now     func() time.Time       // the clock; replaced in tests
+	own     func() map[string]bool // the addresses this server's own miner paid its blocks to (stats.go)
 
 	netMu   sync.Mutex // the Network page's counts, kept for a minute (stats.go)
 	netAt   time.Time
@@ -730,7 +731,7 @@ func main() {
 		}
 	}()
 
-	s := &server{rpc: rpc, ix: ix}
+	s := &server{rpc: rpc, ix: ix, own: keeperAddrs(rpc)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/status", s.status)
 	mux.HandleFunc("/api/blocks", s.blocks)
