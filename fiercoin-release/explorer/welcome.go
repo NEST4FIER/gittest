@@ -100,6 +100,14 @@ func (s *server) addWelcomeAPI(mux *http.ServeMux, amount float64, wallet string
 		return txid, err
 	}
 	mux.HandleFunc("/api/welcome", w.handle)
+	s.welcome = w
+}
+
+// given is how many wallets have had their welcome coins.
+func (w *welcomeAPI) given() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.claims)
 }
 
 // When the Explorer gives no welcome coins, wallets are told so (and hide the offer).

@@ -133,3 +133,28 @@ export function buildVaultUnlock({ utxos, script, priv, to, feeRate, net = 'main
   });
   return { hex: tx.hex, txid: tx.id, fee: Number(fee), amount: Number(amount) };
 }
+
+// ---------- gift links: coins that whoever has the link can take ----------
+// Each gift has its own key, m/84'/2026'/1'/0'/<n>'. It's hardened, so giving one away in a link
+// reveals nothing about the wallet's other keys, and the 12 words can find every gift again.
+// The link carries the key as WIF (base58check: version, 32-byte key, 0x01 = compressed).
+function giftFromPriv(p, net) {
+  return {
+    priv: hex.encode(p),
+    wif: b58.encode(Uint8Array.from([NETWORKS[net].wif, ...p, 1])),
+    address: btc.p2wpkh(secp256k1.getPublicKey(p, true), NETWORKS[net]).address,
+  };
+}
+// Gift keys n, n+1, ... (count of them) of a wallet.
+export function giftKeys(m, start, count, net = 'main') {
+  const acct = HDKey.fromMasterSeed(mnemonicToSeedSync(norm(m))).derive("m/84'/2026'/1'/0'");
+  const out = [];
+  for (let n = start; n < start + count; n++) out.push({ n, ...giftFromPriv(acct.deriveChild(0x80000000 + n).privateKey, net) });
+  return out;
+}
+export function giftFromWif(wif, net = 'main') {
+  let raw;
+  try { raw = b58.decode(String(wif).trim()); } catch (e) { raw = null; }
+  if (!raw || raw.length !== 34 || raw[0] !== NETWORKS[net].wif || raw[33] !== 1) throw new Error('That gift link is damaged or incomplete.');
+  return giftFromPriv(raw.slice(1, 33), net);
+}

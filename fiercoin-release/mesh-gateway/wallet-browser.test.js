@@ -15,7 +15,7 @@ const V = require('./test-vectors.json');
 
 const WEB = path.join(__dirname, '../explorer/web');
 const WORDS = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 function findBrowser() {
   const c = [process.env.BROWSER,
@@ -93,9 +93,17 @@ function startServer(S = {}) {
     if (req.url === '/api/vault' || req.url.startsWith('/api/vaults')) return vaultApi(S, req, res);
     if (req.url === '/api/status') return res.end(JSON.stringify({ blocks: 100, hashps: 1, mediantime: S.mediantime || 0 }));
     if (req.url.startsWith('/api/utxos/')) {
-      const a = decodeURIComponent(req.url.slice(11)); // S.utxosFor: coins of other addresses (a vault)
-      return res.end(JSON.stringify({ tip: 100, utxos: S.utxosFor && a in S.utxosFor ? S.utxosFor[a] : S.utxos || [] }));
+      // S.utxosFor: coins of other addresses (a vault, a gift). S.strict: no coins at any other address.
+      const a = decodeURIComponent(req.url.slice(11).split('?')[0]);
+      return res.end(JSON.stringify({ tip: 100, utxos: S.utxosFor && a in S.utxosFor ? S.utxosFor[a] : S.strict ? [] : S.utxos || [], pending: [] }));
     }
+    if (req.url.startsWith('/api/address/')) { // S.addrs: what the explorer knows about an address
+      const a = decodeURIComponent(req.url.slice(13).split('?')[0]);
+      if (!/^firc1[02-9ac-hj-np-z]{39,59}$/.test(a)) { res.writeHead(400); return res.end(JSON.stringify({ error: 'Not a FierCoin address.' })); }
+      return res.end(JSON.stringify({ address: a, balance: 0, received: 0, sent: 0, txcount: 0, txs: [], ...((S.addrs || {})[a] || {}) }));
+    }
+    if (req.url === '/api/stats') return res.end(JSON.stringify(S.stats || {}));
+    if (req.url === '/api/network') return res.end(JSON.stringify(S.network || {}));
     if (req.url === '/api/broadcast') {
       let body = '';
       req.on('data', (d) => { body += d; });
@@ -559,6 +567,204 @@ test('coin vault in the web wallet: make one, see it locked, move the coins back
     await until(b.evaluate, 'myVaults().length === 1', 'the vault found again');
     assert.equal(await b.evaluate('myVaults()[0].address'), v.address);
   });
+});
+
+const scriptOf = (addr) => Buffer.from(FIRC.addressScript(addr)).toString('hex');
+async function waitFor(cond, what, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (cond()) return; await new Promise((r) => setTimeout(r, 100)); }
+  throw new Error('Timed out waiting for: ' + what);
+}
+async function typePassword(b, pass) {
+  await until(b.evaluate, "$('ov-pass').classList.contains('on')", 'the password box');
+  await b.evaluate(`$('ov-pass-in').value = '${pass}'; $('ov-pass-ok').click()`);
+}
+
+test('gift links: make one, open it with no wallet or in a wallet, take one back, find them again', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  vm.runInThisContext(fs.readFileSync(path.join(WEB, 'wallet', 'firc-lib.js'), 'utf8'));
+  const G = FIRC.giftKeys(WORDS, 0, 3); // the gift keys this wallet will use
+  const friend = FIRC.giftKeys(WORDS, 9, 1)[0].address; // some other address
+  const S = { strict: true, sent: [], addrs: {}, utxosFor: { [V.coins.address]: [{ txid: 'cc'.repeat(32), vout: 0, value: 50e8, height: 90, coinbase: false, mature: true }] } };
+  const fund = (g, value, txid) => {
+    S.utxosFor[g.address] = [{ txid, vout: 0, value, height: 0, coinbase: false, mature: true }];
+    S.addrs[g.address] = { txcount: 1, received: value / 1e8, balance: value / 1e8, txs: [{ txid, height: 0, time: 1796000000, delta: value }] };
+  };
+  const pickedUp = (g) => { S.utxosFor[g.address] = []; Object.assign(S.addrs[g.address], { balance: 0, txcount: 2 }); };
+  const makeGift = async (b, amount, note) => {
+    await b.evaluate(`openGift(); $('g-amt').value = '${amount}'; $('g-note').value = ${JSON.stringify(note)}; $('g-pass').value = 'secret1'; makeGift()`);
+    await until(b.evaluate, "$('ov-confirm').classList.contains('on')", 'the confirm box');
+    const text = await b.evaluate("$('cf-text').textContent");
+    const n = S.sent.length;
+    await b.evaluate("$('cf-ok').click()");
+    await until(b.evaluate, "$('gift-made').style.display === 'block'", 'the gift link');
+    await waitFor(() => S.sent.length === n + 1, 'the gift payment');
+    return { text, link: await b.evaluate("$('g-link').textContent"), tx: readTx(S.sent[n]) };
+  };
+  await withWallet(S, async (b) => {
+    await b.evaluate(`(async () => { show('s-restore'); $('r-words').value = '${WORDS}'; $('r-pass').value = 'secret1'; await restore(); })()`);
+    await until(b.evaluate, 'spendable().length === 1', 'the wallet coins');
+    const origin = await b.evaluate('location.origin');
+
+    // 1. A gift of 1.5 FIRC with a message. The pickup fee is added, so the friend pays nothing.
+    let g = await makeGift(b, '1.5', 'Happy birthday!');
+    assert.match(g.text, /Put 1\.5 FIRC in a gift link/);
+    assert.equal(g.link, origin + '/wallet/#gift=' + G[0].wif + '&note=' + encodeURIComponent('Happy birthday!'));
+    assert.ok(g.tx.outs.some((o) => o.value === 150001000 && o.script === scriptOf(G[0].address)), 'the gift key gets 1.5 FIRC + the pickup fee');
+    fund(G[0], 150001000, 'a0'.repeat(32));
+    await b.evaluate('renderGifts()');
+    assert.match(await b.evaluate("$('gift-list').textContent"), /1\.5 FIRC.*Not opened yet/);
+    await b.shot('7-gift-made');
+
+    // 2. Someone with no wallet opens it, and sends it to an address they already have.
+    const r = await launch(exe);
+    try {
+      await r.page('Page.navigate', { url: g.link });
+      await until(r.evaluate, "$('gift-banner').style.display === 'block' && /1\\.50001/.test($('gb-amt').textContent)", 'the gift on the welcome screen');
+      assert.match(await r.evaluate("$('gb-text').textContent"), /Happy birthday!/);
+      assert.equal(await r.evaluate('location.hash'), '', 'the key is gone from the address bar');
+      await r.shot('8-gift-opened');
+      await r.evaluate('showGift()');
+      await until(r.evaluate, "$('ov-gift').classList.contains('on') && !$('gf-send').disabled", 'the gift box');
+      assert.equal(await r.evaluate("getComputedStyle($('gf-take')).display"), 'none', 'no wallet here to add it to');
+      await r.evaluate(`$('gf-to').value = '${friend}'; takeGift(true)`);
+      await waitFor(() => S.sent.length === 2, 'the gift picked up');
+    } finally { r.close(); }
+    let tx = readTx(S.sent[1]);
+    assert.equal(tx.ins[0].prev, Buffer.from('a0'.repeat(32), 'hex').reverse().toString('hex'));
+    assert.equal(tx.outs.length, 1);
+    assert.equal(tx.outs[0].script, scriptOf(friend));
+    assert.ok(tx.outs[0].value >= 150000000, 'at least the full 1.5 FIRC arrives');
+    pickedUp(G[0]);
+    await b.evaluate('renderGifts()');
+    assert.match(await b.evaluate("$('gift-list').textContent"), /Picked up/);
+
+    // 3. Someone with a wallet opens the next gift, and it goes into their wallet.
+    g = await makeGift(b, '2', '');
+    assert.ok(g.tx.outs.some((o) => o.script === scriptOf(G[1].address)), 'a new key for each gift');
+    fund(G[1], 200001000, 'a1'.repeat(32));
+    const r2 = await launch(exe);
+    try {
+      await r2.page('Page.navigate', { url: origin + '/wallet/' });
+      await until(r2.evaluate, "typeof FIRC === 'object' && typeof restore === 'function'", 'the other wallet');
+      await r2.evaluate("(async () => { show('s-restore'); $('r-words').value = FIRC.newMnemonic(); $('r-pass').value = 'secret2'; await restore(); })()");
+      const theirs = await r2.evaluate('wallet.address');
+      await r2.page('Page.navigate', { url: origin + '/wallet/?again=1#gift=' + G[1].wif });
+      await until(r2.evaluate, "$('ov-gift').classList.contains('on') && !$('gf-take').disabled && /2\\.00001/.test($('gf-amt').textContent)", 'the gift box');
+      await r2.evaluate('takeGift(false)');
+      await waitFor(() => S.sent.length === 4, 'the gift added');
+      assert.equal(readTx(S.sent[3]).outs[0].script, scriptOf(theirs));
+    } finally { r2.close(); }
+
+    // 4. A gift nobody opened yet can be taken back; the link then no longer works.
+    g = await makeGift(b, '0.5', 'for Sam');
+    fund(G[2], 50001000, 'a2'.repeat(32));
+    await b.evaluate('renderGifts()');
+    await b.evaluate('giftBack(giftView.findIndex((x) => x.n === 2)); 1');
+    await typePassword(b, 'secret1');
+    await waitFor(() => S.sent.length === 6, 'the gift taken back');
+    tx = readTx(S.sent[5]);
+    assert.equal(tx.outs[0].script, scriptOf(V.coins.address), 'back to this wallet');
+    pickedUp(G[2]);
+    await b.evaluate('renderGifts()');
+    assert.match(await b.evaluate("$('gift-list').textContent"), /Taken back/);
+
+    // 5. On a new phone, the 12 words find all three gifts again.
+    await b.evaluate('store(giftsKey(), null); renderGifts()');
+    await b.evaluate('findGifts(); 1');
+    await typePassword(b, 'secret1');
+    await until(b.evaluate, 'myGifts().length === 3', 'the gifts found again');
+    assert.deepEqual(await b.evaluate('myGifts().map((x) => x.n).sort()'), [0, 1, 2]);
+  });
+});
+
+test('Pay with FierCoin page: price and QR code, Paid when new coins arrive, back to the shop', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  vm.runInThisContext(fs.readFileSync(path.join(WEB, 'wallet', 'firc-lib.js'), 'utf8'));
+  const shop = FIRC.giftKeys(WORDS, 20, 1)[0].address;
+  const S = { strict: true, utxosFor: { [shop]: [{ txid: 'e0'.repeat(32), vout: 0, value: 10e8, height: 50, coinbase: false, mature: true }] } };
+  const { srv, port } = await startServer(S);
+  const b = await launch(exe);
+  const status = "document.getElementById('status') ? document.getElementById('status').textContent : ''";
+  const open = async (q) => {
+    await b.page('Page.navigate', { url: `http://127.0.0.1:${port}/pay/?` + new URLSearchParams(q) });
+    await until(b.evaluate, "document.readyState === 'complete' && !/Loading/.test(document.getElementById('main').textContent)", 'the payment page');
+  };
+  try {
+    await open({ to: shop, amount: '2.5', label: 'Test Shop', memo: 'Order 42', return: 'https://shop.example/done?x=1' });
+    const text = await b.evaluate("document.getElementById('main').textContent");
+    assert.match(text, /Pay Test Shop/);
+    assert.match(text, /Order 42/);
+    assert.match(text, /2\.5\s*FIRC/);
+    await b.evaluate("new Promise((ok) => { const s = document.createElement('script'); s.src = '/wallet/jsQR.js'; s.onload = ok; document.head.appendChild(s); })");
+    assert.equal(await readQr(b, '.qr svg'), 'fiercoin:' + shop + '?amount=2.5');
+    assert.match(await b.evaluate("document.querySelector('a.btn').href"), /\/wallet\/#pay=fiercoin%3A/);
+    await b.shot('9-pay-page');
+    // The 10 FIRC already at the address don't count.
+    await new Promise((r) => setTimeout(r, 3500));
+    assert.match(await b.evaluate(status), /Waiting for your payment/);
+    S.utxosFor[shop].push({ txid: 'e1'.repeat(32), vout: 0, value: 1e8, height: 0, coinbase: false, mature: true });
+    await until(b.evaluate, `/Got 1 of 2\\.5 FIRC/.test(${status})`, 'a part payment');
+    S.utxosFor[shop].push({ txid: 'e2'.repeat(32), vout: 1, value: 1.5e8, height: 0, coinbase: false, mature: true });
+    await until(b.evaluate, `/Paid/.test(${status})`, 'Paid');
+    assert.equal(await b.evaluate("document.querySelector('#status a.btn').href"), 'https://shop.example/done?x=1&fiercoin_tx=' + 'e1'.repeat(32));
+    await b.shot('10-pay-paid');
+    // Broken links say so, and a return link that isn't a web page gets no button.
+    await open({ to: 'nonsense', amount: '1' });
+    assert.match(await b.evaluate("document.getElementById('main').textContent"), /valid FierCoin address/);
+    await open({ to: shop, amount: 'abc' });
+    assert.match(await b.evaluate("document.getElementById('main').textContent"), /isn't a number of FIRC/);
+    await open({ to: shop, amount: '1', return: 'javascript:alert(1)' });
+    S.utxosFor[shop].push({ txid: 'e3'.repeat(32), vout: 0, value: 1e8, height: 0, coinbase: false, mature: true });
+    await until(b.evaluate, `/Paid/.test(${status})`, 'Paid again');
+    assert.equal(await b.evaluate("document.querySelector('#status a.btn')"), null);
+  } finally {
+    b.close();
+    srv.close();
+    srv.closeAllConnections();
+  }
+});
+
+test('a Pay with FierCoin link opens the wallet with Send filled in', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const shop = FIRC.giftKeys(WORDS, 21, 1)[0].address;
+  await withWallet({}, async (b) => {
+    await b.evaluate(`(async () => { show('s-restore'); $('r-words').value = '${WORDS}'; $('r-pass').value = 'secret1'; await restore(); })()`);
+    const origin = await b.evaluate('location.origin');
+    await b.page('Page.navigate', { url: origin + '/wallet/?p=1#pay=' + encodeURIComponent('fiercoin:' + shop + '?amount=1.25') });
+    await until(b.evaluate, "$('s-send').classList.contains('on') && $('to').value.length > 0", 'the Send screen');
+    assert.equal(await b.evaluate("$('to').value"), shop);
+    assert.equal(await b.evaluate("$('amt').value"), '1.25');
+  });
+});
+
+test('Network page: counters, payments per day, and computers by country on the map', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const days = Array.from({ length: 30 }, (_, i) => ({ day: '2026-11-' + String(i + 1).padStart(2, '0'), payments: i % 7, blocks: 100 + i }));
+  const S = {
+    stats: { height: 3940, since: 1794600000, payments: { day: 12, week: 80, total: 1234 }, blocks_day: 540, miners_week: 4, days, locked: 100, welcome_given: 7 },
+    network: { total: 15, countries: { US: 2, DE: 1, BR: 10 }, private: 1, unknown: 1, geo: true },
+  };
+  const { srv, port } = await startServer(S);
+  const b = await launch(exe);
+  const errors = [];
+  try {
+    await b.page('Runtime.enable');
+    await b.page('Page.navigate', { url: `http://127.0.0.1:${port}/#/network` });
+    await until(b.evaluate, "!!document.querySelector('#map svg') && !!document.querySelector('#pchart svg')", 'the network page');
+    const text = await b.evaluate("document.getElementById('main').textContent");
+    for (const want of [/Payments in all\s*1,234/, /Welcome gifts given\s*7/, /Countries\s*3/, /Computers connected\s*15/, /Locked in coin vaults\s*100/, /Through Tor or a local network\s*1/]) assert.match(text, want);
+    assert.deepEqual(await b.evaluate("['US', 'DE', 'BR', 'FR'].map((c) => document.getElementById(c).getAttribute('class') || '')"), ['n2', 'n1', 'n4', '']);
+    assert.match(text, /United States of America\s*2/, 'the table names the countries');
+    assert.equal(await b.evaluate("document.querySelectorAll('#pchart rect[data-tip]').length"), 30);
+    assert.equal(await b.evaluate("document.querySelectorAll('#pchart path.bar').length"), days.filter((d) => d.payments > 0).length);
+    // Hovering a bar or a country tells its numbers.
+    await b.evaluate("(() => { const r = document.querySelectorAll('#pchart rect[data-tip]')[5]; r.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 300, clientY: 300 })); })()");
+    assert.match(await b.evaluate("document.getElementById('tip').textContent"), /5 payments, 105 blocks/);
+    await b.evaluate("document.getElementById('BR').dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 300, clientY: 300 }))");
+    assert.match(await b.evaluate("document.getElementById('tip').textContent"), /: 10 computers/);
+    await b.shot('11-network');
+  } finally {
+    b.close();
+    srv.close();
+    srv.closeAllConnections();
+  }
 });
 
 // Reads a QR code on the page with the same scanner code the wallet uses.

@@ -50,6 +50,15 @@ jobs:
           sudo journalctl -u fiercoin-keeper --no-pager | grep -F "won't mine"
           sudo fiercoin-cli -datadir=/var/lib/fiercoin getgenerate | grep -q '"generating": false'
 
+      - name: Network page, Pay page and gift links are served (the country list is best effort)
+        run: |
+          curl -fsS http://127.0.0.1:8080/api/stats | tee /dev/stderr | grep -q '"payments"'
+          curl -fsS http://127.0.0.1:8080/api/network | tee /dev/stderr | grep -q '"total"'
+          curl -fsS http://127.0.0.1:8080/world.svg | grep -q 'id="US"'
+          curl -fsS http://127.0.0.1:8080/pay/ | grep -q 'Pay with FierCoin'
+          curl -fsS http://127.0.0.1:8080/wallet/ | grep -q 'Send FIRC with a link'
+          ls -la /var/lib/fiercoin/dbip-country-lite.csv.gz || echo "(no country list: the map shows totals only)"
+
       - name: Keeper test on a private test network (mines when idle, stops when a block comes)
         run: sudo bash fiercoin-release/server/test-keeper.sh /opt/fiercoin
 
