@@ -53,3 +53,9 @@ When nobody is mining, the main FierCoin server mines one slow block so payments
 ```
 More of life is going digital. IDs, payments, records. I want money nobody owns and nobody can switch off, so I made FierCoin. FIER stands for Freedom Is Everyone's Right. https://nest4fier.github.io/gittest/fiercoin/why.html
 ```
+
+**9. Gift links**
+
+```
+You can send FierCoin to anyone with just a link now. They open it and the coins are theirs, even if they've never heard of FierCoin. The link helps them make a free wallet. https://68-183-155-121.sslip.io/wallet/
+```
