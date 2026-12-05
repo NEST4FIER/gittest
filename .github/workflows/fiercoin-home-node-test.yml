@@ -1,10 +1,10 @@
-# Tests the FierCoin home-node installer on fresh machines: a regular PC running Ubuntu 22.04
-# (an older C library than the build machine's, so this proves the programs are portable) and a
-# real ARM64 machine, like a Raspberry Pi. Installs from this branch's files, then lets the node
-# sync the live chain from the real FierCoin network, which also shows that this release's
-# checkpoints accept the real chain. Then checks that a second run keeps the chain, that
-# peers.txt can only add node addresses, that it never touches a FierCoin server, and that
-# --uninstall removes everything. No secrets, no outside input.
+# Tests the FierCoin home-node installer on fresh machines: a regular PC running Ubuntu 22.04 and
+# a real ARM64 machine, like a Raspberry Pi. Checks that both programs in the kit need glibc 2.31
+# or older (the Debian 11 floor the docs promise). Installs from this branch's files, then lets the
+# node sync the live chain from the real FierCoin network, which also shows that this release's
+# checkpoints accept the real chain. Then checks that a second run keeps the chain, that peers.txt
+# can only add node addresses, that it never touches a FierCoin server, and that --uninstall
+# removes what it set up. No secrets, no outside input.
 name: Test FierCoin home node
 
 on:
@@ -38,18 +38,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Both programs in the kit need glibc 2.31 or older
+        run: |
+          for f in fiercoin-release/home-node/bin/*/fiercoind fiercoin-release/home-node/bin/*/fiercoin-cli; do
+            v=$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+            echo "$f needs $v"
+            [ "$(printf '%s\n' GLIBC_2.31 "$v" | sort -V | tail -1)" = GLIBC_2.31 ] || { echo "FAIL: $f needs $v"; exit 1; }
+          done
+
       - name: Run install.sh
         run: sudo env FIERCOIN_BASE="$KIT" bash fiercoin-release/home-node/install.sh | tee install1.log
 
       - name: The node runs as FierCoin 0.21.4.1, with Tor and its settings
         run: |
           systemctl is-active fiercoind tor@default
-          grep 'FierCoin Core version v0.21.4.1' install1.log
+          grep -x '  FierCoin Core version v0.21.4.1' install1.log
           grep 'Your FierCoin home node is running' install1.log
           file -L /opt/fiercoin/fiercoind | tee /dev/stderr | grep -- '${{ matrix.file_arch }}' >/dev/null
           conf=$(sudo cat /var/lib/fiercoin/fiercoin.conf)
           grep -x 'disablewallet=1' <<<"$conf"
           grep -x 'addnode=68.183.155.121:29333' <<<"$conf"
+          # The commands it prints for the owner work as printed.
+          grep -F 'sudo -u fiercoin fiercoin-cli -datadir=/var/lib/fiercoin getblockcount' install1.log
+          sudo -u fiercoin fiercoin-cli -datadir=/var/lib/fiercoin getblockcount
 
       - name: It syncs the live chain from the real network, and the checkpoints accept it
         run: |
@@ -68,6 +79,7 @@ jobs:
         run: |
           fail() { echo "FAIL: $*"; exit 1; }
           before=$(sudo fiercoin-cli -datadir=/var/lib/fiercoin getblockcount)
+          sudo -u fiercoin touch /var/lib/fiercoin/ci-keep # a wiped folder would re-sync too fast to notice
           cp -r fiercoin-release/home-node "$RUNNER_TEMP/kit"
           printf '%s\n' '68.183.155.121:29333' 'rpcallowip=0.0.0.0/0' 'addnode=203.0.113.5:29333' \
             '[2604:a880:800:14:0:3:e645:2000]:29333 # a comment' 'not a peer' >"$RUNNER_TEMP/kit/peers.txt"
@@ -80,6 +92,10 @@ jobs:
           test "$(grep -c '^# >>> FierCoin peers' <<<"$conf")" = 1
           test "$(grep -c '^disablewallet=1$' <<<"$conf")" = 1
           test "$(sudo fiercoin-cli -datadir=/var/lib/fiercoin getblockcount)" -ge "$before"
+          sudo test -e /var/lib/fiercoin/ci-keep || fail "the update wiped the chain"
+          o1=$(grep -Eo '[a-z2-7]{56}\.onion' install1.log | head -1 || true)
+          o2=$(grep -Eo '[a-z2-7]{56}\.onion' install2.log | head -1 || true)
+          if [ -n "$o1" ] && [ -n "$o2" ] && [ "$o1" != "$o2" ]; then fail "the Tor address changed: $o1, then $o2"; fi
 
       - name: It never touches a FierCoin server
         run: |
@@ -97,7 +113,7 @@ jobs:
           sudo env FIERCOIN_BASE="$KIT" bash fiercoin-release/home-node/install.sh --uninstall | tee uninstall.log
           if systemctl is-active --quiet fiercoind; then fail "the node still runs"; fi
           for p in /opt/fiercoin /var/lib/fiercoin /usr/local/bin/fiercoin-cli /etc/systemd/system/fiercoind.service; do
-            if sudo test -e "$p"; then fail "$p is still there"; fi
+            if sudo test -e "$p" || sudo test -L "$p"; then fail "$p is still there"; fi
           done
           if id fiercoin 2>/dev/null; then fail "the fiercoin user is still there"; fi
           if grep -q 'FierCoin Tor control' /etc/tor/torrc; then fail "our Tor lines are still there"; fi

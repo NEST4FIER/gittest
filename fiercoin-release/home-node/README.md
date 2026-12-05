@@ -10,10 +10,12 @@ On a 64-bit **Raspberry Pi OS**, **Debian 11** or newer, or **Ubuntu 20.04** or 
 curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/home-node/install.sh | sudo bash
 ```
 
-It takes a few minutes. At the end it prints the node's **private (Tor) address**, which looks like `abc…xyz.onion:29333`. Send that address to the person who gave you the command.
+If it says `curl: command not found` (some desktop PCs don't have it), first run `sudo apt install -y curl`.
+
+It takes a few minutes. At the end it prints the node's **Tor address**, which looks like `abc…xyz.onion:29333`. Send that address to the person who gave you the command: with it, the main server and other home nodes can always reach this node through Tor.
 
 - **Update:** run the same command again. It keeps the blockchain.
-- **Remove:** the same command with `-s -- --uninstall` at the end:
+- **Remove:** the same command with `-s -- --uninstall` at the end. It removes the node, its data, its service, the Tor settings it added and the firewall rule it opened (Tor itself stays installed):
   `curl -fsSL … | sudo bash -s -- --uninstall`
 
 ## Raspberry Pi, step by step
@@ -42,8 +44,8 @@ The Pi needs about 200 MB of memory and very little disk space: the whole FierCo
   - at most 40 connections
   - gentle on memory
   - lower priority than anything else the computer does
-- **Tor:** gives the node a private `.onion` address, so other nodes can reach it even when the home router doesn't let them in. It also hides which home it's in.
-- **Router:** asks the home router to open FierCoin's port (UPnP), as the Windows wallet does. If the router says no, the node still works: it connects out, and Tor makes it reachable.
+- **Tor:** gives the node a `.onion` address, so other nodes with Tor (the main server and other home nodes) can reach it even when the home router doesn't let them in. It doesn't hide the home: the node also uses the normal internet, so the computers it connects to see this home's IP address, and the explorer's Network page counts it in its country.
+- **Router:** asks the home router to open FierCoin's port (UPnP), as the Windows wallet does. The summary says "yes" only when the router confirms it. If the router says no, the node still works: it connects out, and other nodes with Tor can reach it.
 - **Firewall:** if this computer has a firewall turned on (`ufw`), it opens port 29333 in it. It never turns a firewall on or off.
 - **Peers:** the other nodes in `peers.txt` go into the node's settings, so home nodes stay connected to each other and to the main server.
 
@@ -51,12 +53,14 @@ It refuses to run on a computer that already has the FierCoin server installed, 
 
 ## For the owner: adding friends' nodes
 
-When a friend sends you their node's address:
+When a friend sends you their node's `.onion` address:
 
-1. Add it on its own line in `peers.txt`. New and updated home nodes pick it up right away.
-2. Before the next node release, also put it in the built-in seed list (see `../BUILD-NOTES.md`), so the Windows wallet and the server know it too.
+1. **Add it to `peers.txt`.** Put it on its own line. New and updated home nodes then stay connected to it, through Tor.
+2. **Add it to the built-in seed list before the next node release.** Then the server and every wallet that uses Tor (private mode) can find it too. `../BUILD-NOTES.md` explains `fiercoin-set-seeds.sh`. Give that script the address *without* `:29333`, because it adds the port itself.
 
 Only add nodes that are meant to stay on: a friend's Raspberry Pi is great, a laptop that's off most of the time isn't.
+
+**Why `.onion` addresses aren't enough.** Wallets that don't use Tor, which is the PC wallet and the Android app as they come, can't connect to `.onion` addresses. If new wallets must be able to join while the main server is down, they need another always-on node with a fixed public IP address, such as a second small cloud server. A home node's public address usually changes now and then, so it doesn't belong in the built-in list.
 
 ## Rebuilding the programs
 

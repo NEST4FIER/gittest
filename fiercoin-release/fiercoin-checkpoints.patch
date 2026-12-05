@@ -12,7 +12,7 @@ index a0f57db..8e7d6ee 100644
  define(_CLIENT_VERSION_IS_RELEASE, true)
  define(_COPYRIGHT_YEAR, 2024)
 diff --git a/src/chainparams.cpp b/src/chainparams.cpp
-index 2b15df1..1d5a0ef 100644
+index 2b15df1..0909af6 100644
 --- a/src/chainparams.cpp
 +++ b/src/chainparams.cpp
 @@ -96,8 +96,11 @@ public:
@@ -34,8 +34,8 @@ index 2b15df1..1d5a0ef 100644
          m_is_mockable_chain = false;
  
 +        // FierCoin: blocks pinned in this release. A block at one of these heights must be exactly
-+        // this block (see ContextualCheckBlockHeader), and no fork below the last one is accepted.
-+        // Read from a node holding the full chain: getblockhash <height>.
++        // this block (see ContextualCheckBlockHeader), and once a node has the last one it refuses
++        // any fork below it. Read from a node holding the full chain: getblockhash <height>.
          checkpointData = {
              {
 -                {0, uint256S("0x71be9b5072981f23c2eeac18ffc20d99cabc31b82ff7cf23353c9ef6cae5a2b3")},
@@ -59,7 +59,7 @@ index 2b15df1..1d5a0ef 100644
  };
  
 diff --git a/src/validation.cpp b/src/validation.cpp
-index b2077d4..3b8a8df 100644
+index b2077d4..7e59b93 100644
 --- a/src/validation.cpp
 +++ b/src/validation.cpp
 @@ -3639,6 +3639,15 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
@@ -67,8 +67,8 @@ index b2077d4..3b8a8df 100644
      // Check against checkpoints
      if (fCheckpointsEnabled) {
 +        // FierCoin: a block at a checkpoint height must be the checkpointed block. The check below
-+        // only refuses forks once the node already has the checkpoint, so on its own it doesn't
-+        // protect a new node whose peers offer a different history. This does.
++        // only refuses forks once the node already has the checkpoint, so it doesn't help a new
++        // node. This one does, at the pinned heights (not for side branches between them).
 +        const MapCheckpoints& checkpoints = params.Checkpoints().mapCheckpoints;
 +        const auto pinned = checkpoints.find(nHeight);
 +        if (pinned != checkpoints.end() && pinned->second != block.GetHash()) {

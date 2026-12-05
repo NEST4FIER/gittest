@@ -205,8 +205,10 @@ On a 64-bit Raspberry Pi OS, Debian 11 or newer, or Ubuntu 20.04 or newer, paste
 terminal (it's also on the website's "Run a node at home" page, with a Copy button):
   curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/home-node/install.sh | sudo bash
 - It takes a few minutes and starts by itself every time the computer starts.
-- At the end it shows the node's private (Tor) address, like abc...xyz.onion:29333. Send that
-  to whoever gave you the command, so it can go into the apps' built-in list of nodes.
+- At the end it shows the node's Tor address, like abc...xyz.onion:29333. Send that to whoever
+  gave you the command: with it, the main server and other home nodes can always reach your
+  node through Tor. (It doesn't hide your home: the node also uses the normal internet.)
+- No curl on the computer? First run: sudo apt install -y curl
 - Update: run the same command again. Remove: add "-s -- --uninstall" at the end.
 - Raspberry Pi: write "Raspberry Pi OS Lite (64-bit)" to a microSD card with Raspberry Pi
   Imager (set a password, your Wi-Fi and SSH there), start the Pi, connect with
@@ -389,9 +391,10 @@ HONEST WARNINGS
 TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
-FierCoin version:    0.21.4.1 (the PC wallet, the server and home nodes)
+FierCoin version:    0.21.4.1 (the PC wallet, the Android app, the server and home nodes)
 Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned: no other block
-                     is accepted at those heights, and no fork from before block 5,000
+                     is accepted at those heights, and a node that has block 5,000 refuses
+                     any fork from before it
 Home nodes:          one command for Linux and Raspberry Pi (see RUN A NODE AT HOME)
 Algorithm:           Scrypt (N=1024, r=1, p=1), the same as Litecoin
 Block time:          2.5 minutes

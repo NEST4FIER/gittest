@@ -5,7 +5,7 @@ FierCoin is Litecoin Core v0.21.4 plus four patches, applied in this order:
 1. `fiercoin-changes.patch` makes the coin itself: name, genesis block, addresses, consensus rules and the built-in miner.
 2. `fiercoin-network.patch` builds in the seed node, so every app finds the network by itself. It only applies on top of the first patch.
 3. `fiercoin-tipage.patch` makes a node count as "still syncing" only if its newest block is over 30 days old.
-4. `fiercoin-checkpoints.patch` pins blocks 1,000 to 5,000 (checkpoints) and sets the chain's minimum work, so nobody can rewrite that history. It also makes this version 0.21.4.1.
+4. `fiercoin-checkpoints.patch` pins blocks 1,000 to 5,000 (checkpoints) and sets the chain's minimum work. A synced node refuses any fork from before block 5,000, and a new node refuses any other block at those five heights. It also makes this version 0.21.4.1.
 
 ```sh
 git clone --depth 1 --branch v0.21.4 https://github.com/litecoin-project/litecoin fiercoin
@@ -14,7 +14,11 @@ git apply /path/to/fiercoin-changes.patch
 git apply /path/to/fiercoin-network.patch
 git apply /path/to/fiercoin-tipage.patch
 git apply /path/to/fiercoin-checkpoints.patch
+git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "FierCoin 0.21.4.1"
+git tag -a v0.21.4.1 -m "FierCoin 0.21.4.1"
 ```
+
+The commit and the annotated tag make every build report exactly `v0.21.4.1`. Without them, the version gets a commit hash, `-dirty` or `-unk` added.
 
 ## Windows installer (cross-compiled on Ubuntu 24.04)
 
@@ -27,7 +31,7 @@ cd depends && make HOST=x86_64-w64-mingw32 NO_ZMQ=1 -j4 && cd ..
 ./autogen.sh
 CONFIG_SITE=$PWD/depends/x86_64-w64-mingw32/share/config.site ./configure --prefix=/ \
   --disable-tests --disable-bench --disable-zmq --with-miniupnpc --enable-upnp-default
-make -j4 && make deploy   # produces fiercoin-0.21.4-win64-setup.exe
+make -j4 && make deploy   # produces fiercoin-0.21.4.1-win64-setup.exe
 ```
 
 UPnP is built in and on by default, like in the shipped wallet. That's how the wallet opens port 29333 on the user's router by itself, so other computers can connect to it without any port forwarding.
@@ -67,12 +71,13 @@ It also needs glibc 2.38 or newer, like everything compiled on Ubuntu 24.04. Tha
 On Ubuntu 24.04, as root:
 
 ```sh
-apt install debootstrap qemu-user-static
-debootstrap --variant=minbase --arch=amd64 --include=ca-certificates bullseye /srv/bullseye https://deb.debian.org/debian
+apt install debootstrap debian-archive-keyring qemu-user-static binutils-aarch64-linux-gnu libc6-arm64-cross
+debootstrap --force-check-gpg --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
+  --variant=minbase --arch=amd64 --include=ca-certificates bullseye /srv/bullseye https://deb.debian.org/debian
 mount -t proc proc /srv/bullseye/proc && mount --bind /dev /srv/bullseye/dev
 chroot /srv/bullseye apt-get install -y build-essential libtool autotools-dev automake pkg-config \
-  bsdmainutils python3 curl patch bzip2 xz-utils cmake g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
-cp -a fiercoin /srv/bullseye/build   # the patched source, with depends/sources already filled
+  bsdmainutils python3 curl patch bzip2 xz-utils cmake git g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
+cp -a fiercoin /srv/bullseye/build   # the committed and tagged source (above), with depends/sources filled
 chroot /srv/bullseye bash -c 'cd /build && for h in x86_64-pc-linux-gnu aarch64-linux-gnu; do
   make -C depends HOST=$h NO_QT=1 NO_ZMQ=1 -j4 && ./autogen.sh &&
   CONFIG_SITE=$PWD/depends/$h/share/config.site ./configure --prefix=/ --disable-tests --disable-bench \
@@ -91,6 +96,7 @@ To check the result before release:
 
 - **glibc version:** `objdump -T fiercoind | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1` must say 2.31 or lower.
 - **The ARM64 build:** runs here with `qemu-aarch64-static -L /usr/aarch64-linux-gnu`.
+- **The Debian download:** `--force-check-gpg` makes debootstrap stop if it can't check Debian's signatures, instead of going on unchecked.
 
 Two things to know:
 
@@ -115,7 +121,7 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
     contrib/seeds/fiercoin-set-seeds.sh 68.183.155.121 2604:a880:800:14:0:3:e645:2000 203.0.113.10
     ```
 
-    It adds port 29333, rewrites `contrib/seeds/nodes_main.txt` and `src/chainparamsseeds.h`, and makes sure fixed seeds are on in `src/chainparams.cpp`. The Android app keeps its own copy of the list (`SEEDS` in `android-app/src/org/fiercoin/wallet/Node.java`), so change it there too.
+    It adds port 29333, rewrites `contrib/seeds/nodes_main.txt` and `src/chainparamsseeds.h`, and makes sure fixed seeds are on in `src/chainparams.cpp`. A Tor node's `.onion` address works too, given *without* `:29333`, since the script adds the port. Only wallets and nodes that use Tor can reach those, which is not the PC wallet and Android app as they come. The Android app keeps its own copy of the list (`SEEDS` in `android-app/src/org/fiercoin/wallet/Node.java`), so change it there too.
   - UPnP is on by default in the Windows wallet and the server node. That comes from the build steps above (`--enable-upnp-default`), not from a patch.
 - **Syncing.** A node only counts as "still syncing" if its newest block is over 30 days old, instead of 24 hours. A node that's still syncing stops sharing the chain and handing out mining jobs, and a young network can go quiet for a while. (`fiercoin-tipage.patch`, in `src/validation.h`.)
 - **Addresses.** `firc1…` (bech32), `F…` (legacy), `f…` (script).
@@ -124,6 +130,7 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
   - Difficulty retargets every 24 blocks (1 hour).
   - SegWit and Taproot are active from the start, and MWEB is disabled.
 - **Miner.** Built-in CPU miner: the `setgenerate` / `getgenerate` RPCs and the `-gen`, `-genaddress` and `-genproclimit` options.
+- **Build fixes for GCC 13.** Missing `<limits>` includes (in `fs.cpp` and Qt) and the mingw TOUCHINPUT clash in Qt.
 - **Checkpoints** (`fiercoin-checkpoints.patch`, version 0.21.4.1):
   - **Pinned blocks.** Blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned in `src/chainparams.cpp`.
   - **Minimum chain work.** `nMinimumChainWork` is the work of the chain up to block 5,000. A new node won't download blocks from a chain with less work.
@@ -148,5 +155,4 @@ fiercoin-cli getchaintxstats 4000 $(fiercoin-cli getblockhash 6000)  # time, txc
 5. **Test before release:**
    - **Fresh sync.** A fresh node with the new values syncs the real chain from a node that has it. Watch for `"initialblockdownload": false` at the end.
    - **A fake block.** A different block at the new height is refused with "checkpoint-mismatch". Mine one locally on a copy of the chain: `invalidateblock`, then `generatetoaddress`. Then hand its header to the new node with `submitheader`.
-6. **Tag the release.** Tag the release commit with an annotated tag (`git tag -a v0.21.4.2`). That makes the version read exactly that, instead of `-unk` or a commit hash.
-- **Build fixes for GCC 13.** Missing `<limits>` includes (in `fs.cpp` and Qt) and the mingw TOUCHINPUT clash in Qt.
+6. **Tag the release.** Commit the release changes, then tag that commit with an annotated tag (`git tag -a v0.21.4.2 -m ...`). Building from that clean, tagged commit makes the version read exactly that, instead of `-unk`, `-dirty` or a commit hash.

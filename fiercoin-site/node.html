@@ -46,9 +46,10 @@
   <p>On a 64-bit <b>Raspberry Pi OS</b>, <b>Debian 11</b> or newer, or <b>Ubuntu 20.04</b> or newer (PC or Raspberry Pi), open a terminal and paste:</p>
   <div class="cmd"><span id="cmd">curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/home-node/install.sh | sudo bash</span>
     <button class="btn alt" type="button" id="copy">Copy</button></div>
+  <p class="muted">If it says "curl: command not found", first run <code>sudo apt install -y curl</code>.</p>
   <ol>
     <li>It installs FierCoin and Tor, checks the downloads, and starts the node. It starts by itself every time the computer starts.</li>
-    <li>At the end it shows the node's <b>private (Tor) address</b>. The node tells the network about it by itself. If someone sent you here, send it to them too, so it can go into the apps' built-in list.</li>
+    <li>At the end it shows the node's <b>Tor address</b>. If someone sent you here, send it to them: with it, the main server and other home nodes can always reach your node through Tor.</li>
     <li>To update, run the same command again. To remove it, add <code>-s -- --uninstall</code> at the end.</li>
   </ol>
 </section>
@@ -69,7 +70,8 @@
     <h3>Good to know</h3>
     <ul>
       <li>It needs a 64-bit system. On an older Pi with 32-bit Raspberry Pi OS, write the 64-bit version to the card first.</li>
-      <li>It asks your router to open FierCoin's port, like the Windows wallet does. If the router says no, the node still helps: it connects out, and Tor lets others reach it.</li>
+      <li>It asks your router to open FierCoin's port, like the Windows wallet does. If the router says no, the node still helps: it connects out, and nodes with Tor can still reach it.</li>
+      <li>It doesn't hide your home: the node also uses the normal internet, so the computers it connects to see your IP address.</li>
       <li>The node is open source: <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release/home-node">see exactly what the command does</a>.</li>
     </ul>
   </div>

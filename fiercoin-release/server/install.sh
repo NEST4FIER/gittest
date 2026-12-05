@@ -302,6 +302,6 @@ if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin
 =====================================================
 EOF
 else
-  systemctl --no-pager status fiercoind fiercoin-explorer caddy fiercoin-keeper | tail -30
+  systemctl --no-pager status fiercoind fiercoin-explorer caddy fiercoin-keeper | tail -30 || true
   die "Something did not start. Send a screenshot of the text above."
 fi
