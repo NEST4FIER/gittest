@@ -295,6 +295,32 @@ a { color: var(--blue); }
   color: var(--muted); text-align: center; padding: 20px;
 }
 
+/* The About box spells out what FIER stands for */
+.fier-card {
+  flex-direction: column; align-items: flex-start;
+  padding: 40px 48px;
+  text-align: left;
+}
+.about .fier-lead {
+  font-family: var(--mono-font);
+  font-size: 0.75rem; letter-spacing: 0.25em; text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 24px;
+}
+.fier-list { list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.fier-list li { display: flex; align-items: center; gap: 24px; }
+.fier-letter {
+  width: 1ch;
+  font-family: var(--mono-font); font-size: 2.6rem; line-height: 1;
+  color: var(--white);
+  text-shadow: 0 0 28px rgba(111, 179, 255, 0.6);
+}
+.fier-word {
+  font-family: var(--mono-font); font-size: 0.95rem;
+  letter-spacing: 0.22em; text-transform: uppercase;
+  color: var(--ice);
+}
+
 /* ===== Booking form ===== */
 .booking-form { display: flex; flex-direction: column; gap: 20px; }
 .booking-form label {
@@ -369,6 +395,7 @@ a { color: var(--blue); }
   .service-price { white-space: normal; }
   .service-name { white-space: normal; }
   .about, .contact-grid, .form-row { grid-template-columns: 1fr; }
+  .fier-card { min-height: 0; padding: 32px 28px; }
   .section { padding: 72px 0; }
   h2 { font-size: 2rem; }
 }
