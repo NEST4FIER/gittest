@@ -121,6 +121,9 @@ jobs:
           sudo touch /var/lib/fiercoin/keeper.off
       - name: Install Tor with a broken setting
         run: |
+          # Refresh the package lists first: the runner's copy can point at package versions
+          # the mirror has already replaced (that gave a 404 for libevent).
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
           sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq tor >/dev/null
           echo 'NotARealTorOption 1' | sudo tee -a /etc/tor/torrc
       - name: Run install.sh
@@ -146,6 +149,9 @@ jobs:
         run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
       - name: Install Tor with its own ControlPort
         run: |
+          # Refresh the package lists first: the runner's copy can point at package versions
+          # the mirror has already replaced (that gave a 404 for libevent).
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
           sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq tor >/dev/null
           printf 'ControlPort 9051\nCookieAuthentication 1\n' | sudo tee -a /etc/tor/torrc
           sudo systemctl restart tor@default
