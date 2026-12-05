@@ -1,0 +1,10 @@
+# Other FierCoin nodes that every home node stays connected to, one per line:
+#   an IPv4 address with the port, like 68.183.155.121:29333
+#   an IPv6 address in brackets, like [2604:a880:800:14:0:3:e645:2000]:29333
+#   a Tor address, like <56 letters and digits>.onion:29333
+# The home-node installer reads this list each time it runs, so a friend's node added here
+# reaches new home nodes right away. The next node release also builds it into the apps
+# (contrib/seeds/nodes_main.txt, via fiercoin-set-seeds.sh).
+
+# The main FierCoin server
+68.183.155.121:29333

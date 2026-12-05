@@ -277,6 +277,9 @@ if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin
   $KEEPERLINE
 
   Next steps:
+  - Ask friends to run a home node, so the network doesn't depend on
+    this server alone: one command on a Raspberry Pi or an old PC.
+    See the website's "Run a node at home" page (node.html).
   - There's nothing to set up on the wallets. The PC and Android apps
     find the FierCoin network by themselves through the built-in seed
     node (68.183.155.121:29333), then learn about other computers on

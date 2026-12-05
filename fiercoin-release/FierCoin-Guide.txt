@@ -196,6 +196,23 @@ On a phone, their new wallet can get 25 FIRC to try it out (see WELCOME COINS).
 (No IP addresses, no "port forwarding" and no "addnode" lines are needed any more.)
 
 
+RUN A NODE AT HOME (RASPBERRY PI OR OLD PC)
+-------------------------------------------
+Every computer that runs FierCoin all the time keeps the network going, so it doesn't depend
+on one server. A home node holds no coins and doesn't mine: it passes blocks and payments along
+and helps new wallets find the network.
+On a 64-bit Raspberry Pi OS, Debian 11 or newer, or Ubuntu 20.04 or newer, paste this in a
+terminal (it's also on the website's "Run a node at home" page, with a Copy button):
+  curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/home-node/install.sh | sudo bash
+- It takes a few minutes and starts by itself every time the computer starts.
+- At the end it shows the node's private (Tor) address, like abc...xyz.onion:29333. Send that
+  to whoever gave you the command, so it can go into the apps' built-in list of nodes.
+- Update: run the same command again. Remove: add "-s -- --uninstall" at the end.
+- Raspberry Pi: write "Raspberry Pi OS Lite (64-bit)" to a microSD card with Raspberry Pi
+  Imager (set a password, your Wi-Fi and SSH there), start the Pi, connect with
+  ssh yourname@raspberrypi.local, and paste the command.
+
+
 PRIVATE MODE (HIDE YOUR HOME ADDRESS)
 -------------------------------------
 Normally your wallet tells the FierCoin network your internet address (your "IP"), and the
@@ -372,6 +389,10 @@ HONEST WARNINGS
 TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
+FierCoin version:    0.21.4.1 (the PC wallet, the server and home nodes)
+Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned: no other block
+                     is accepted at those heights, and no fork from before block 5,000
+Home nodes:          one command for Linux and Raspberry Pi (see RUN A NODE AT HOME)
 Algorithm:           Scrypt (N=1024, r=1, p=1), the same as Litecoin
 Block time:          2.5 minutes
 Difficulty retarget: every 24 blocks (1 hour)

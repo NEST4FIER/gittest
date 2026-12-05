@@ -1,0 +1,104 @@
+# Tests the FierCoin home-node installer on fresh machines: a regular PC running Ubuntu 22.04
+# (an older C library than the build machine's, so this proves the programs are portable) and a
+# real ARM64 machine, like a Raspberry Pi. Installs from this branch's files, then lets the node
+# sync the live chain from the real FierCoin network, which also shows that this release's
+# checkpoints accept the real chain. Then checks that a second run keeps the chain, that
+# peers.txt can only add node addresses, that it never touches a FierCoin server, and that
+# --uninstall removes everything. No secrets, no outside input.
+name: Test FierCoin home node
+
+on:
+  pull_request:
+    paths:
+      - "fiercoin-release/home-node/**"
+      - ".github/workflows/fiercoin-home-node-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  home-node:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            file_arch: x86-64
+          - runner: ubuntu-24.04-arm
+            file_arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      KIT: file://${{ github.workspace }}/fiercoin-release/home-node
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run install.sh
+        run: sudo env FIERCOIN_BASE="$KIT" bash fiercoin-release/home-node/install.sh | tee install1.log
+
+      - name: The node runs as FierCoin 0.21.4.1, with Tor and its settings
+        run: |
+          systemctl is-active fiercoind tor@default
+          grep 'FierCoin Core version v0.21.4.1' install1.log
+          grep 'Your FierCoin home node is running' install1.log
+          file -L /opt/fiercoin/fiercoind | tee /dev/stderr | grep -- '${{ matrix.file_arch }}' >/dev/null
+          conf=$(sudo cat /var/lib/fiercoin/fiercoin.conf)
+          grep -x 'disablewallet=1' <<<"$conf"
+          grep -x 'addnode=68.183.155.121:29333' <<<"$conf"
+
+      - name: It syncs the live chain from the real network, and the checkpoints accept it
+        run: |
+          cli() { sudo fiercoin-cli -datadir=/var/lib/fiercoin "$@"; }
+          for _ in $(seq 1 120); do
+            n=$(cli getblockcount)
+            echo "blocks: $n, connected to: $(cli getconnectioncount)"
+            [ "$n" -gt 5000 ] && break
+            sleep 5
+          done
+          test "$(cli getblockcount)" -gt 5000
+          test "$(cli getblockhash 5000)" = d2b5156481532e868d93fa64484e5ac59d976b5cd1926fe06cee0545d0b85835
+          cli getblockchaininfo | grep '"initialblockdownload": false' >/dev/null
+
+      - name: A second run keeps the chain, and peers.txt can only add addresses
+        run: |
+          fail() { echo "FAIL: $*"; exit 1; }
+          before=$(sudo fiercoin-cli -datadir=/var/lib/fiercoin getblockcount)
+          cp -r fiercoin-release/home-node "$RUNNER_TEMP/kit"
+          printf '%s\n' '68.183.155.121:29333' 'rpcallowip=0.0.0.0/0' 'addnode=203.0.113.5:29333' \
+            '[2604:a880:800:14:0:3:e645:2000]:29333 # a comment' 'not a peer' >"$RUNNER_TEMP/kit/peers.txt"
+          sudo env FIERCOIN_BASE="file://$RUNNER_TEMP/kit" bash "$RUNNER_TEMP/kit/install.sh" | tee install2.log
+          conf=$(sudo cat /var/lib/fiercoin/fiercoin.conf)
+          echo "$conf"
+          if grep -q 'rpcallowip=0.0.0.0' <<<"$conf"; then fail "a setting got in from peers.txt"; fi
+          if grep -q '203.0.113.5' <<<"$conf"; then fail "a line that isn't a plain address got in"; fi
+          grep -x 'addnode=\[2604:a880:800:14:0:3:e645:2000\]:29333' <<<"$conf"
+          test "$(grep -c '^# >>> FierCoin peers' <<<"$conf")" = 1
+          test "$(grep -c '^disablewallet=1$' <<<"$conf")" = 1
+          test "$(sudo fiercoin-cli -datadir=/var/lib/fiercoin getblockcount)" -ge "$before"
+
+      - name: It never touches a FierCoin server
+        run: |
+          sudo touch /etc/systemd/system/fiercoin-explorer.service
+          if sudo env FIERCOIN_BASE="$KIT" bash fiercoin-release/home-node/install.sh --uninstall >refuse.log 2>&1; then
+            cat refuse.log; echo "FAIL: it ran on a server"; exit 1
+          fi
+          grep 'runs the FierCoin server' refuse.log
+          systemctl is-active fiercoind
+          sudo rm /etc/systemd/system/fiercoin-explorer.service
+
+      - name: --uninstall removes it, and leaves Tor working
+        run: |
+          fail() { echo "FAIL: $*"; exit 1; }
+          sudo env FIERCOIN_BASE="$KIT" bash fiercoin-release/home-node/install.sh --uninstall | tee uninstall.log
+          if systemctl is-active --quiet fiercoind; then fail "the node still runs"; fi
+          for p in /opt/fiercoin /var/lib/fiercoin /usr/local/bin/fiercoin-cli /etc/systemd/system/fiercoind.service; do
+            if sudo test -e "$p"; then fail "$p is still there"; fi
+          done
+          if id fiercoin 2>/dev/null; then fail "the fiercoin user is still there"; fi
+          if grep -q 'FierCoin Tor control' /etc/tor/torrc; then fail "our Tor lines are still there"; fi
+          systemctl is-active tor@default

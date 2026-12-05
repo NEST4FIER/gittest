@@ -1,0 +1,80 @@
+diff --git a/configure.ac b/configure.ac
+index a0f57db..8e7d6ee 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2,7 +2,7 @@ AC_PREREQ([2.69])
+ define(_CLIENT_VERSION_MAJOR, 0)
+ define(_CLIENT_VERSION_MINOR, 21)
+ define(_CLIENT_VERSION_REVISION, 4)
+-define(_CLIENT_VERSION_BUILD, 0)
++define(_CLIENT_VERSION_BUILD, 1)
+ define(_CLIENT_VERSION_RC, 0)
+ define(_CLIENT_VERSION_IS_RELEASE, true)
+ define(_COPYRIGHT_YEAR, 2024)
+diff --git a/src/chainparams.cpp b/src/chainparams.cpp
+index 2b15df1..1d5a0ef 100644
+--- a/src/chainparams.cpp
++++ b/src/chainparams.cpp
+@@ -96,8 +96,11 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_MWEB].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_MWEB].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+ 
+-        consensus.nMinimumChainWork = uint256{};
+-        consensus.defaultAssumeValid = uint256{};
++        // FierCoin: the total work of the chain up to block 5000 (the last checkpoint). A new node
++        // won't download blocks from a chain with less work than this, so nobody can feed it a
++        // short fake history.
++        consensus.nMinimumChainWork = uint256S("0x00000000000000000000000000000000000000000000000000000001ea0e3441");
++        consensus.defaultAssumeValid = uint256{}; // keep checking every signature: the chain is small
+ 
+         /**
+          * The message start string is designed to be unlikely to occur in normal data.
+@@ -141,13 +144,26 @@ public:
+         m_is_test_chain = false;
+         m_is_mockable_chain = false;
+ 
++        // FierCoin: blocks pinned in this release. A block at one of these heights must be exactly
++        // this block (see ContextualCheckBlockHeader), and no fork below the last one is accepted.
++        // Read from a node holding the full chain: getblockhash <height>.
+         checkpointData = {
+             {
+-                {0, uint256S("0x71be9b5072981f23c2eeac18ffc20d99cabc31b82ff7cf23353c9ef6cae5a2b3")},
++                {   0, uint256S("0x71be9b5072981f23c2eeac18ffc20d99cabc31b82ff7cf23353c9ef6cae5a2b3")},
++                {1000, uint256S("0x76b00ce1dd8c12b77aca78c2f6f12b00e341e7d3812f40d86e49452878d661c5")},
++                {2000, uint256S("0xe94efba8be60364e1694670d76f97893437127e39b87da8c51bcdc6121803357")},
++                {3000, uint256S("0xcaac44ded63e26af6f83bc68a7800201b80fc1490538d4d80fcae437141fa09e")},
++                {4000, uint256S("0xbe9f3359091f65c90256ffb733ad762ad6f73eaf08c4aff0c413e1bedf039aa1")},
++                {5000, uint256S("0xd2b5156481532e868d93fa64484e5ac59d976b5cd1926fe06cee0545d0b85835")},
+             }
+         };
+ 
+-        chainTxData = ChainTxData{0, 0, 0};
++        chainTxData = ChainTxData{
++            // Data from RPC: getchaintxstats 4000 d2b5156481532e868d93fa64484e5ac59d976b5cd1926fe06cee0545d0b85835
++            /* nTime    */ 1796342308,
++            /* nTxCount */ 5038,
++            /* dTxRate  */ 0.003927302054528329,
++        };
+     }
+ };
+ 
+diff --git a/src/validation.cpp b/src/validation.cpp
+index b2077d4..3b8a8df 100644
+--- a/src/validation.cpp
++++ b/src/validation.cpp
+@@ -3639,6 +3639,15 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
+ 
+     // Check against checkpoints
+     if (fCheckpointsEnabled) {
++        // FierCoin: a block at a checkpoint height must be the checkpointed block. The check below
++        // only refuses forks once the node already has the checkpoint, so on its own it doesn't
++        // protect a new node whose peers offer a different history. This does.
++        const MapCheckpoints& checkpoints = params.Checkpoints().mapCheckpoints;
++        const auto pinned = checkpoints.find(nHeight);
++        if (pinned != checkpoints.end() && pinned->second != block.GetHash()) {
++            LogPrintf("ERROR: %s: block %s at height %d is not the checkpoint %s\n", __func__, block.GetHash().ToString(), nHeight, pinned->second.ToString());
++            return state.Invalid(BlockValidationResult::BLOCK_CHECKPOINT, "checkpoint-mismatch");
++        }
+         // Don't accept any forks from the main chain prior to last checkpoint.
+         // GetLastCheckpoint finds the last checkpoint in MapCheckpoints that's in our
+         // BlockIndex().

@@ -1,10 +1,11 @@
 # How to rebuild FierCoin from source
 
-FierCoin is Litecoin Core v0.21.4 plus three patches, applied in this order:
+FierCoin is Litecoin Core v0.21.4 plus four patches, applied in this order:
 
 1. `fiercoin-changes.patch` makes the coin itself: name, genesis block, addresses, consensus rules and the built-in miner.
 2. `fiercoin-network.patch` builds in the seed node, so every app finds the network by itself. It only applies on top of the first patch.
 3. `fiercoin-tipage.patch` makes a node count as "still syncing" only if its newest block is over 30 days old.
+4. `fiercoin-checkpoints.patch` pins blocks 1,000 to 5,000 (checkpoints) and sets the chain's minimum work, so nobody can rewrite that history. It also makes this version 0.21.4.1.
 
 ```sh
 git clone --depth 1 --branch v0.21.4 https://github.com/litecoin-project/litecoin fiercoin
@@ -12,6 +13,7 @@ cd fiercoin
 git apply /path/to/fiercoin-changes.patch
 git apply /path/to/fiercoin-network.patch
 git apply /path/to/fiercoin-tipage.patch
+git apply /path/to/fiercoin-checkpoints.patch
 ```
 
 ## Windows installer (cross-compiled on Ubuntu 24.04)
@@ -53,6 +55,48 @@ sudo apt install build-essential libtool autotools-dev automake pkg-config bsdma
 
 This matches the server's `fiercoind` in `server/bin`, which also has UPnP built in and on by default. It uses Ubuntu's miniupnpc library, so it needs `libminiupnpc17` to run. That's why `server/install.sh` installs it. (A cloud server has no router to open, so UPnP finds nothing there, and that's fine: `install.sh` opens port 29333 in the server's firewall.)
 
+It also needs glibc 2.38 or newer, like everything compiled on Ubuntu 24.04. That's fine on the server, but too new for many home computers. So the home-node kit uses the builds below.
+
+## Home-node kit (portable Linux daemons, x86_64 and ARM64)
+
+`home-node/bin/x86_64` and `home-node/bin/aarch64` (Raspberry Pi) are built inside Debian 11.
+
+- **Older C library.** Debian 11 has glibc 2.31, so the programs run on any 64-bit Linux with glibc 2.31 or newer: Debian 11+, Ubuntu 20.04+, and Raspberry Pi OS Bullseye or newer.
+- **Static libraries.** Every library comes from `depends` and is linked in statically, with `-static-libstdc++`. Only glibc itself is needed.
+
+On Ubuntu 24.04, as root:
+
+```sh
+apt install debootstrap qemu-user-static
+debootstrap --variant=minbase --arch=amd64 --include=ca-certificates bullseye /srv/bullseye https://deb.debian.org/debian
+mount -t proc proc /srv/bullseye/proc && mount --bind /dev /srv/bullseye/dev
+chroot /srv/bullseye apt-get install -y build-essential libtool autotools-dev automake pkg-config \
+  bsdmainutils python3 curl patch bzip2 xz-utils cmake g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
+cp -a fiercoin /srv/bullseye/build   # the patched source, with depends/sources already filled
+chroot /srv/bullseye bash -c 'cd /build && for h in x86_64-pc-linux-gnu aarch64-linux-gnu; do
+  make -C depends HOST=$h NO_QT=1 NO_ZMQ=1 -j4 && ./autogen.sh &&
+  CONFIG_SITE=$PWD/depends/$h/share/config.site ./configure --prefix=/ --disable-tests --disable-bench \
+    --disable-zmq --without-gui --enable-reduce-exports --with-miniupnpc --enable-upnp-default \
+    LDFLAGS="-static-libstdc++ -static-libgcc" && make -j4 && mkdir -p /out/$h && cp src/fiercoind src/fiercoin-cli /out/$h/ && make distclean
+done'
+```
+
+Then strip them (`strip`, `aarch64-linux-gnu-strip`), copy them into `home-node/bin/<arch>/` and rewrite `home-node/bin/SHA256SUMS`:
+
+```sh
+cd home-node/bin && sha256sum x86_64/* aarch64/* > SHA256SUMS
+```
+
+To check the result before release:
+
+- **glibc version:** `objdump -T fiercoind | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1` must say 2.31 or lower.
+- **The ARM64 build:** runs here with `qemu-aarch64-static -L /usr/aarch64-linux-gnu`.
+
+Two things to know:
+
+- **Boost on Ubuntu 24.04.** Boost 1.70 from `depends` doesn't compile for Linux on Ubuntu 24.04 itself: newer glibc made `PTHREAD_STACK_MIN` a function. That's one more reason to build inside Debian 11. The Windows build isn't affected.
+- **The libfmt download.** If it fails, a failed download leaves an empty `depends/sources/download-stamps/.stamp_fetched-libfmt-7.1.3.tar.gz.hash`. That empty file makes `depends` delete a good `7.1.3.tar.gz` before checking it. So after making the archive from git (see above), delete that empty stamp.
+
 ## What the patches change
 
 Everything here comes from `fiercoin-changes.patch`, except where it says otherwise.
@@ -80,4 +124,29 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
   - Difficulty retargets every 24 blocks (1 hour).
   - SegWit and Taproot are active from the start, and MWEB is disabled.
 - **Miner.** Built-in CPU miner: the `setgenerate` / `getgenerate` RPCs and the `-gen`, `-genaddress` and `-genproclimit` options.
+- **Checkpoints** (`fiercoin-checkpoints.patch`, version 0.21.4.1):
+  - **Pinned blocks.** Blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned in `src/chainparams.cpp`.
+  - **Minimum chain work.** `nMinimumChainWork` is the work of the chain up to block 5,000. A new node won't download blocks from a chain with less work.
+  - **The block at a checkpoint must be the pinned one.** Litecoin on its own only refuses forks from below the last checkpoint once the node already has it, so it doesn't protect a new node from peers that offer a different history. A small check in `ContextualCheckBlockHeader` (`src/validation.cpp`) refuses any other block at a checkpoint height ("checkpoint-mismatch").
+  - **Unchanged.** `defaultAssumeValid` stays empty, so every signature is still checked: the chain is small.
+  - **Turning them off.** `-checkpoints=0` turns both checks off, as before.
+
+## Refreshing the checkpoints for a new release
+
+Each release can pin more blocks. Use blocks that are a few hundred deep, and take every value from a node that has the full chain:
+
+```sh
+fiercoin-cli getblockhash 6000                                       # the block to pin
+fiercoin-cli getblockheader $(fiercoin-cli getblockhash 6000) | grep chainwork
+fiercoin-cli getchaintxstats 4000 $(fiercoin-cli getblockhash 6000)  # time, txcount, txrate
+```
+
+1. **Pin the new block.** Add it to `checkpointData`.
+2. **Update the minimum work.** Set `nMinimumChainWork` to its `chainwork`.
+3. **Update the transaction stats.** Set `chainTxData` from `getchaintxstats`.
+4. **Raise the version.** Bump `_CLIENT_VERSION_BUILD` in `configure.ac`.
+5. **Test before release:**
+   - **Fresh sync.** A fresh node with the new values syncs the real chain from a node that has it. Watch for `"initialblockdownload": false` at the end.
+   - **A fake block.** A different block at the new height is refused with "checkpoint-mismatch". Mine one locally on a copy of the chain: `invalidateblock`, then `generatetoaddress`. Then hand its header to the new node with `submitheader`.
+6. **Tag the release.** Tag the release commit with an annotated tag (`git tag -a v0.21.4.2`). That makes the version read exactly that, instead of `-unk` or a commit hash.
 - **Build fixes for GCC 13.** Missing `<limits>` includes (in `fs.cpp` and Qt) and the mingw TOUCHINPUT clash in Qt.

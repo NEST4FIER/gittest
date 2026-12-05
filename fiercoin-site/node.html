@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run a FierCoin node at home</title>
+<meta name="description" content="One command on a Raspberry Pi or an old PC keeps FierCoin running, so no single server can switch it off.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Run a FierCoin node at home">
+<meta property="og:description" content="One command on a Raspberry Pi or an old PC keeps FierCoin running, so no single server can switch it off.">
+<meta property="og:url" content="https://nest4fier.github.io/gittest/fiercoin/node.html">
+<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png">
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="site.css">
+<style>
+  .cmd { position: relative; background: #1d1712; color: #f6efe7; border-radius: 12px; padding: 14px 16px; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  .cmd button { display: block; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin</a><a class="pill" href="https://68-183-155-121.sslip.io/">Explorer</a></div></div>
+<nav class="tabs"><div class="wrap"><a href="index.html">Home</a><a href="why.html">Why FIER</a><a href="about.html">About</a><a href="accept.html">Accept</a><a href="share.html">Share</a></div></nav>
+<header>
+  <div class="wrap">
+    <h1>Run a node at home</h1>
+    <p class="tag">One command on a Raspberry Pi or an old PC. Every home node keeps FierCoin running, so no single server can switch it off.</p>
+  </div>
+</header>
+<main class="wrap">
+
+<section class="plain">
+  <h2>Why it helps</h2>
+  <div class="grid">
+    <div class="card"><h3>No off switch</h3><div class="muted">The more homes run FierCoin, the less it depends on any one computer.</div></div>
+    <div class="card"><h3>Holds no coins</h3><div class="muted">A home node only passes blocks and payments along. There's nothing in it to steal.</div></div>
+    <div class="card"><h3>Tiny</h3><div class="muted">The whole blockchain is a few megabytes. It uses about 200 MB of memory and a little internet.</div></div>
+  </div>
+</section>
+
+<section>
+  <h2>The one command</h2>
+  <p>On a 64-bit <b>Raspberry Pi OS</b>, <b>Debian 11</b> or newer, or <b>Ubuntu 20.04</b> or newer (PC or Raspberry Pi), open a terminal and paste:</p>
+  <div class="cmd"><span id="cmd">curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/home-node/install.sh | sudo bash</span>
+    <button class="btn alt" type="button" id="copy">Copy</button></div>
+  <ol>
+    <li>It installs FierCoin and Tor, checks the downloads, and starts the node. It starts by itself every time the computer starts.</li>
+    <li>At the end it shows the node's <b>private (Tor) address</b>. The node tells the network about it by itself. If someone sent you here, send it to them too, so it can go into the apps' built-in list.</li>
+    <li>To update, run the same command again. To remove it, add <code>-s -- --uninstall</code> at the end.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>On a Raspberry Pi</h2>
+  <ol>
+    <li>You need a Raspberry Pi 3, 4 or 5, a microSD card (16 GB or more) and its power supply.</li>
+    <li>On your computer, open <b>Raspberry Pi Imager</b> (free from raspberrypi.com). Choose your Pi, then <b>Raspberry Pi OS Lite (64-bit)</b> under "Raspberry Pi OS (other)", then the card.</li>
+    <li>When it asks to edit settings, set a username, a password and your Wi-Fi, and turn on <b>SSH</b>. Write the card.</li>
+    <li>Put the card in the Pi and plug it in. After a minute, connect from your computer: <code>ssh yourname@raspberrypi.local</code> (on Windows, in the Terminal app).</li>
+    <li>Paste the one command above. That's it.</li>
+  </ol>
+</section>
+
+<section class="plain">
+  <div class="card warn">
+    <h3>Good to know</h3>
+    <ul>
+      <li>It needs a 64-bit system. On an older Pi with 32-bit Raspberry Pi OS, write the 64-bit version to the card first.</li>
+      <li>It asks your router to open FierCoin's port, like the Windows wallet does. If the router says no, the node still helps: it connects out, and Tor lets others reach it.</li>
+      <li>The node is open source: <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release/home-node">see exactly what the command does</a>.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+<footer><div class="wrap">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license). <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a></div></footer>
+<script>
+  document.getElementById('copy').addEventListener('click', async function () {
+    var text = document.getElementById('cmd').textContent, b = this;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+    catch (e) { var r = document.createRange(); r.selectNodeContents(document.getElementById('cmd')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = 'Press Ctrl+C to copy'; }
+    setTimeout(function () { b.textContent = 'Copy'; }, 2500);
+  });
+</script>
+</body>
+</html>
