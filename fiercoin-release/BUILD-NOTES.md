@@ -1,11 +1,12 @@
 # How to rebuild FierCoin from source
 
-FierCoin is Litecoin Core v0.21.4 plus four patches, applied in this order:
+FierCoin is Litecoin Core v0.21.4 plus five patches, applied in this order:
 
 1. `fiercoin-changes.patch` makes the coin itself: name, genesis block, addresses, consensus rules and the built-in miner.
 2. `fiercoin-network.patch` builds in the seed node, so every app finds the network by itself. It only applies on top of the first patch.
 3. `fiercoin-tipage.patch` makes a node count as "still syncing" only if its newest block is over 30 days old.
-4. `fiercoin-checkpoints.patch` pins blocks 1,000 to 5,000 (checkpoints) and sets the chain's minimum work. A synced node refuses any fork from before block 5,000, and a new node refuses any other block at those five heights. It also makes this version 0.21.4.1.
+4. `fiercoin-checkpoints.patch` pins blocks 1,000 to 5,000 (checkpoints) and sets the chain's minimum work. A synced node refuses any fork from before block 5,000, and a new node refuses any other block at those five heights. (It made version 0.21.4.1.)
+5. `fiercoin-enforce-checkpoints.patch` applies the checkpoints to side branches a node already holds when a pinned block arrives, so a fake branch fed to a new node before it had the pin can't keep it. It also makes this version 0.21.4.2.
 
 ```sh
 git clone --depth 1 --branch v0.21.4 https://github.com/litecoin-project/litecoin fiercoin
@@ -14,11 +15,12 @@ git apply /path/to/fiercoin-changes.patch
 git apply /path/to/fiercoin-network.patch
 git apply /path/to/fiercoin-tipage.patch
 git apply /path/to/fiercoin-checkpoints.patch
-git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "FierCoin 0.21.4.1"
-git tag -a v0.21.4.1 -m "FierCoin 0.21.4.1"
+git apply /path/to/fiercoin-enforce-checkpoints.patch
+git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "FierCoin 0.21.4.2"
+git tag -a v0.21.4.2 -m "FierCoin 0.21.4.2"
 ```
 
-The commit and the annotated tag make every build report exactly `v0.21.4.1`. Without them, the version gets a commit hash, `-dirty` or `-unk` added.
+The commit and the annotated tag make every build report exactly `v0.21.4.2`. Without them, the version gets a commit hash, `-dirty` or `-unk` added.
 
 ## Windows installer (cross-compiled on Ubuntu 24.04)
 
@@ -31,7 +33,7 @@ cd depends && make HOST=x86_64-w64-mingw32 NO_ZMQ=1 -j4 && cd ..
 ./autogen.sh
 CONFIG_SITE=$PWD/depends/x86_64-w64-mingw32/share/config.site ./configure --prefix=/ \
   --disable-tests --disable-bench --disable-zmq --with-miniupnpc --enable-upnp-default
-make -j4 && make deploy   # produces fiercoin-0.21.4.1-win64-setup.exe
+make -j4 && make deploy   # produces fiercoin-0.21.4.2-win64-setup.exe
 ```
 
 UPnP is built in and on by default, like in the shipped wallet. That's how the wallet opens port 29333 on the user's router by itself, so other computers can connect to it without any port forwarding.
@@ -137,6 +139,14 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
   - **The block at a checkpoint must be the pinned one.** Litecoin on its own only refuses forks from below the last checkpoint once the node already has it, so it doesn't protect a new node from peers that offer a different history. A small check in `ContextualCheckBlockHeader` (`src/validation.cpp`) refuses any other block at a checkpoint height ("checkpoint-mismatch").
   - **Unchanged.** `defaultAssumeValid` stays empty, so every signature is still checked: the chain is small.
   - **Turning them off.** `-checkpoints=0` turns both checks off, as before.
+- **Side branches between checkpoints** (`fiercoin-enforce-checkpoints.patch`, version 0.21.4.2). In 0.21.4.1 a new node could get stuck: if a peer fed it a fake branch that forked between two pinned blocks (say at 4,500) and had more work than the real chain, the node stayed on it even after it got block 5,000. Litecoin checks checkpoints only on headers it hasn't seen yet, and picks the chain with the most work.
+  - **Marking.** When a pinned block's header arrives, the node marks every block it already holds that isn't on the way to that pinned block (or after it) as invalid, moves off such a branch and saves the result (`EnforceCheckpoints` in `src/validation.cpp`). The same check runs at every start, so a node fooled before it upgraded repairs itself.
+  - **Still syncing until the newest pin.** A node whose chain doesn't contain the newest pinned block counts as "still syncing". So it doesn't pass that chain on, announce it, or hand out mining jobs on it.
+  - **Asking everyone.** Until then it also asks every peer for headers, not just one, and downloads blocks from any peer that showed it the pinned chain, even one that connected to it. It's back on the real chain within a second of meeting one honest node.
+  - **Dropping the attacker.** An outbound peer whose best chain forks below the newest pin is disconnected. It isn't banned: it may only have passed on what it was given.
+  - **No undo.** `reconsiderblock` can't bring back a block that forks below the pin. Such a branch also doesn't trigger the "We do not appear to fully agree with our peers" warning.
+  - **Turning it off.** `-checkpoints=0` turns all of this off. `reconsiderblock` then brings back blocks that a run with checkpoints marked.
+  - **After upgrading.** Short stale branches from before the last pin (they happen naturally) now show as "invalid" in `getchaintips`, and the log gets one "EnforceCheckpoints: ... marked N block index entries" line. That's expected.
 
 ## Refreshing the checkpoints for a new release
 
@@ -155,4 +165,5 @@ fiercoin-cli getchaintxstats 4000 $(fiercoin-cli getblockhash 6000)  # time, txc
 5. **Test before release:**
    - **Fresh sync.** A fresh node with the new values syncs the real chain from a node that has it. Watch for `"initialblockdownload": false` at the end.
    - **A fake block.** A different block at the new height is refused with "checkpoint-mismatch". Mine one locally on a copy of the chain: `invalidateblock`, then `generatetoaddress`. Then hand its header to the new node with `submitheader`.
+   - **A fake side branch.** Run `tests/side-branch/run-all.sh` (its README says how). It checks that a node fed a heavier fake branch before it had a pinned block leaves it, in every order the blocks can arrive, and after a crash.
 6. **Tag the release.** Commit the release changes, then tag that commit with an annotated tag (`git tag -a v0.21.4.2 -m ...`). Building from that clean, tagged commit makes the version read exactly that, instead of `-unk`, `-dirty` or a commit hash.

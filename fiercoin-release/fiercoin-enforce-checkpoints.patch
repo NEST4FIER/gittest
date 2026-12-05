@@ -1,0 +1,562 @@
+diff --git a/configure.ac b/configure.ac
+index 8e7d6ee..802f006 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2,7 +2,7 @@ AC_PREREQ([2.69])
+ define(_CLIENT_VERSION_MAJOR, 0)
+ define(_CLIENT_VERSION_MINOR, 21)
+ define(_CLIENT_VERSION_REVISION, 4)
+-define(_CLIENT_VERSION_BUILD, 1)
++define(_CLIENT_VERSION_BUILD, 2)
+ define(_CLIENT_VERSION_RC, 0)
+ define(_CLIENT_VERSION_IS_RELEASE, true)
+ define(_COPYRIGHT_YEAR, 2024)
+diff --git a/src/init.cpp b/src/init.cpp
+index 2488b7f..1399aa7 100644
+--- a/src/init.cpp
++++ b/src/init.cpp
+@@ -756,6 +756,13 @@ static void ThreadImport(ChainstateManager& chainman, std::vector<fs::path> vImp
+     // the relevant pointers before the ABC call.
+     for (CChainState* chainstate : WITH_LOCK(::cs_main, return chainman.GetAll())) {
+         BlockValidationState state;
++        // FierCoin: apply the last checkpoint in the block index to what was loaded from disk or
++        // imported above (a node fooled before it upgraded, -reindex, -loadblock).
++        if (!chainstate->EnforceCheckpoints(chainparams, /* force */ true)) {
++            LogPrintf("Failed to apply the checkpoints to the block index\n");
++            StartShutdown();
++            return;
++        }
+         if (!chainstate->ActivateBestChain(state, chainparams, nullptr)) {
+             LogPrintf("Failed to connect best block (%s)\n", state.ToString());
+             StartShutdown();
+diff --git a/src/net_processing.cpp b/src/net_processing.cpp
+index 9bd3f1e..bd7503b 100644
+--- a/src/net_processing.cpp
++++ b/src/net_processing.cpp
+@@ -4513,7 +4513,10 @@ bool PeerManager::SendMessages(CNode* pto)
+         bool fFetch = state.fPreferredDownload || (nPreferredDownload == 0 && !pto->fClient && !pto->IsAddrFetchConn()); // Download if this is a nice peer, or we have no nice peers and this one might do.
+         if (!state.fSyncStarted && !pto->fClient && !fImporting && !fReindex) {
+             // Only actively request headers from a single peer, unless we're close to today.
+-            if ((nSyncStarted == 0 && fFetch) || pindexBestHeader->GetBlockTime() > GetAdjustedTime() - 24 * 60 * 60) {
++            // FierCoin: or while the active chain lacks the last checkpoint, so that a node fed a
++            // branch that forks below it hears the checkpointed headers from its first honest peer.
++            if ((nSyncStarted == 0 && fFetch) || pindexBestHeader->GetBlockTime() > GetAdjustedTime() - 24 * 60 * 60 ||
++                !::ChainstateActive().HasLastCheckpoint()) {
+                 state.fSyncStarted = true;
+                 state.nHeadersSyncTimeout = count_microseconds(current_time) + HEADERS_DOWNLOAD_TIMEOUT_BASE + HEADERS_DOWNLOAD_TIMEOUT_PER_HEADER * (GetAdjustedTime() - pindexBestHeader->GetBlockTime())/(consensusParams.nPowTargetSpacing);
+                 nSyncStarted++;
+@@ -4891,6 +4894,21 @@ bool PeerManager::SendMessages(CNode* pto)
+             }
+         }
+ 
++        // FierCoin: an outbound peer whose best chain forks below the last checkpoint has no block
++        // we would take, yet that chain can have more work than ours, so ConsiderEviction would
++        // keep the peer, and the download slot it holds, for good. That happens when
++        // EnforceCheckpoints marked the branch after the peer had sent it. Disconnect the peer (no
++        // discouragement: it may only have passed on what it was given). Manual and inbound peers
++        // stay.
++        if (pto->IsOutboundOrBlockRelayConn() && state.pindexBestKnownBlock != nullptr &&
++            (state.pindexBestKnownBlock->nStatus & BLOCK_FAILED_MASK) &&
++            ConflictsWithLastCheckpoint(state.pindexBestKnownBlock, m_chainparams)) {
++            LogPrintf("Disconnecting outbound peer=%d: its best block %s is off the checkpointed chain\n",
++                      pto->GetId(), state.pindexBestKnownBlock->GetBlockHash().ToString());
++            pto->fDisconnect = true;
++            return true;
++        }
++
+         // Check that outbound peers have reasonable chains
+         // GetTime() is used by this anti-DoS logic so we can test this using mocktime
+         ConsiderEviction(*pto, GetTime());
+@@ -4899,7 +4917,13 @@ bool PeerManager::SendMessages(CNode* pto)
+         // Message: getdata (blocks)
+         //
+         std::vector<CInv> vGetData;
+-        if (!pto->fClient && ((fFetch && !pto->m_limited_node) || !::ChainstateActive().IsInitialBlockDownload()) && state.nBlocksInFlight < MAX_BLOCKS_IN_TRANSIT_PER_PEER) {
++        // FierCoin: while the active chain lacks the last checkpoint, also download from a peer
++        // that showed us a chain through it, even an inbound one: the peers we prefer may have
++        // offered only a branch that forks below the checkpoint, which we don't download.
++        const bool fFetchCheckpointed = !fFetch && !pto->fClient && !pto->IsAddrFetchConn() &&
++            state.pindexBestKnownBlock != nullptr && !::ChainstateActive().HasLastCheckpoint() &&
++            ChainIncludesLastCheckpoint(state.pindexBestKnownBlock, m_chainparams);
++        if (!pto->fClient && (((fFetch || fFetchCheckpointed) && !pto->m_limited_node) || !::ChainstateActive().IsInitialBlockDownload()) && state.nBlocksInFlight < MAX_BLOCKS_IN_TRANSIT_PER_PEER) {
+             std::vector<const CBlockIndex*> vToDownload;
+             NodeId staller = -1;
+             FindNextBlocksToDownload(pto->GetId(), MAX_BLOCKS_IN_TRANSIT_PER_PEER - state.nBlocksInFlight, vToDownload, staller, consensusParams);
+diff --git a/src/rpc/blockchain.cpp b/src/rpc/blockchain.cpp
+index 15c3092..b2b5f2b 100644
+--- a/src/rpc/blockchain.cpp
++++ b/src/rpc/blockchain.cpp
+@@ -1811,6 +1811,8 @@ static RPCHelpMan reconsiderblock()
+     }
+ 
+     BlockValidationState state;
++    // FierCoin: blocks off the checkpointed chain stay invalid (-checkpoints=0 turns this off).
++    ::ChainstateActive().EnforceCheckpoints(Params(), /* force */ true);
+     ActivateBestChain(state, Params());
+ 
+     if (!state.IsValid()) {
+diff --git a/src/validation.cpp b/src/validation.cpp
+index 7e59b93..a69f452 100644
+--- a/src/validation.cpp
++++ b/src/validation.cpp
+@@ -1331,6 +1331,62 @@ void CChainState::InitCoinsCache(size_t cache_size_bytes)
+     m_coins_views->InitCache();
+ }
+ 
++static CBlockIndex* GetLastCheckpoint(const CCheckpointData& data) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
++
++//! FierCoin: whether pindex is off the chain that leads to the checkpoint pin. At or below the
++//! checkpoint's height that means it is not an ancestor of pin (nor pin); above it, that it does
++//! not descend from pin.
++static bool ConflictsWithCheckpoint(const CBlockIndex* pindex, const CBlockIndex* pin)
++{
++    if (pindex->nHeight <= pin->nHeight) return pin->GetAncestor(pindex->nHeight) != pindex;
++    return pindex->GetAncestor(pin->nHeight) != pin;
++}
++
++//! FierCoin: whether chain contains the last checkpoint compiled into this binary. Always true
++//! with -checkpoints=0, and on testnet and regtest, which pin only genesis.
++static bool ChainHasLastCheckpoint(const CChain& chain, const CChainParams& params)
++{
++    if (!fCheckpointsEnabled) return true;
++    const MapCheckpoints& checkpoints = params.Checkpoints().mapCheckpoints;
++    if (checkpoints.empty()) return true;
++    const CBlockIndex* pindex = chain[checkpoints.rbegin()->first];
++    return pindex != nullptr && pindex->GetBlockHash() == checkpoints.rbegin()->second;
++}
++
++bool CChainState::HasLastCheckpoint() const
++{
++    AssertLockHeld(cs_main);
++    return ChainHasLastCheckpoint(m_chain, Params());
++}
++
++bool ChainIncludesLastCheckpoint(const CBlockIndex* pindex, const CChainParams& params)
++{
++    if (!fCheckpointsEnabled) return true;
++    const MapCheckpoints& checkpoints = params.Checkpoints().mapCheckpoints;
++    if (checkpoints.empty()) return true;
++    const CBlockIndex* ancestor = pindex != nullptr ? pindex->GetAncestor(checkpoints.rbegin()->first) : nullptr;
++    return ancestor != nullptr && ancestor->GetBlockHash() == checkpoints.rbegin()->second;
++}
++
++//! FierCoin: the last checkpoint whose header is in the block index, if the entries off its chain
++//! are to be kept invalid; nullptr with -checkpoints=0, when it is genesis (testnet and regtest
++//! pin only genesis) and when the checkpointed block itself is marked invalid (invalidateblock).
++static const CBlockIndex* EnforceableCheckpoint(const CChainParams& params) EXCLUSIVE_LOCKS_REQUIRED(cs_main)
++{
++    AssertLockHeld(cs_main);
++    if (!fCheckpointsEnabled) return nullptr;
++    const CBlockIndex* pin = GetLastCheckpoint(params.Checkpoints());
++    if (pin == nullptr || pin->nHeight == 0 || (pin->nStatus & BLOCK_FAILED_MASK)) return nullptr;
++    return pin;
++}
++
++bool ConflictsWithLastCheckpoint(const CBlockIndex* pindex, const CChainParams& params)
++{
++    AssertLockHeld(cs_main);
++    const CBlockIndex* pin = EnforceableCheckpoint(params);
++    return pin != nullptr && pindex != nullptr && ConflictsWithCheckpoint(pindex, pin);
++}
++
+ // Note that though this is marked const, we may end up modifying `m_cached_finished_ibd`, which
+ // is a performance-related implementation detail. This function must be marked
+ // `const` so that `CValidationInterface` clients (which are given a `const CChainState*`)
+@@ -1353,6 +1409,13 @@ bool CChainState::IsInitialBlockDownload() const
+         return true;
+     if (m_chain.Tip()->GetBlockTime() < (GetTime() - nMaxTipAge))
+         return true;
++    // FierCoin: a node whose active chain lacks the last checkpoint is still syncing, whatever its
++    // work. So a node that was fed a branch forking below the checkpoint doesn't answer getheaders
++    // with it (pinned nodes would disconnect it), doesn't announce it or hand out work on it, and
++    // shows as syncing until EnforceCheckpoints moves it off that branch. On the real chain this
++    // changes nothing: nMinimumChainWork already keeps a node in IBD until it has that block.
++    if (!ChainHasLastCheckpoint(m_chain, Params()))
++        return true;
+     LogPrintf("Leaving InitialBlockDownload (latching to false)\n");
+     m_cached_finished_ibd.store(true, std::memory_order_relaxed);
+     return false;
+@@ -1398,7 +1461,14 @@ static void CheckForkWarningConditions() EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+     if (pindexBestForkTip && ::ChainActive().Height() - pindexBestForkTip->nHeight >= 72)
+         pindexBestForkTip = nullptr;
+ 
+-    if (pindexBestForkTip || (pindexBestInvalid && pindexBestInvalid->nChainWork > ::ChainActive().Tip()->nChainWork + (GetBlockProof(*::ChainActive().Tip()) * 6)))
++    // FierCoin: a branch off the checkpointed chain was marked invalid on purpose
++    // (EnforceCheckpoints); its work says nothing about this node being out of date.
++    // (EnforceCheckpoints also moves pindexBestInvalid off such branches; this covers the time
++    // before its first run after a restart, as LoadBlockIndex sets pindexBestInvalid again.)
++    const CBlockIndex* best_invalid = pindexBestInvalid;
++    if (ConflictsWithLastCheckpoint(best_invalid, Params())) best_invalid = nullptr;
++
++    if (pindexBestForkTip || (best_invalid && best_invalid->nChainWork > ::ChainActive().Tip()->nChainWork + (GetBlockProof(*::ChainActive().Tip()) * 6)))
+     {
+         if (!GetfLargeWorkForkFound() && pindexBestForkBase)
+         {
+@@ -3270,10 +3340,26 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
+ 
+     int nHeight = pindex->nHeight;
+ 
++    // FierCoin: entries off the chain of the last checkpoint in the block index stay invalid (see
++    // EnforceCheckpoints), so reconsiderblock can't bring back a branch that forks below it, not
++    // even until EnforceCheckpoints runs again. The exception: the checkpointed block itself is
++    // marked invalid (invalidateblock) and stays so after this call. -checkpoints=0 turns this off.
++    const CBlockIndex* pin = fCheckpointsEnabled ? GetLastCheckpoint(Params().Checkpoints()) : nullptr;
++    if (pin != nullptr && (pin->nHeight == 0 || ((pin->nStatus & BLOCK_FAILED_MASK) &&
++                                                 pin->GetAncestor(nHeight) != pindex && pindex->GetAncestor(pin->nHeight) != pin))) {
++        pin = nullptr;
++    }
++    int kept{0};
++    auto stays_invalid = [&](const CBlockIndex* entry) {
++        if (pin == nullptr || !ConflictsWithCheckpoint(entry, pin)) return false;
++        ++kept;
++        return true;
++    };
++
+     // Remove the invalidity flag from this block and all its descendants.
+     BlockMap::iterator it = m_blockman.m_block_index.begin();
+     while (it != m_blockman.m_block_index.end()) {
+-        if (!it->second->IsValid() && it->second->GetAncestor(nHeight) == pindex) {
++        if (!it->second->IsValid() && it->second->GetAncestor(nHeight) == pindex && !stays_invalid(it->second)) {
+             it->second->nStatus &= ~BLOCK_FAILED_MASK;
+             setDirtyBlockIndex.insert(it->second);
+             if (it->second->IsValid(BLOCK_VALID_TRANSACTIONS) && it->second->HaveTxsDownloaded() && setBlockIndexCandidates.value_comp()(m_chain.Tip(), it->second)) {
+@@ -3290,13 +3376,17 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
+ 
+     // Remove the invalidity flag from all ancestors too.
+     while (pindex != nullptr) {
+-        if (pindex->nStatus & BLOCK_FAILED_MASK) {
++        if ((pindex->nStatus & BLOCK_FAILED_MASK) && !stays_invalid(pindex)) {
+             pindex->nStatus &= ~BLOCK_FAILED_MASK;
+             setDirtyBlockIndex.insert(pindex);
+             m_blockman.m_failed_blocks.erase(pindex);
+         }
+         pindex = pindex->pprev;
+     }
++    if (kept > 0) {
++        LogPrintf("%s: %d block index entries off the chain of checkpoint %d stay invalid (-checkpoints=0 turns this off)\n",
++                  __func__, kept, pin->nHeight);
++    }
+ }
+ 
+ void ResetBlockFailureFlags(CBlockIndex *pindex) {
+@@ -3368,7 +3458,10 @@ void CChainState::ReceivedBlockTransactions(const CBlock& block, CBlockIndex* pi
+                 LOCK(cs_nBlockSequenceId);
+                 pindex->nSequenceId = nBlockSequenceId++;
+             }
+-            if (m_chain.Tip() == nullptr || !setBlockIndexCandidates.value_comp()(pindex, m_chain.Tip())) {
++            // FierCoin: a block marked invalid while it waited here for a parent's data (as
++            // EnforceCheckpoints does) gets its nChainTx like any other, but is no candidate.
++            if (!(pindex->nStatus & BLOCK_FAILED_MASK) &&
++                (m_chain.Tip() == nullptr || !setBlockIndexCandidates.value_comp()(pindex, m_chain.Tip()))) {
+                 setBlockIndexCandidates.insert(pindex);
+             }
+             std::pair<std::multimap<CBlockIndex*, CBlockIndex*>::iterator, std::multimap<CBlockIndex*, CBlockIndex*>::iterator> range = m_blockman.m_blocks_unlinked.equal_range(pindex);
+@@ -3861,10 +3954,166 @@ bool BlockManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationS
+     return true;
+ }
+ 
++bool CChainState::EnforceCheckpoints(const CChainParams& chainparams, bool force)
++{
++    AssertLockNotHeld(cs_main);
++    if (!fCheckpointsEnabled) return true;
++    {
++        // Fast path, taken for every headers message and every block: nothing to do unless a
++        // checkpoint header entered the block index since the last run.
++        LOCK(cs_main);
++        if (!force && GetLastCheckpoint(chainparams.Checkpoints()) == m_enforced_checkpoint) return true;
++    }
++
++    // Same lock order as ActivateBestChain and InvalidateBlock: m_cs_chainstate, then cs_main.
++    // Holding m_cs_chainstate for the whole run keeps every other ActivateBestChain and
++    // InvalidateBlock out until the block index agrees with the checkpoint. (InvalidateBlock and
++    // ActivateBestChain below take it again; it is recursive.)
++    LOCK(m_cs_chainstate);
++
++    BlockValidationState state;
++    CBlockIndex* pin{nullptr};
++    CBlockIndex* active_root{nullptr}; // first block of the active chain that is off the checkpointed chain
++    int marked{0};
++    int disconnect{0};
++
++    // Marks the conflicting entries that are not in the active chain: the first block of each
++    // such branch BLOCK_FAILED_VALID, the blocks above it BLOCK_FAILED_CHILD. Returns how many.
++    // (Entries waiting in m_blocks_unlinked for a parent's data stay there, as with
++    // InvalidateBlock: when the data arrives, ReceivedBlockTransactions gives them their nChainTx
++    // but doesn't make them candidates.)
++    auto mark_off_chain = [&]() EXCLUSIVE_LOCKS_REQUIRED(::cs_main) {
++        AssertLockHeld(cs_main);
++        int count{0};
++        for (const auto& entry : m_blockman.m_block_index) {
++            CBlockIndex* pindex = entry.second;
++            if (m_chain.Contains(pindex) || (pindex->nStatus & BLOCK_FAILED_MASK)) continue;
++            if (!ConflictsWithCheckpoint(pindex, pin)) continue;
++            const CBlockIndex* parent = pindex->pprev; // never null: genesis is an ancestor of every checkpoint
++            const bool parent_marked = parent != nullptr && ((parent->nStatus & BLOCK_FAILED_MASK) ||
++                                       (!m_chain.Contains(parent) && ConflictsWithCheckpoint(parent, pin)));
++            pindex->nStatus |= parent_marked ? BLOCK_FAILED_CHILD : BLOCK_FAILED_VALID;
++            setDirtyBlockIndex.insert(pindex);
++            setBlockIndexCandidates.erase(pindex);
++            ++count;
++        }
++        return count;
++    };
++
++    {
++        LOCK(cs_main);
++        pin = GetLastCheckpoint(chainparams.Checkpoints());
++        if (pin == nullptr || (!force && pin == m_enforced_checkpoint)) return true; // another thread did it meanwhile
++        if (pin->nHeight == 0 || (pin->nStatus & BLOCK_FAILED_MASK)) {
++            // Nothing forks below genesis (testnet and regtest pin only genesis). And if the
++            // checkpointed block itself was marked invalid (invalidateblock), leave the block index
++            // as the user set it; reconsiderblock brings us back here.
++            m_enforced_checkpoint = pin;
++            return true;
++        }
++        if (m_chain.Tip() != nullptr) {
++            const CBlockIndex* fork = LastCommonAncestor(m_chain.Tip(), pin);
++            if (fork != m_chain.Tip() && fork != pin) {
++                active_root = m_chain[fork->nHeight + 1];
++                disconnect = m_chain.Height() - fork->nHeight;
++            }
++        }
++        if (m_chain.Tip() != nullptr) {
++            // Write the block index and the coins as they are, before marking anything, in this
++            // cs_main hold. Then the coins on disk sit on the current tip, which the marking below
++            // never touches, and everything the active chain refers to is on disk (the final flush
++            // below relies on that). The marks of this run must never reach the disk while the coins
++            // there still sit on a block they mark: after a crash at that moment the node would not
++            // start (assertion in PruneBlockIndexCandidates). This flush also restarts the hour-long
++            // timer of the block-index-only writes (FlushStateToDisk PERIODIC, which
++            // AcceptToMemoryPool asks for while InvalidateBlock puts transactions back in the
++            // mempool), so none of those happens before the final flush. (With no active chain, as
++            // during -reindex-chainstate, there are no coins to protect, and the marks go out with
++            // the next flush, as in RewindBlockIndex.)
++            if (!FlushStateToDisk(chainparams, state, FlushStateMode::ALWAYS)) return false;
++        }
++        // Mark the conflicting entries that are not in the active chain now. InvalidateBlock below
++        // marks the active ones as it disconnects them; marking these first keeps it from offering
++        // them as candidates again (it re-adds only entries that are IsValid()).
++        marked = mark_off_chain();
++        if (active_root != nullptr) {
++            LogPrintf("%s: the active chain leaves checkpoint %d at height %d: disconnecting %d block(s)\n",
++                      __func__, pin->nHeight, active_root->nHeight - 1, disconnect);
++        }
++    }
++    // (CheckBlockIndex asserts an index of at most genesis while the active chain is empty, as
++    // during -reindex-chainstate.)
++    if (WITH_LOCK(cs_main, return m_chain.Tip() != nullptr)) CheckBlockIndex(chainparams.GetConsensus());
++
++    if (active_root != nullptr) {
++        // Disconnects the branch block by block, marks each block invalid right after
++        // disconnecting it, and refills setBlockIndexCandidates.
++        if (!InvalidateBlock(state, chainparams, active_root)) {
++            if (ShutdownRequested()) return true; // the next start finishes the job
++            return AbortNode(state, strprintf("Failed to disconnect the blocks that conflict with checkpoint %d; see debug.log for details", pin->nHeight));
++        }
++    }
++
++    {
++        LOCK(cs_main);
++        // InvalidateBlock stops early when a shutdown is requested; the next start finishes the job.
++        if (active_root != nullptr && m_chain.Contains(active_root)) return true;
++        // Once more: cs_main was free while InvalidateBlock ran, and a header could have joined a
++        // branch that was still in the active chain then; InvalidateBlock marks only the blocks it
++        // disconnects.
++        marked += mark_off_chain();
++        if (pindexBestInvalid != nullptr && ConflictsWithCheckpoint(pindexBestInvalid, pin)) {
++            // Choose it again the way LoadBlockIndex does, leaving out the entries off the
++            // checkpointed chain: their work says nothing about this node being out of date.
++            // (InvalidateBlock above, and LoadBlockIndex after a restart, can pick such an entry.)
++            pindexBestInvalid = nullptr;
++            for (const auto& entry : m_blockman.m_block_index) {
++                CBlockIndex* pindex = entry.second;
++                if ((pindex->nStatus & BLOCK_FAILED_MASK) && !ConflictsWithCheckpoint(pindex, pin) &&
++                    (pindexBestInvalid == nullptr || pindex->nChainWork > pindexBestInvalid->nChainWork)) {
++                    pindexBestInvalid = pindex;
++                }
++            }
++        }
++        if (marked > 0 || active_root != nullptr) {
++            // The best header may be in a branch marked above (InvalidateBlock doesn't touch
++            // headers-only branches), or InvalidChainFound pulled it back to the tip: choose it
++            // again the way LoadBlockIndex does.
++            pindexBestHeader = nullptr;
++            for (const auto& entry : m_blockman.m_block_index) {
++                CBlockIndex* pindex = entry.second;
++                if (pindex->IsValid(BLOCK_VALID_TREE) && (pindexBestHeader == nullptr || CBlockIndexWorkComparator()(pindexBestHeader, pindex))) {
++                    pindexBestHeader = pindex;
++                }
++            }
++            LogPrintf("%s: checkpoint %d (%s): marked %d block index entries off its chain invalid, %d of them disconnected from the active chain\n",
++                      __func__, pin->nHeight, pin->GetBlockHash().ToString(), marked + disconnect, disconnect);
++        }
++        m_enforced_checkpoint = pin;
++        if (active_root != nullptr) {
++            // Write the coins of the new tip, then the marks InvalidateBlock set, in this cs_main
++            // hold. The coins go first on purpose: FlushStateToDisk writes the block index before the
++            // coins, and a crash between the two would leave the coins on disk at a block that the
++            // block index on disk marks invalid, and the node would not start again (assertion in
++            // PruneBlockIndexCandidates). This way a crash in between leaves the marks unwritten, and
++            // the pass at the next start sets them again. (The new tip was in the active chain at the
++            // first flush above, so it and everything it refers to are on disk already.)
++            if (!CoinsTip().Flush()) return AbortNode(state, "Failed to write to coin database");
++            if (!FlushStateToDisk(chainparams, state, FlushStateMode::ALWAYS)) return false;
++        }
++    }
++    if (marked == 0 && active_root == nullptr) return true;
++    if (WITH_LOCK(cs_main, return m_chain.Tip() != nullptr)) CheckBlockIndex(chainparams.GetConsensus());
++    NotifyHeaderTip();
++    if (active_root != nullptr && !ActivateBestChain(state, chainparams, nullptr)) return false;
++    return true;
++}
++
+ // Exposed wrapper for AcceptBlockHeader
+ bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>& headers, BlockValidationState& state, const CChainParams& chainparams, const CBlockIndex** ppindex)
+ {
+     AssertLockNotHeld(cs_main);
++    bool accepted_all{true};
+     {
+         LOCK(cs_main);
+         for (const CBlockHeader& header : headers) {
+@@ -3874,13 +4123,23 @@ bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>&
+             ::ChainstateActive().CheckBlockIndex(chainparams.GetConsensus());
+ 
+             if (!accepted) {
+-                return false;
++                accepted_all = false;
++                break;
+             }
+             if (ppindex) {
+                 *ppindex = pindex;
+             }
+         }
+     }
++    // FierCoin: a checkpoint header may have entered the block index just now, also when a later
++    // header of this batch was refused. Apply it to the branches that were already in the index.
++    // (Uses its own state: the caller's state says why a header was refused.)
++    if (!::ChainstateActive().EnforceCheckpoints(chainparams)) {
++        LogPrintf("%s: EnforceCheckpoints failed\n", __func__);
++    }
++    if (!accepted_all) {
++        return false;
++    }
+     if (NotifyHeaderTip()) {
+         if (::ChainstateActive().IsInitialBlockDownload() && ppindex && *ppindex) {
+             LogPrintf("Synchronizing blockheaders, height: %d (~%.2f%%)\n", (*ppindex)->nHeight, 100.0/((*ppindex)->nHeight+(GetAdjustedTime() - (*ppindex)->GetBlockTime()) / Params().GetConsensus().nPowTargetSpacing) * (*ppindex)->nHeight);
+@@ -3999,20 +4258,29 @@ bool ChainstateManager::ProcessNewBlock(const CChainParams& chainparams, const s
+         CBlockIndex *pindex = nullptr;
+         if (fNewBlock) *fNewBlock = false;
+         BlockValidationState state;
++        bool ret;
++        {
++            // CheckBlock() does not support multi-threaded block validation because CBlock::fChecked can cause data race.
++            // Therefore, the following critical section must include the CheckBlock() call as well.
++            LOCK(cs_main);
+ 
+-        // CheckBlock() does not support multi-threaded block validation because CBlock::fChecked can cause data race.
+-        // Therefore, the following critical section must include the CheckBlock() call as well.
+-        LOCK(cs_main);
+-
+-        // Ensure that CheckBlock() passes before calling AcceptBlock, as
+-        // belt-and-suspenders.
+-        bool ret = CheckBlock(*pblock, state, chainparams.GetConsensus());
+-        if (ret) {
+-            // Store to disk
+-            ret = ::ChainstateActive().AcceptBlock(pblock, state, chainparams, &pindex, fForceProcessing, nullptr, fNewBlock);
++            // Ensure that CheckBlock() passes before calling AcceptBlock, as
++            // belt-and-suspenders.
++            ret = CheckBlock(*pblock, state, chainparams.GetConsensus());
++            if (ret) {
++                // Store to disk
++                ret = ::ChainstateActive().AcceptBlock(pblock, state, chainparams, &pindex, fForceProcessing, nullptr, fNewBlock);
++            }
++            if (!ret) {
++                GetMainSignals().BlockChecked(*pblock, state);
++            }
++        }
++        // FierCoin: this block's header may be a checkpoint that just entered the block index
++        // (AcceptBlock indexes the header even when the block itself then fails).
++        if (!::ChainstateActive().EnforceCheckpoints(chainparams)) {
++            return error("%s: EnforceCheckpoints failed", __func__);
+         }
+         if (!ret) {
+-            GetMainSignals().BlockChecked(*pblock, state);
+             return error("%s: AcceptBlock FAILED (%s)", __func__, state.ToString());
+         }
+     }
+@@ -4744,6 +5012,7 @@ bool CChainState::RewindBlockIndex(const CChainParams& params)
+ void CChainState::UnloadBlockIndex() {
+     nBlockSequenceId = 1;
+     setBlockIndexCandidates.clear();
++    WITH_LOCK(::cs_main, m_enforced_checkpoint = nullptr);
+ }
+ 
+ // May NOT be used after any connections are up as much
+diff --git a/src/validation.h b/src/validation.h
+index 3d53cea..2cdea60 100644
+--- a/src/validation.h
++++ b/src/validation.h
+@@ -695,6 +695,24 @@ public:
+     bool InvalidateBlock(BlockValidationState& state, const CChainParams& chainparams, CBlockIndex* pindex) LOCKS_EXCLUDED(cs_main);
+     void ResetBlockFailureFlags(CBlockIndex* pindex) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+ 
++    /**
++     * FierCoin: apply the last checkpoint whose header is in the block index to the entries that
++     * were already in the index when it arrived. ContextualCheckBlockHeader refuses a fork below
++     * the last checkpoint only for a header that is new, so a side branch indexed before the
++     * checkpoint arrived could stay and win on work. This marks every entry that is off the
++     * checkpointed chain invalid (the first block of each such branch BLOCK_FAILED_VALID, the rest
++     * BLOCK_FAILED_CHILD), disconnects such blocks from the active chain (InvalidateBlock),
++     * recomputes pindexBestHeader and writes the result to disk; when it disconnected blocks, it
++     * then activates the best valid chain.
++     *
++     * Does real work only when the last checkpoint in the block index differs from the one it
++     * applied last, or when force is set; otherwise it costs a few hash lookups under cs_main.
++     * Does nothing with -checkpoints=0, or when the checkpointed block itself is marked invalid.
++     * May not be called with cs_main held, nor from a validationinterface callback.
++     * @returns false only if a system error occurred (see debug.log).
++     */
++    bool EnforceCheckpoints(const CChainParams& chainparams, bool force = false) LOCKS_EXCLUDED(cs_main);
++
+     /** Replay blocks that aren't fully applied to the database. */
+     bool ReplayBlocks(const CChainParams& params);
+     bool RewindBlockIndex(const CChainParams& params) LOCKS_EXCLUDED(cs_main);
+@@ -707,6 +725,10 @@ public:
+     /** Check whether we are doing an initial block download (synchronizing from disk or network) */
+     bool IsInitialBlockDownload() const;
+ 
++    /** FierCoin: whether the active chain contains the last checkpoint compiled into this binary
++     *  (always true with -checkpoints=0, and on networks that pin only genesis). */
++    bool HasLastCheckpoint() const EXCLUSIVE_LOCKS_REQUIRED(::cs_main);
++
+     /** Check whether MWEB has been activated */
+     bool IsMWEBActive() const;
+ 
+@@ -750,6 +772,11 @@ private:
+     void EraseBlockData(CBlockIndex* index) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+ 
+     friend ChainstateManager;
++
++    //! FierCoin: the checkpoint EnforceCheckpoints() last applied (nullptr: none yet). Reset by
++    //! UnloadBlockIndex(), so it never outlives the block index. (Last member, so the offsets of
++    //! the others don't change.)
++    const CBlockIndex* m_enforced_checkpoint GUARDED_BY(::cs_main){nullptr};
+ };
+ 
+ /** Mark a block as precious and reorganize.
+@@ -765,6 +792,15 @@ bool InvalidateBlock(BlockValidationState& state, const CChainParams& chainparam
+ /** Remove invalidity status from a block and its descendants. */
+ void ResetBlockFailureFlags(CBlockIndex* pindex) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
+ 
++/** FierCoin: whether the chain that ends at pindex contains the last checkpoint compiled into this
++ *  binary (always true with -checkpoints=0, and on networks that pin only genesis). */
++bool ChainIncludesLastCheckpoint(const CBlockIndex* pindex, const CChainParams& params);
++
++/** FierCoin: whether pindex is off the chain of the last checkpoint whose header is in the block
++ *  index, so that EnforceCheckpoints keeps it invalid. False with -checkpoints=0, and while that
++ *  checkpointed block itself is marked invalid (invalidateblock). */
++bool ConflictsWithLastCheckpoint(const CBlockIndex* pindex, const CChainParams& params) EXCLUSIVE_LOCKS_REQUIRED(cs_main);
++
+ /**
+  * Provides an interface for creating and interacting with one or two
+  * chainstates: an IBD chainstate generated by downloading blocks, and
