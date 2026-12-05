@@ -10,6 +10,6 @@ A stand-alone Android app (arm64, Android 8+) that runs the full FierCoin node a
 - **Build:** run `./build.sh /path/to/stripped/fiercoind` (needs Android SDK build-tools 34, platform 34, and JDK 17; JDK 21 works too).
   - **Signing:** needs your own keystore, which is not stored here. Point `KEYSTORE` at it, and set `KEYPASS_FILE` to a file holding its password. That way the password never shows in the command line. `KEYPASS` with the password itself still works.
   - **Before release:** check that `apksigner verify --print-certs` shows the same certificate as the published app (SHA-256 `6b800fb3…cc2e`, CN=FierCoin). Only an app signed with the same certificate installs over the old one and keeps the wallet.
-- **Next version (`next/`):** the 0.21.4.1 app waits there, with its `SHA256SUMS`, to be tried on one phone first.
+- **Next version (`next/`):** a new app version waits there, with its `SHA256SUMS`, to be tried on one phone before it goes on the website. 0.21.4.1 passed that test on December 5, 2026, and is now the website's download.
   - **Why:** Android won't install an older version over a newer one, so a broken update could only be undone by uninstalling, which deletes the wallet.
   - **Once it works on a real phone,** copy it over `../../fiercoin-site/download/FierCoin-Android.apk` and update that folder's `SHA256SUMS.txt`.
