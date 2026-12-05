@@ -12,7 +12,7 @@ rm -rf "$O"; mkdir -p "$O/gen" "$O/classes" "$O/dex" "$O/lib/arm64-v8a"
 cd "$A"
 "$BT/aapt2" compile --dir res -o "$O/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -A assets --java "$O/gen" -o "$O/unsigned.apk" "$O/res.zip" \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code "$(date -u +%y%j%H%M)" --version-name 0.21.4 --replace-version
+  --min-sdk-version 26 --target-sdk-version 34 --version-code "$(date -u +%y%j%H%M)" --version-name 0.21.4.1 --replace-version
 javac -source 8 -target 8 -bootclasspath "$JAR" -Xlint:-options -d "$O/classes" $(find src "$O/gen" -name '*.java')
 "$BT/d8" --lib "$JAR" --min-api 26 --release --output "$O/dex" $(find "$O/classes" -name '*.class')
 cp "$NODE_BIN" "$O/lib/arm64-v8a/libfiercoind.so"
@@ -20,7 +20,9 @@ cp "${LIBCXX:-${ANDROID_NDK:-/home/user/android/android-ndk-r26d}/toolchains/llv
 (cd "$O/dex" && zip -q "$O/unsigned.apk" classes.dex)
 (cd "$O" && zip -q -r unsigned.apk lib)
 "$BT/zipalign" -p -f 4 "$O/unsigned.apk" "$O/aligned.apk"
-"$BT/apksigner" sign --ks "${KEYSTORE:-$A/fiercoin-release.keystore}" --ks-pass "pass:${KEYPASS:?set KEYPASS to the keystore password}" --ks-key-alias fiercoin \
+# The keystore password: from a file (KEYPASS_FILE, so it never shows in the command line), or KEYPASS.
+if [ -n "${KEYPASS_FILE:-}" ]; then PASS="file:$KEYPASS_FILE"; else PASS="pass:${KEYPASS:?set KEYPASS_FILE or KEYPASS}"; fi
+"$BT/apksigner" sign --ks "${KEYSTORE:-$A/fiercoin-release.keystore}" --ks-pass "$PASS" --ks-key-alias fiercoin \
   --out "$A/FierCoin.apk" "$O/aligned.apk"
 "$BT/apksigner" verify --print-certs "$A/FierCoin.apk" | head -3
 ls -la "$A/FierCoin.apk"

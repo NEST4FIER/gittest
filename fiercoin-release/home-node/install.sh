@@ -213,7 +213,7 @@ done
 BLOCKS=$("${CLI[@]}" getblockcount 2>/dev/null || echo 0)
 PEERS=$("${CLI[@]}" getconnectioncount 2>/dev/null || echo 0)
 [ "$PEERS" = 1 ] && PEERWORD=computer || PEERWORD=computers
-VERSION=$("$APP/fiercoind" -version 2>/dev/null | sed -n 1p)
+VERSION=$("${AS[@]}" "$APP/fiercoind" -version 2>/dev/null | sed -n 1p) # never run a download as root
 ASK="sudo -u fiercoin fiercoin-cli -datadir=$DATA"
 
 if [ -n "$ONION" ]; then
@@ -229,8 +229,10 @@ elif [ "$TOR_OK" = 1 ]; then
 else
   ADDRLINE="Tor address: Tor could not be set up. The node works without it."
 fi
-if [ "$UPNP" = 1 ]; then
-  REACHLINE="Reachable from the internet: yes${PUBLIC:+, at $PUBLIC:29333} (your router opened the port)."
+# "Yes" needs both: the router opened the port, and the router's own outside address is public.
+# Behind a provider's shared network (CGNAT) or a second router, opening the port isn't enough.
+if [ "$UPNP" = 1 ] && [ -n "$PUBLIC" ]; then
+  REACHLINE="Reachable from the internet: yes (your router opened FierCoin's port)."
 elif [ -n "$ONION" ]; then
   REACHLINE="Reachable from the internet: through Tor. (Your router didn't open the port,
   and that's fine: the node also connects out and helps.)"

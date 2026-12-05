@@ -66,6 +66,24 @@ jobs:
           grep -q 'Send FIRC with a link' /tmp/wallet.html
           ls -la /var/lib/fiercoin/dbip-country-lite.csv.gz || echo "(no country list: the map shows totals only)"
 
+      - name: The server node syncs the live chain, the checkpoints accept it, and fakes are refused
+        run: |
+          cli() { sudo fiercoin-cli -datadir=/var/lib/fiercoin "$@"; }
+          for _ in $(seq 1 120); do
+            n=$(cli getblockcount)
+            echo "blocks: $n, connected to: $(cli getconnectioncount)"
+            [ "$n" -gt 5000 ] && break
+            sleep 5
+          done
+          test "$(cli getblockcount)" -gt 5000
+          test "$(cli getblockhash 5000)" = d2b5156481532e868d93fa64484e5ac59d976b5cd1926fe06cee0545d0b85835
+          cli getnetworkinfo | grep '"subversion": "/FierCoinCore:0.21.4.1/"' >/dev/null
+          # Two fake block headers, mined locally for this release's tests and never broadcast: a
+          # different block 1,000 (a pinned height) and a fork at 4,500 (below the last pin).
+          out=$(cli submitheader 000000204b1e35c16ee3f345d69e098a2ccc1d7e7c2b8b007af8c9b6aaddbdde6d6644ccbcdb4605d92e7f29b92e3a63a65a2cb3cd63e70100670e6f984c32ba6f47bef143c5136bffff0f1e3e420200 2>&1 || true); echo "$out"; grep -q checkpoint-mismatch <<<"$out"
+          out=$(cli submitheader 00000020125edcea67203dc0333c77aaef342d02c75838615e875cc6da4706c092c9a918659cf456f8f507a8c0f8c597daf8b254dfbb77697b970bcf905df52ca3ca818668c5136bffff0f1e49910300 2>&1 || true); echo "$out"; grep -q bad-fork-prior-to-checkpoint <<<"$out"
+          test "$(cli getblockhash 1000)" = 76b00ce1dd8c12b77aca78c2f6f12b00e341e7d3812f40d86e49452878d661c5
+
       - name: Keeper test on a private test network (mines when idle, stops when a block comes)
         run: sudo bash fiercoin-release/server/test-keeper.sh /opt/fiercoin
 
