@@ -21,6 +21,13 @@ links.querySelectorAll("a").forEach((link) => {
 const SALON_EMAIL = "myworksemail2113@gmail.com";
 
 const form = document.getElementById("booking-form");
+const dateInput = form.elements.date;
+dateInput.min = new Date().toLocaleDateString("en-CA"); // today, as YYYY-MM-DD: no past dates
+dateInput.addEventListener("input", () => {
+  // The browser's own form check then blocks Sundays and Mondays, with this message by the field
+  const day = new Date(dateInput.value + "T12:00").getDay();
+  dateInput.setCustomValidity(day === 0 || day === 1 ? "Closed Sunday & Monday. Please pick Tuesday to Saturday." : "");
+});
 const message = document.getElementById("form-message");
 const submitButton = form.querySelector("button[type='submit']");
 
