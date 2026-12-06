@@ -172,10 +172,18 @@ index 15c3092..b2b5f2b 100644
  
      if (!state.IsValid()) {
 diff --git a/src/validation.cpp b/src/validation.cpp
-index 7e59b93..5626cdb 100644
+index 7e59b93..cf7eb09 100644
 --- a/src/validation.cpp
 +++ b/src/validation.cpp
-@@ -1331,6 +1331,62 @@ void CChainState::InitCoinsCache(size_t cache_size_bytes)
+@@ -52,6 +52,7 @@
+ #include <validationinterface.h>
+ #include <warnings.h>
+ 
++#include <cstdlib>
+ #include <string>
+ 
+ #include <boost/algorithm/string/replace.hpp>
+@@ -1331,6 +1332,62 @@ void CChainState::InitCoinsCache(size_t cache_size_bytes)
      m_coins_views->InitCache();
  }
  
@@ -238,7 +246,7 @@ index 7e59b93..5626cdb 100644
  // Note that though this is marked const, we may end up modifying `m_cached_finished_ibd`, which
  // is a performance-related implementation detail. This function must be marked
  // `const` so that `CValidationInterface` clients (which are given a `const CChainState*`)
-@@ -1353,6 +1409,13 @@ bool CChainState::IsInitialBlockDownload() const
+@@ -1353,6 +1410,13 @@ bool CChainState::IsInitialBlockDownload() const
          return true;
      if (m_chain.Tip()->GetBlockTime() < (GetTime() - nMaxTipAge))
          return true;
@@ -252,7 +260,7 @@ index 7e59b93..5626cdb 100644
      LogPrintf("Leaving InitialBlockDownload (latching to false)\n");
      m_cached_finished_ibd.store(true, std::memory_order_relaxed);
      return false;
-@@ -1398,7 +1461,14 @@ static void CheckForkWarningConditions() EXCLUSIVE_LOCKS_REQUIRED(cs_main)
+@@ -1398,7 +1462,14 @@ static void CheckForkWarningConditions() EXCLUSIVE_LOCKS_REQUIRED(cs_main)
      if (pindexBestForkTip && ::ChainActive().Height() - pindexBestForkTip->nHeight >= 72)
          pindexBestForkTip = nullptr;
  
@@ -268,7 +276,7 @@ index 7e59b93..5626cdb 100644
      {
          if (!GetfLargeWorkForkFound() && pindexBestForkBase)
          {
-@@ -3270,10 +3340,26 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
+@@ -3270,10 +3341,26 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
  
      int nHeight = pindex->nHeight;
  
@@ -296,7 +304,7 @@ index 7e59b93..5626cdb 100644
              it->second->nStatus &= ~BLOCK_FAILED_MASK;
              setDirtyBlockIndex.insert(it->second);
              if (it->second->IsValid(BLOCK_VALID_TRANSACTIONS) && it->second->HaveTxsDownloaded() && setBlockIndexCandidates.value_comp()(m_chain.Tip(), it->second)) {
-@@ -3290,13 +3376,31 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
+@@ -3290,13 +3377,31 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
  
      // Remove the invalidity flag from all ancestors too.
      while (pindex != nullptr) {
@@ -329,7 +337,7 @@ index 7e59b93..5626cdb 100644
  }
  
  void ResetBlockFailureFlags(CBlockIndex *pindex) {
-@@ -3368,7 +3472,10 @@ void CChainState::ReceivedBlockTransactions(const CBlock& block, CBlockIndex* pi
+@@ -3368,7 +3473,10 @@ void CChainState::ReceivedBlockTransactions(const CBlock& block, CBlockIndex* pi
                  LOCK(cs_nBlockSequenceId);
                  pindex->nSequenceId = nBlockSequenceId++;
              }
@@ -341,7 +349,7 @@ index 7e59b93..5626cdb 100644
                  setBlockIndexCandidates.insert(pindex);
              }
              std::pair<std::multimap<CBlockIndex*, CBlockIndex*>::iterator, std::multimap<CBlockIndex*, CBlockIndex*>::iterator> range = m_blockman.m_blocks_unlinked.equal_range(pindex);
-@@ -3861,10 +3968,208 @@ bool BlockManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationS
+@@ -3861,10 +3969,222 @@ bool BlockManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationS
      return true;
  }
  
@@ -469,14 +477,28 @@ index 7e59b93..5626cdb 100644
 +            // And make that write durable before any mark goes out: the block index writes are
 +            // synced and the coins writes are not, so after a power cut the coins on disk could
 +            // otherwise still sit on a block that the block index on disk marks invalid. (A synced
-+            // write of nothing makes everything written before it durable.) A write error stops
-+            // the node, as in FlushStateToDisk: the cache may have dropped entries it did not write.
++            // write of nothing makes everything written before it durable.)
++            // If the write fails, exit at once, as CCoinsViewErrorCatcher::GetCoin does on a read
++            // error, and not through AbortNode: the failed write has already dropped this repair from
++            // the coins cache (CCoinsViewDB::BatchWrite erases each entry as it batches it), so the
++            // flush at shutdown would record the new tip over the old tip's coins, a wrong coin set
++            // for good. The disk still holds what the first flush wrote, with no marks for these
++            // blocks, and the pass at the next start redoes this one.
++            bool coins_written = false;
 +            try {
-+                if (!CoinsTip().Flush()) return AbortNode(state, "Failed to write to coin database");
-+                CDBBatch sync_batch(*CoinsDB().GetDB());
-+                CoinsDB().GetDB()->WriteBatch(sync_batch, /* fSync */ true);
++                coins_written = CoinsTip().Flush();
++                if (coins_written) {
++                    CDBBatch sync_batch(*CoinsDB().GetDB());
++                    CoinsDB().GetDB()->WriteBatch(sync_batch, /* fSync */ true);
++                }
 +            } catch (const std::runtime_error& e) {
-+                return AbortNode(state, std::string("System error while flushing: ") + e.what());
++                LogPrintf("*** System error while flushing: %s\n", e.what());
++                coins_written = false;
++            }
++            if (!coins_written) {
++                LogPrintf("*** Failed to write to the coin database while moving off the blocks that conflict with checkpoint %d. "
++                          "Exiting without saving anything more; start the node again and it repeats the repair.\n", pin->nHeight);
++                std::abort();
 +            }
 +            for (CBlockIndex* block : disconnected) {
 +                block->nStatus |= (block == active_root) ? BLOCK_FAILED_VALID : BLOCK_FAILED_CHILD;
@@ -550,7 +572,7 @@ index 7e59b93..5626cdb 100644
      {
          LOCK(cs_main);
          for (const CBlockHeader& header : headers) {
-@@ -3874,13 +4179,23 @@ bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>&
+@@ -3874,13 +4194,23 @@ bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>&
              ::ChainstateActive().CheckBlockIndex(chainparams.GetConsensus());
  
              if (!accepted) {
@@ -575,7 +597,7 @@ index 7e59b93..5626cdb 100644
      if (NotifyHeaderTip()) {
          if (::ChainstateActive().IsInitialBlockDownload() && ppindex && *ppindex) {
              LogPrintf("Synchronizing blockheaders, height: %d (~%.2f%%)\n", (*ppindex)->nHeight, 100.0/((*ppindex)->nHeight+(GetAdjustedTime() - (*ppindex)->GetBlockTime()) / Params().GetConsensus().nPowTargetSpacing) * (*ppindex)->nHeight);
-@@ -3999,20 +4314,29 @@ bool ChainstateManager::ProcessNewBlock(const CChainParams& chainparams, const s
+@@ -3999,20 +4329,29 @@ bool ChainstateManager::ProcessNewBlock(const CChainParams& chainparams, const s
          CBlockIndex *pindex = nullptr;
          if (fNewBlock) *fNewBlock = false;
          BlockValidationState state;
@@ -616,7 +638,7 @@ index 7e59b93..5626cdb 100644
              return error("%s: AcceptBlock FAILED (%s)", __func__, state.ToString());
          }
      }
-@@ -4395,6 +4719,16 @@ bool CChainState::LoadChainTip(const CChainParams& chainparams)
+@@ -4395,6 +4734,16 @@ bool CChainState::LoadChainTip(const CChainParams& chainparams)
          return false;
      }
      m_chain.SetTip(pindex);
@@ -633,7 +655,7 @@ index 7e59b93..5626cdb 100644
      PruneBlockIndexCandidates();
  
      tip = m_chain.Tip();
-@@ -4744,6 +5078,7 @@ bool CChainState::RewindBlockIndex(const CChainParams& params)
+@@ -4744,6 +5093,7 @@ bool CChainState::RewindBlockIndex(const CChainParams& params)
  void CChainState::UnloadBlockIndex() {
      nBlockSequenceId = 1;
      setBlockIndexCandidates.clear();
