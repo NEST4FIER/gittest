@@ -96,7 +96,7 @@ index 15c3092..b2b5f2b 100644
  
      if (!state.IsValid()) {
 diff --git a/src/validation.cpp b/src/validation.cpp
-index 7e59b93..a69f452 100644
+index 7e59b93..5626cdb 100644
 --- a/src/validation.cpp
 +++ b/src/validation.cpp
 @@ -1331,6 +1331,62 @@ void CChainState::InitCoinsCache(size_t cache_size_bytes)
@@ -220,7 +220,7 @@ index 7e59b93..a69f452 100644
              it->second->nStatus &= ~BLOCK_FAILED_MASK;
              setDirtyBlockIndex.insert(it->second);
              if (it->second->IsValid(BLOCK_VALID_TRANSACTIONS) && it->second->HaveTxsDownloaded() && setBlockIndexCandidates.value_comp()(m_chain.Tip(), it->second)) {
-@@ -3290,13 +3376,17 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
+@@ -3290,13 +3376,31 @@ void CChainState::ResetBlockFailureFlags(CBlockIndex *pindex) {
  
      // Remove the invalidity flag from all ancestors too.
      while (pindex != nullptr) {
@@ -232,6 +232,20 @@ index 7e59b93..a69f452 100644
          }
          pindex = pindex->pprev;
      }
++    if (pin != nullptr) {
++        // A branch that stays marked may owe its marks to a block below it, on the checkpointed
++        // chain, that was just cleared (LoadBlockIndex marks the descendants of a marked block
++        // BLOCK_FAILED_CHILD). Make its first block BLOCK_FAILED_VALID, so every marked entry still
++        // has a BLOCK_FAILED_VALID one among its ancestors (CheckBlockIndex checks that).
++        for (const auto& entry : m_blockman.m_block_index) {
++            CBlockIndex* e = entry.second;
++            if ((e->nStatus & BLOCK_FAILED_CHILD) && !(e->nStatus & BLOCK_FAILED_VALID) && e->pprev != nullptr &&
++                ConflictsWithCheckpoint(e, pin) && !ConflictsWithCheckpoint(e->pprev, pin)) {
++                e->nStatus = (e->nStatus & ~BLOCK_FAILED_CHILD) | BLOCK_FAILED_VALID;
++                setDirtyBlockIndex.insert(e);
++            }
++        }
++    }
 +    if (kept > 0) {
 +        LogPrintf("%s: %d block index entries off the chain of checkpoint %d stay invalid (-checkpoints=0 turns this off)\n",
 +                  __func__, kept, pin->nHeight);
@@ -239,7 +253,7 @@ index 7e59b93..a69f452 100644
  }
  
  void ResetBlockFailureFlags(CBlockIndex *pindex) {
-@@ -3368,7 +3458,10 @@ void CChainState::ReceivedBlockTransactions(const CBlock& block, CBlockIndex* pi
+@@ -3368,7 +3472,10 @@ void CChainState::ReceivedBlockTransactions(const CBlock& block, CBlockIndex* pi
                  LOCK(cs_nBlockSequenceId);
                  pindex->nSequenceId = nBlockSequenceId++;
              }
@@ -251,7 +265,7 @@ index 7e59b93..a69f452 100644
                  setBlockIndexCandidates.insert(pindex);
              }
              std::pair<std::multimap<CBlockIndex*, CBlockIndex*>::iterator, std::multimap<CBlockIndex*, CBlockIndex*>::iterator> range = m_blockman.m_blocks_unlinked.equal_range(pindex);
-@@ -3861,10 +3954,166 @@ bool BlockManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationS
+@@ -3861,10 +3968,208 @@ bool BlockManager::AcceptBlockHeader(const CBlockHeader& block, BlockValidationS
      return true;
  }
  
@@ -291,9 +305,12 @@ index 7e59b93..a69f452 100644
 +            if (m_chain.Contains(pindex) || (pindex->nStatus & BLOCK_FAILED_MASK)) continue;
 +            if (!ConflictsWithCheckpoint(pindex, pin)) continue;
 +            const CBlockIndex* parent = pindex->pprev; // never null: genesis is an ancestor of every checkpoint
-+            const bool parent_marked = parent != nullptr && ((parent->nStatus & BLOCK_FAILED_MASK) ||
-+                                       (!m_chain.Contains(parent) && ConflictsWithCheckpoint(parent, pin)));
-+            pindex->nStatus |= parent_marked ? BLOCK_FAILED_CHILD : BLOCK_FAILED_VALID;
++            // BLOCK_FAILED_CHILD only above another entry of the same branch. The first block of a
++            // branch gets BLOCK_FAILED_VALID even when its parent, on the checkpointed chain, is
++            // marked invalid for another reason: reconsiderblock on that parent keeps this branch
++            // marked, and every marked entry needs a BLOCK_FAILED_VALID one among its ancestors.
++            const bool above_marked = !m_chain.Contains(parent) && ConflictsWithCheckpoint(parent, pin);
++            pindex->nStatus |= above_marked ? BLOCK_FAILED_CHILD : BLOCK_FAILED_VALID;
 +            setDirtyBlockIndex.insert(pindex);
 +            setBlockIndexCandidates.erase(pindex);
 +            ++count;
@@ -322,20 +339,18 @@ index 7e59b93..a69f452 100644
 +        if (m_chain.Tip() != nullptr) {
 +            // Write the block index and the coins as they are, before marking anything, in this
 +            // cs_main hold. Then the coins on disk sit on the current tip, which the marking below
-+            // never touches, and everything the active chain refers to is on disk (the final flush
-+            // below relies on that). The marks of this run must never reach the disk while the coins
-+            // there still sit on a block they mark: after a crash at that moment the node would not
-+            // start (assertion in PruneBlockIndexCandidates). This flush also restarts the hour-long
-+            // timer of the block-index-only writes (FlushStateToDisk PERIODIC, which
-+            // AcceptToMemoryPool asks for while InvalidateBlock puts transactions back in the
-+            // mempool), so none of those happens before the final flush. (With no active chain, as
++            // never touches, and everything the active chain refers to is on disk (the final hold
++            // relies on that). The marks of this run must never reach the disk while the coins there
++            // still sit on a block they mark: after a crash at that moment the node would not start
++            // (assertion in PruneBlockIndexCandidates). This flush also restarts the hour-long timer
++            // of the block-index-only writes (FlushStateToDisk PERIODIC). (With no active chain, as
 +            // during -reindex-chainstate, there are no coins to protect, and the marks go out with
 +            // the next flush, as in RewindBlockIndex.)
 +            if (!FlushStateToDisk(chainparams, state, FlushStateMode::ALWAYS)) return false;
 +        }
-+        // Mark the conflicting entries that are not in the active chain now. InvalidateBlock below
-+        // marks the active ones as it disconnects them; marking these first keeps it from offering
-+        // them as candidates again (it re-adds only entries that are IsValid()).
++        // Mark the conflicting entries that are not in the active chain now. The final hold marks
++        // the active ones after disconnecting them; marking these first keeps them from being
++        // offered as candidates again (only entries that are IsValid() are).
 +        marked = mark_off_chain();
 +        if (active_root != nullptr) {
 +            LogPrintf("%s: the active chain leaves checkpoint %d at height %d: disconnecting %d block(s)\n",
@@ -346,27 +361,75 @@ index 7e59b93..a69f452 100644
 +    // during -reindex-chainstate.)
 +    if (WITH_LOCK(cs_main, return m_chain.Tip() != nullptr)) CheckBlockIndex(chainparams.GetConsensus());
 +
-+    if (active_root != nullptr) {
-+        // Disconnects the branch block by block, marks each block invalid right after
-+        // disconnecting it, and refills setBlockIndexCandidates.
-+        if (!InvalidateBlock(state, chainparams, active_root)) {
-+            if (ShutdownRequested()) return true; // the next start finishes the job
-+            return AbortNode(state, strprintf("Failed to disconnect the blocks that conflict with checkpoint %d; see debug.log for details", pin->nHeight));
-+        }
-+    }
++    // Keep the queue of validation callbacks from growing without bound, as ActivateBestChain and
++    // InvalidateBlock do before taking cs_main: the disconnects below add to it.
++    if (active_root != nullptr) LimitValidationInterfaceQueue();
 +
 +    {
 +        LOCK(cs_main);
-+        // InvalidateBlock stops early when a shutdown is requested; the next start finishes the job.
-+        if (active_root != nullptr && m_chain.Contains(active_root)) return true;
-+        // Once more: cs_main was free while InvalidateBlock ran, and a header could have joined a
-+        // branch that was still in the active chain then; InvalidateBlock marks only the blocks it
-+        // disconnects.
++        if (active_root != nullptr) {
++            // Disconnect the active blocks above the fork point, write the coins of the fork point,
++            // then mark the disconnected blocks invalid: all in this one cs_main hold, the way
++            // ActivateBestChainStep disconnects blocks. (InvalidateBlock frees cs_main between
++            // blocks. A full flush by another thread there, such as gettxoutsetinfo's or a pruning
++            // flush, would write a block's mark while the coins on disk still sat on that block, and
++            // after a crash at that moment the node would not start again.)
++            LOCK(m_mempool.cs); // DisconnectTip and UpdateMempoolForReorg need it, with no unlock in between
++            DisconnectedBlockTransactions disconnectpool;
++            std::vector<CBlockIndex*> disconnected;
++            while (m_chain.Contains(active_root)) {
++                CBlockIndex* const block = m_chain.Tip();
++                if (!DisconnectTip(state, chainparams, &disconnectpool)) {
++                    // As ActivateBestChainStep does: keep the mempool consistent, then stop the node
++                    // rather than stay on a branch that the checkpoint rules out.
++                    UpdateMempoolForReorg(m_mempool, disconnectpool, false);
++                    return AbortNode(state, strprintf("Failed to disconnect the blocks that conflict with checkpoint %d; see debug.log for details", pin->nHeight));
++                }
++                disconnected.push_back(block);
++            }
++            // The coins first. The fork point was in the active chain at the first flush, so it and
++            // everything it refers to are on disk already. If the node stops before the marks below
++            // reach the disk, the pass at the next start sets them again.
++            // And make that write durable before any mark goes out: the block index writes are
++            // synced and the coins writes are not, so after a power cut the coins on disk could
++            // otherwise still sit on a block that the block index on disk marks invalid. (A synced
++            // write of nothing makes everything written before it durable.) A write error stops
++            // the node, as in FlushStateToDisk: the cache may have dropped entries it did not write.
++            try {
++                if (!CoinsTip().Flush()) return AbortNode(state, "Failed to write to coin database");
++                CDBBatch sync_batch(*CoinsDB().GetDB());
++                CoinsDB().GetDB()->WriteBatch(sync_batch, /* fSync */ true);
++            } catch (const std::runtime_error& e) {
++                return AbortNode(state, std::string("System error while flushing: ") + e.what());
++            }
++            for (CBlockIndex* block : disconnected) {
++                block->nStatus |= (block == active_root) ? BLOCK_FAILED_VALID : BLOCK_FAILED_CHILD;
++                setDirtyBlockIndex.insert(block);
++                setBlockIndexCandidates.erase(block);
++            }
++            m_blockman.m_failed_blocks.insert(active_root);
++            // The new tip, and every entry with at least its work, are candidates again (as after
++            // InvalidateBlock).
++            setBlockIndexCandidates.insert(m_chain.Tip());
++            for (const auto& entry : m_blockman.m_block_index) {
++                CBlockIndex* pindex = entry.second;
++                if (pindex->IsValid(BLOCK_VALID_TRANSACTIONS) && pindex->HaveTxsDownloaded() &&
++                    !setBlockIndexCandidates.value_comp()(pindex, m_chain.Tip())) {
++                    setBlockIndexCandidates.insert(pindex);
++                }
++            }
++            // Transactions of the disconnected blocks that are still valid go back to the mempool,
++            // as in a reorganization.
++            UpdateMempoolForReorg(m_mempool, disconnectpool, true);
++            InvalidChainFound(active_root);
++        }
++        // Once more: cs_main was free between the two holds, and a header could have joined a
++        // branch that was still in the active chain then.
 +        marked += mark_off_chain();
 +        if (pindexBestInvalid != nullptr && ConflictsWithCheckpoint(pindexBestInvalid, pin)) {
 +            // Choose it again the way LoadBlockIndex does, leaving out the entries off the
 +            // checkpointed chain: their work says nothing about this node being out of date.
-+            // (InvalidateBlock above, and LoadBlockIndex after a restart, can pick such an entry.)
++            // (InvalidChainFound above, and LoadBlockIndex after a restart, can pick such an entry.)
 +            pindexBestInvalid = nullptr;
 +            for (const auto& entry : m_blockman.m_block_index) {
 +                CBlockIndex* pindex = entry.second;
@@ -377,9 +440,8 @@ index 7e59b93..a69f452 100644
 +            }
 +        }
 +        if (marked > 0 || active_root != nullptr) {
-+            // The best header may be in a branch marked above (InvalidateBlock doesn't touch
-+            // headers-only branches), or InvalidChainFound pulled it back to the tip: choose it
-+            // again the way LoadBlockIndex does.
++            // The best header may be in a branch marked above, or InvalidChainFound pulled it back
++            // to the tip: choose it again the way LoadBlockIndex does.
 +            pindexBestHeader = nullptr;
 +            for (const auto& entry : m_blockman.m_block_index) {
 +                CBlockIndex* pindex = entry.second;
@@ -391,19 +453,13 @@ index 7e59b93..a69f452 100644
 +                      __func__, pin->nHeight, pin->GetBlockHash().ToString(), marked + disconnect, disconnect);
 +        }
 +        m_enforced_checkpoint = pin;
-+        if (active_root != nullptr) {
-+            // Write the coins of the new tip, then the marks InvalidateBlock set, in this cs_main
-+            // hold. The coins go first on purpose: FlushStateToDisk writes the block index before the
-+            // coins, and a crash between the two would leave the coins on disk at a block that the
-+            // block index on disk marks invalid, and the node would not start again (assertion in
-+            // PruneBlockIndexCandidates). This way a crash in between leaves the marks unwritten, and
-+            // the pass at the next start sets them again. (The new tip was in the active chain at the
-+            // first flush above, so it and everything it refers to are on disk already.)
-+            if (!CoinsTip().Flush()) return AbortNode(state, "Failed to write to coin database");
-+            if (!FlushStateToDisk(chainparams, state, FlushStateMode::ALWAYS)) return false;
-+        }
++        // Now the marks (the coins of the new tip went to disk before them, above).
++        if (active_root != nullptr && !FlushStateToDisk(chainparams, state, FlushStateMode::ALWAYS)) return false;
 +    }
 +    if (marked == 0 && active_root == nullptr) return true;
++    if (active_root != nullptr) {
++        uiInterface.NotifyBlockTip(GetSynchronizationState(IsInitialBlockDownload()), WITH_LOCK(cs_main, return m_chain.Tip()));
++    }
 +    if (WITH_LOCK(cs_main, return m_chain.Tip() != nullptr)) CheckBlockIndex(chainparams.GetConsensus());
 +    NotifyHeaderTip();
 +    if (active_root != nullptr && !ActivateBestChain(state, chainparams, nullptr)) return false;
@@ -418,7 +474,7 @@ index 7e59b93..a69f452 100644
      {
          LOCK(cs_main);
          for (const CBlockHeader& header : headers) {
-@@ -3874,13 +4123,23 @@ bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>&
+@@ -3874,13 +4179,23 @@ bool ChainstateManager::ProcessNewBlockHeaders(const std::vector<CBlockHeader>&
              ::ChainstateActive().CheckBlockIndex(chainparams.GetConsensus());
  
              if (!accepted) {
@@ -443,7 +499,7 @@ index 7e59b93..a69f452 100644
      if (NotifyHeaderTip()) {
          if (::ChainstateActive().IsInitialBlockDownload() && ppindex && *ppindex) {
              LogPrintf("Synchronizing blockheaders, height: %d (~%.2f%%)\n", (*ppindex)->nHeight, 100.0/((*ppindex)->nHeight+(GetAdjustedTime() - (*ppindex)->GetBlockTime()) / Params().GetConsensus().nPowTargetSpacing) * (*ppindex)->nHeight);
-@@ -3999,20 +4258,29 @@ bool ChainstateManager::ProcessNewBlock(const CChainParams& chainparams, const s
+@@ -3999,20 +4314,29 @@ bool ChainstateManager::ProcessNewBlock(const CChainParams& chainparams, const s
          CBlockIndex *pindex = nullptr;
          if (fNewBlock) *fNewBlock = false;
          BlockValidationState state;
@@ -484,7 +540,24 @@ index 7e59b93..a69f452 100644
              return error("%s: AcceptBlock FAILED (%s)", __func__, state.ToString());
          }
      }
-@@ -4744,6 +5012,7 @@ bool CChainState::RewindBlockIndex(const CChainParams& params)
+@@ -4395,6 +4719,16 @@ bool CChainState::LoadChainTip(const CChainParams& chainparams)
+         return false;
+     }
+     m_chain.SetTip(pindex);
++    // FierCoin: a crash at the wrong moment of a rewind (an older release's, or invalidateblock's)
++    // can leave the coins on disk on a block that the block index on disk marks invalid. No
++    // candidate would remain, and PruneBlockIndexCandidates would stop the node at every start. If
++    // that block is off the chain of the last checkpoint, keep it as the tip for now: the
++    // checkpoint pass at startup (EnforceCheckpoints, in ThreadImport) disconnects it first.
++    if ((pindex->nStatus & BLOCK_FAILED_MASK) && ConflictsWithLastCheckpoint(pindex, chainparams)) {
++        LogPrintf("%s: the coins on disk sit on block %s, which is off the chain of the last checkpoint and marked invalid; the checkpoint pass moves off it\n",
++                  __func__, pindex->GetBlockHash().ToString());
++        setBlockIndexCandidates.insert(pindex);
++    }
+     PruneBlockIndexCandidates();
+ 
+     tip = m_chain.Tip();
+@@ -4744,6 +5078,7 @@ bool CChainState::RewindBlockIndex(const CChainParams& params)
  void CChainState::UnloadBlockIndex() {
      nBlockSequenceId = 1;
      setBlockIndexCandidates.clear();
