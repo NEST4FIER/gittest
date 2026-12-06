@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Test helpers for outbound.sh.
 
-  netutil.py alias-add <ip>          put <ip>/32 on the loopback interface as alias lo:7 (needs CAP_NET_ADMIN)
-  netutil.py alias-del               remove alias lo:7
+  netutil.py alias-add <ip> [<ip>...]   put each <ip>/32 on the loopback interface as aliases lo:7, lo:8, ...
+                                        (needs CAP_NET_ADMIN)
+  netutil.py alias-del [<n>]            remove the aliases lo:7 .. lo:(6+n) (default n = 1)
   netutil.py addr <host> <port> <ip> <ip_port>
         connect to the node at host:port as a peer, finish the version handshake and send one addr
         message announcing ip:ip_port with the services a FierCoin full node has, so the node puts it
@@ -15,27 +16,32 @@ MAGIC = bytes.fromhex('f4e1d2c9')          # FierCoin mainnet pchMessageStart
 NODE_NETWORK, NODE_WITNESS, NODE_MWEB = 1, 8, 1 << 24
 SIOCSIFADDR, SIOCSIFNETMASK, SIOCGIFFLAGS, SIOCSIFFLAGS = 0x8916, 0x891c, 0x8913, 0x8914
 IFF_UP = 0x1
-ALIAS = b'lo:7'
 
 
 def ifreq_addr(name, ip):
     return struct.pack('16sH2s4s8s', name, socket.AF_INET, b'\0\0', socket.inet_aton(ip), b'\0' * 8)
 
 
-def alias_add(ip):
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    fcntl.ioctl(s.fileno(), SIOCSIFADDR, ifreq_addr(ALIAS, ip))
-    fcntl.ioctl(s.fileno(), SIOCSIFNETMASK, ifreq_addr(ALIAS, '255.255.255.255'))
+def alias_name(i):
+    return b'lo:%d' % (7 + i)
 
 
-def alias_del():
+def alias_add(ips):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    req = struct.pack('16sH14s', ALIAS, 0, b'\0' * 14)
-    try:
-        flags = struct.unpack('16sH14s', fcntl.ioctl(s.fileno(), SIOCGIFFLAGS, req))[1]
-        fcntl.ioctl(s.fileno(), SIOCSIFFLAGS, struct.pack('16sH14s', ALIAS, flags & ~IFF_UP, b'\0' * 14))
-    except OSError:
-        pass  # no such alias (any more)
+    for i, ip in enumerate(ips):
+        fcntl.ioctl(s.fileno(), SIOCSIFADDR, ifreq_addr(alias_name(i), ip))
+        fcntl.ioctl(s.fileno(), SIOCSIFNETMASK, ifreq_addr(alias_name(i), '255.255.255.255'))
+
+
+def alias_del(n=1):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for i in range(n):
+        req = struct.pack('16sH14s', alias_name(i), 0, b'\0' * 14)
+        try:
+            flags = struct.unpack('16sH14s', fcntl.ioctl(s.fileno(), SIOCGIFFLAGS, req))[1]
+            fcntl.ioctl(s.fileno(), SIOCSIFFLAGS, struct.pack('16sH14s', alias_name(i), flags & ~IFF_UP, b'\0' * 14))
+        except OSError:
+            pass  # no such alias (any more)
 
 
 def msg(cmd, payload):
@@ -88,9 +94,9 @@ def addr(host, port, ip, ip_port):
 if __name__ == '__main__':
     cmd = sys.argv[1]
     if cmd == 'alias-add':
-        alias_add(sys.argv[2])
+        alias_add(sys.argv[2:])
     elif cmd == 'alias-del':
-        alias_del()
+        alias_del(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
     elif cmd == 'addr':
         addr(sys.argv[2], int(sys.argv[3]), sys.argv[4], int(sys.argv[5]))
     else:

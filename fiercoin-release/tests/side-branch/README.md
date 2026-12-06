@@ -9,13 +9,13 @@ The fake branches, `fake-4990-4999.hex` (10 blocks) and `fake-4968-4999.hex` (32
 | Script | What happens | 0.21.4.2 must |
 |---|---|---|
 | `p2p.sh` | A new node syncs the fake branch from its only peer, then meets one honest node | be on block 5,000 within seconds, without being disconnected; 0.21.4.1 stays stuck (control) |
-| `tests.sh` | The checkpoint arrives as headers, inside a block, or before the fake blocks. Also upgrading a stuck node, downgrading, `-reindex`, `-reindex-chainstate`, `reconsiderblock`, `invalidateblock` of the checkpoint, and `kill -9` during the repair | move off the fake branch every time and keep it marked invalid; start again after every kill |
+| `tests.sh` | The checkpoint arrives as headers, inside a block, or before the fake blocks. Also upgrading a stuck node, downgrading, `-reindex`, `-reindex-chainstate`, `reconsiderblock` (also with `-checkblockindex=1`), `invalidateblock` of the checkpoint, `kill -9` during the repair, and a data dir whose saved coins sit on the marked fake tip, started with `-checkpoints=0` | move off the fake branch every time and keep it marked invalid; start again after every kill; start with `-checkpoints=0` too |
 | `unlinked.sh` | A fake block arrives before its honest parent's data | keep running (also with `-checkblockindex=1`) |
 | `inbound.sh` | The attacker is the node's own peer (`-connect`), and the honest node connects in. Also a node fooled under 0.21.4.1, after the upgrade | download the real blocks from the incoming peer |
 | `outbound.sh` | The attacker is an automatic outbound peer, and the honest node, which has the whole chain, connects in | drop the attacker and sync the whole chain from the incoming peer |
 | `kloop.sh` | 24 more `kill -9`s right after the repair starts | start again every time |
 | `warning.sh` | A heavier fake branch (`fake-4968-4999.hex`, 32 blocks), then a restart and a new block | show no "We do not appear to fully agree" warning; 0.21.4.1 shows it on the same data (control) |
-| `stall.sh` | Peers connect in, show the honest headers through the checkpoint, then hold the blocks they're asked for (`stallpeer.py`): during a new node's sync, and while a fooled node recovers. Also an outbound peer that stops sending headers at 4,000, or sends none | sync as fast as without them, and ask them for nothing while an honest outbound peer is there; get a fooled node's missing blocks from an honest peer within a minute or two; sync from an honest node that connects in. 0.21.4.1 stays stuck when its only outbound peer sends nothing (control) |
+| `stall.sh` | Peers connect in, show the honest headers through the checkpoint, then hold the blocks they're asked for, or send each one 28 or 140 s late (`stallpeer.py`): during a new node's sync, while a fooled node recovers, and when a stuck node restarts. Six such peers from one network group. Also an outbound peer that stops sending headers at 4,000, or sends none, or offers no `NODE_WITNESS`, or is pruned | sync as fast as without them, and ask them for nothing while an honest outbound peer is there; hand the blocks they hold to an honest outbound peer at once; get them from an honest peer that connects in within about 30 s per network group; sync from an honest node that connects in. 0.21.4.1 stays stuck when its only outbound peer sends nothing (control) |
 
 `run-all.sh` runs them all and prints one line per script.
 
@@ -27,7 +27,7 @@ You need:
 - FierCoin 0.21.4.1's `fiercoind` (`OLD`), built from the v0.21.4.1 tag (`../../BUILD-NOTES.md`);
 - a `fiercoin-cli`;
 - Python 3;
-- root, for `outbound.sh`, which adds the address 11.22.33.44 to the loopback interface for a minute.
+- root, for `outbound.sh` and `stall.sh`, which add addresses to the loopback interface for a minute or two (11.22.33.44, and 11.1.0.1 to 11.1.0.6).
 
 The nodes use the ports 29700-29799 on 127.0.0.1. Nothing goes out to the internet.
 
@@ -46,7 +46,7 @@ The nodes use the ports 29700-29799 on 127.0.0.1. Nothing goes out to the intern
    REPLICA=~/replica ./fixtures.sh
    ```
 
-3. **The tests** (about 25 minutes):
+3. **The tests** (about 30 minutes):
 
    ```sh
    sudo -E ./run-all.sh

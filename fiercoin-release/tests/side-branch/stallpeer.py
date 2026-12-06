@@ -1,20 +1,32 @@
 #!/usr/bin/env python3
-"""Peers that show a node the honest headers and then hold the blocks it asks for (stall.sh).
+"""Test peers for stall.sh: peers that show a node the honest headers and then hold, or slowly send, or
+serve the blocks it asks for.
 
   stallpeer.py headers <datadir> <rpcport> <out>
         write the headers of a running node's active chain to <out>: line n = header at height n (hex)
-  stallpeer.py inbound <host> <port> <headers> [--k N] [--mode stall|drip] [--blocks <datadir>:<rpcport>]
-                [--reconnect] [--seconds S] [--log FILE]
+  stallpeer.py inbound <host> <port> <headers> [--k N] [--mode stall|drip|slow|serve] [--interval S]
+                [--blocks <datadir>:<rpcport>] [--blockhex <height>@<file>] [--sources <ip>,<ip>,...]
+                [--first H] [--reconnect] [--seconds S] [--log FILE]
         open N connections to the node at host:port, so they are inbound for it. Each one does the
-        version handshake, sends the first 2000 headers unasked (so the node soon sees a chain through
-        the last checkpoint), answers getheaders, and holds every block the node asks for: it never
-        sends it (stall), or the connections together send only the lowest block asked of any of them,
-        one every 1.5 s (drip; block data from the node at --blocks). With --reconnect a connection
-        the node drops is opened again.
-  stallpeer.py outbound <port> <headers> [--upto H] [--seconds S] [--log FILE]
+        version handshake, sends 2000 headers from height H (default 1) unasked (so the node soon sees
+        a chain through the last checkpoint), answers getheaders, and then, for the blocks the node
+        asks for:
+          stall  never sends them;
+          drip   the connections together send only the lowest block asked of any of them, one every
+                 1.5 s;
+          slow   each connection sends the oldest block asked of it once that block has waited S
+                 seconds (--interval, default 27), so a timeout that restarts with every block never
+                 fires;
+          serve  sends every block at once, as an honest peer does.
+        Block data comes from the node at --blocks, or from --blockhex (line n of the file = the block
+        at height <height>+n-1). With --sources, connection n connects from the n-th address (it must
+        be on a local interface; stall.sh adds addresses to the loopback for that). With --reconnect a
+        connection the node drops is opened again.
+  stallpeer.py outbound <port> <headers> [--upto H] [--services N] [--seconds S] [--log FILE]
         listen on 127.0.0.1:port for the node, so the peer is an outbound (preferred) one for it. Show
         it the headers only up to height H, and with --upto 0 none at all (it ignores getheaders, as a
-        node does during its initial download). It sends no block.
+        node does during its initial download). It sends no block. --services: the service bits it
+        offers (default NODE_NETWORK|NODE_WITNESS|NODE_MWEB).
 
 When it ends, it prints one line: connections, disconnects, and how many blocks the node asked for,
 with the lowest and highest height.
@@ -97,6 +109,10 @@ class Shared:
         self.connects = self.disconnects = 0
         self.asked = []                            # every block height the node asked for
         self.requested = {}                        # connection -> heights asked and not yet sent
+        self.queue = {}                            # connection -> [heights in the order asked, not yet sent]
+        self.front_since = {}                      # connection -> when its current front block became the front
+        self.sent = []                             # (time, cid, height) of every block sent
+        self.hexblocks = {}                        # height -> raw block hex, from --blockhex files
         self.logf = open(log, 'a') if log else None
 
     def log(self, s):
@@ -120,7 +136,7 @@ class Conn:
         return varint(len(hs)) + b''.join(h + b'\0' for h in hs)
 
     def version(self):
-        v = struct.pack('<iQq', 70017, SERVICES, int(time.time())) + netaddr('127.0.0.1', 0, 0) + netaddr('0.0.0.0', 0, SERVICES)
+        v = struct.pack('<iQq', 70017, MYSERVICES, int(time.time())) + netaddr('127.0.0.1', 0, 0) + netaddr('0.0.0.0', 0, MYSERVICES)
         agent = b'/stallpeer:1/'
         v += os.urandom(8) + varint(len(agent)) + agent + struct.pack('<i', self.sh.top) + b'\x01'
         self.send('version', v)
@@ -155,7 +171,7 @@ class Conn:
             self.send('verack')
         elif cmd == 'verack':
             if self.sh.top > 0:
-                self.send('headers', self.headers_from(1))          # unasked: show the chain
+                self.send('headers', self.headers_from(FIRST))      # unasked: show the chain
         elif cmd == 'ping':
             self.send('pong', p[:8])
         elif cmd == 'getheaders' and self.sh.top > 0:
@@ -178,12 +194,17 @@ class Conn:
                 with self.sh.lock:
                     self.sh.asked += hs
                     self.sh.requested.setdefault(self.cid, set()).update(hs)
+                    q = self.sh.queue.setdefault(self.cid, [])
+                    if not q:
+                        self.sh.front_since[self.cid] = time.time()
+                    q += [h for h in hs if h not in q]
                 self.sh.log('conn %d asked for %d blocks %d..%d' % (self.cid, len(hs), min(hs), max(hs)))
 
     def ended(self, e):
         with self.sh.lock:
             self.sh.disconnects += 1
             self.sh.requested.pop(self.cid, None)
+            self.sh.queue.pop(self.cid, None)
         self.sh.log('conn %d ended: %s' % (self.cid, e))
         try:
             self.sock.close()
@@ -194,10 +215,11 @@ class Conn:
 def run_inbound(sh, cid, host, port, reconnect):
     while time.time() < DEADLINE:
         try:
-            c = Conn(sh, cid, socket.create_connection((host, port), timeout=10))
+            src = (SOURCES[cid % len(SOURCES)], 0) if SOURCES else None
+            c = Conn(sh, cid, socket.create_connection((host, port), timeout=10, source_address=src))
         except OSError as e:
             sh.log('conn %d connect failed: %s' % (cid, e))
-            time.sleep(0.5)
+            time.sleep(0.1)
             continue
         c.answers_version = False
         CONNS[cid] = c
@@ -231,6 +253,59 @@ def dripper(sh, interval):
             sh.log('drip of block %d failed: %s' % (h, e))
 
 
+def server(sh):
+    """Send every block asked of a connection at once (an honest peer)."""
+    while time.time() < DEADLINE:
+        time.sleep(0.05)
+        with sh.lock:
+            due = [(cid, h) for cid, q in sh.queue.items() for h in q]
+        for cid, h in due:
+            try:
+                CONNS[cid].send('block', bytes.fromhex(blockhex(sh, h)))
+                with sh.lock:
+                    q = sh.queue.get(cid, [])
+                    if h in q:
+                        q.remove(h)
+                    sh.requested.get(cid, set()).discard(h)
+                    sh.sent.append((time.time(), cid, h))
+                sh.log('conn %d sent block %d' % (cid, h))
+            except Exception as e:
+                sh.log('sending block %d on conn %d failed: %s' % (h, cid, e))
+
+
+def blockhex(sh, h):
+    if h in sh.hexblocks:
+        return sh.hexblocks[h]
+    return rpc(sh.blocks[0], sh.blocks[1], 'getblock', dsha(sh.headers[h])[::-1].hex(), 0)
+
+
+def slowdripper(sh, interval):
+    """Each connection sends the front block of its own queue (the order the node asked) once that block
+    has been the front for `interval` seconds, so the node's per-block timeout never fires."""
+    while time.time() < DEADLINE:
+        time.sleep(0.2)
+        now = time.time()
+        with sh.lock:
+            due = [(cid, q[0]) for cid, q in sh.queue.items() if q and now - sh.front_since.get(cid, now) >= interval
+                   and sum(1 for x in sh.sent if x[1] == cid) < PERCONN]
+        for cid, h in due:
+            try:
+                blk = bytes.fromhex(blockhex(sh, h))
+                CONNS[cid].send('block', blk)
+                with sh.lock:
+                    q = sh.queue.get(cid, [])
+                    if q and q[0] == h:
+                        q.pop(0)
+                    sh.requested.get(cid, set()).discard(h)
+                    sh.front_since[cid] = time.time()
+                    sh.sent.append((time.time(), cid, h))
+                sh.log('conn %d sent block %d (slow drip)' % (cid, h))
+            except Exception as e:
+                sh.log('slow drip of block %d on conn %d failed: %s' % (h, cid, e))
+                with sh.lock:
+                    sh.front_since[cid] = time.time()
+
+
 def report(sh):
     with sh.lock:
         a = sh.asked
@@ -253,7 +328,11 @@ def options(argv, defaults, flags=()):
 
 
 CONNS = {}
+SOURCES = []
 DEADLINE = 0.0
+FIRST = 1
+MYSERVICES = SERVICES
+PERCONN = 1 << 30
 
 if __name__ == '__main__':
     # A script's background job starts with SIGINT ignored; stop (and report) on SIGINT or SIGTERM.
@@ -262,14 +341,27 @@ if __name__ == '__main__':
     if len(sys.argv) == 5 and sys.argv[1] == 'headers':
         dump_headers(sys.argv[2], sys.argv[3], sys.argv[4])
     elif len(sys.argv) >= 5 and sys.argv[1] == 'inbound':
-        o = options(sys.argv[5:], {'--k': '1', '--mode': 'stall', '--seconds': '600', '--log': None, '--blocks': None}, ('--reconnect',))
+        o = options(sys.argv[5:], {'--k': '1', '--mode': 'stall', '--seconds': '600', '--log': None, '--blocks': None,
+                                   '--interval': '27', '--blockhex': None, '--services': None, '--first': '1', '--sources': ''}, ('--reconnect',))
         DEADLINE = time.time() + float(o['--seconds'])
+        FIRST = int(o['--first'])
+        SOURCES = [x for x in o['--sources'].split(',') if x]
         blocks = tuple(o['--blocks'].rsplit(':', 1)) if o['--blocks'] else None
         sh = Shared(sys.argv[4], None, blocks, o['--log'])
         threads = [threading.Thread(target=run_inbound, args=(sh, cid, sys.argv[2], int(sys.argv[3]), o['--reconnect']), daemon=True)
                    for cid in range(int(o['--k']))]
         if o['--mode'] == 'drip':
             threads.append(threading.Thread(target=dripper, args=(sh, 1.5), daemon=True))
+        if o['--mode'] == 'serve':
+            threads.append(threading.Thread(target=server, args=(sh,), daemon=True))
+        if o['--mode'] == 'slow':
+            threads.append(threading.Thread(target=slowdripper, args=(sh, float(o['--interval'])), daemon=True))
+        for f in (o['--blockhex'] or '').split(','):
+            if f:
+                base, path = f.split('@')
+                for i, l in enumerate(open(path)):
+                    if l.strip():
+                        sh.hexblocks[int(base) + i] = l.strip()
         for t in threads:
             t.start()
         try:
@@ -279,8 +371,10 @@ if __name__ == '__main__':
             pass
         report(sh)
     elif len(sys.argv) >= 4 and sys.argv[1] == 'outbound':
-        o = options(sys.argv[4:], {'--upto': None, '--seconds': '600', '--log': None})
+        o = options(sys.argv[4:], {'--upto': None, '--seconds': '600', '--log': None, '--services': None})
         DEADLINE = time.time() + float(o['--seconds'])
+        if o['--services']:
+            MYSERVICES = int(o['--services'], 0)
         sh = Shared(sys.argv[3], None if o['--upto'] is None else int(o['--upto']), None, o['--log'])
         ls = socket.socket()
         ls.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

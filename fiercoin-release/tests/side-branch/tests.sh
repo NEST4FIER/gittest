@@ -148,5 +148,50 @@ for d in 0 0.002 0.005 0.01 0.02 0.05 0.2 1.0; do
   stopnode K 29709
 done
 
+H4980=$(hdrhash "$(sed -n '481p' "$HHDR")"); H4981=$(hdrhash "$(sed -n '482p' "$HHDR")")
+alive() { c $1 $2 getblockcount >/dev/null 2>&1; }
+
+echo "### C1: reconsiderblock on an honest node with -checkblockindex=1 (invalidateblock 4980, reconsiderblock 4981)"
+fresh R C1
+node C1 "$NEW" 29720 -connect=0 -listen=0 -checkblockindex=1 || exit 1
+c1tip=$(c C1 29720 getbestblockhash)
+c C1 29720 invalidateblock $H4980; c C1 29720 reconsiderblock $H4981; sleep 2
+check "C1 still running" alive C1 29720
+check "C1 back on its tip" is "$(c C1 29720 getbestblockhash)" "$c1tip"
+check "C1 no assertion" noasserts C1
+stopnode C1 29720
+
+echo "### C2: the same on a repaired node (fake 4990..4999 marked; reconsiderblock 4990)"
+fresh Vnopin C2
+node C2 "$NEW" 29721 -connect=0 -listen=0 -checkblockindex=1 || exit 1
+for h in $(sed -n '491,501p' "$HHDR"); do c C2 29721 submitheader $h; done
+for b in $(sed -n '491,501p' "$HBLK"); do c C2 29721 submitblock $b >/dev/null; done
+waittip C2 29721 "$H5000" 60
+c C2 29721 invalidateblock $H4980; c C2 29721 reconsiderblock $H4990; sleep 2
+check "C2 still running" alive C2 29721
+check "C2 back on 5000" is "$(c C2 29721 getbestblockhash)" "$H5000"
+check "C2 fake 4999 still invalid" is "$(status_of C2 29721 $F4999)" "4999:invalid"
+check "C2 no assertion" noasserts C2
+stopnode C2 29721
+
+echo "### C3: the coins on disk sit on the marked fake tip; a start with -checkpoints=0, then a normal start"
+fresh Vnopin C3
+node C3 "$NEW" 29722 -connect=0 -listen=0 || exit 1
+for h in $(sed -n '491,501p' "$HHDR"); do c C3 29722 submitheader $h; done
+waittip C3 29722 "$H4989" 60
+stopnode C3 29722
+rm -rf "$T/C3/chainstate"; cp -a "$T/Vnopin/chainstate" "$T/C3/chainstate"
+if node C3 "$NEW" 29722 -connect=0 -listen=0 -checkpoints=0; then
+  check "C3 -checkpoints=0: starts, on the fake 4999 it was left on" is "$(c C3 29722 getbestblockhash)" "$F4999"
+  stopnode C3 29722
+else
+  echo "FAIL  C3 -checkpoints=0: does not start: $(tail -1 "$T/C3/debug.log")"; FAILS=$((FAILS+1))
+fi
+check "C3 -checkpoints=0: no assertion" noasserts C3
+node C3 "$NEW" 29722 -connect=0 -listen=0 -checkblockindex=1 || exit 1
+check "C3 normal start: moved off to 4989" is "$(c C3 29722 getbestblockhash)" "$H4989"
+check "C3 normal start: fake 4999 invalid" is "$(status_of C3 29722 $F4999)" "4999:invalid"
+stopnode C3 29722
+
 echo; echo "tests.sh: $FAILS failed"
 exit $FAILS
