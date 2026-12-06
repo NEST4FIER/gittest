@@ -9,6 +9,8 @@ Everything here is ready to copy and paste. Nothing has been posted.
 | [`video-script-60s.md`](video-script-60s.md) | A 60-second video of a payment with no internet | TikTok, YouTube Shorts, Instagram Reels, X |
 | [`short-posts.md`](short-posts.md) | 9 short posts, one idea each | Nostr and X, one every day or two |
 | [`community-welcome.md`](community-welcome.md) | Pinned welcome message, rules, and quick answers | Your FierCoin Discord server and Telegram group |
+| [`account-kit.md`](account-kit.md) | Step-by-step setup for the FierCoin X account, Discord server and Telegram group: names, bio, channels, safety | Do this first, before posting |
+| [`images/`](images/) | Profile pictures, X header, Discord icon and banner, and a square picture for posts | Account setup and posts |
 
 The first round of posts (X thread, Reddit, Discord announcement, a note for a local shop) is in [`../launch-posts.md`](../launch-posts.md).
 
@@ -22,7 +24,7 @@ The first round of posts (X thread, Reddit, Discord announcement, a note for a l
 
 ## Order
 
-1. Your own accounts first, plus your own Discord server and Telegram group. Pin the welcome message before you invite anyone.
+1. Your own accounts first, plus your own Discord server and Telegram group ([`account-kit.md`](account-kit.md) walks you through them). Pin the welcome message before you invite anyone.
 2. BitcoinTalk [ANN]. Answer every question for the first few days. Bump it only when there's real news.
 3. Show HN, on a weekday morning (US Eastern time). Stay for the first 3 hours and answer everyone.
 4. The video, once it's filmed. Post the same clip on TikTok, Shorts and Reels.
