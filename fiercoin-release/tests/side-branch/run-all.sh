@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 . ./env.sh
 echo "build under test: $NEW ($($NEW -version | head -1))"
 failed=0
-for s in tests p2p unlinked inbound outbound; do
+for s in tests p2p unlinked inbound outbound warning stall; do
   ./$s.sh > "$WORK/$s.log" 2>&1
   p=$(grep -c '^PASS' "$WORK/$s.log"); f=$(grep -c '^FAIL' "$WORK/$s.log")
   echo "$s: $p passed, $f failed (log: $WORK/$s.log)"

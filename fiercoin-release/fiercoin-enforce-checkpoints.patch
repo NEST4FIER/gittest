@@ -30,10 +30,38 @@ index 2488b7f..1399aa7 100644
              LogPrintf("Failed to connect best block (%s)\n", state.ToString());
              StartShutdown();
 diff --git a/src/net_processing.cpp b/src/net_processing.cpp
-index 9bd3f1e..bd7503b 100644
+index 9bd3f1e..b6bdc0e 100644
 --- a/src/net_processing.cpp
 +++ b/src/net_processing.cpp
-@@ -4513,7 +4513,10 @@ bool PeerManager::SendMessages(CNode* pto)
+@@ -116,6 +116,13 @@ static const unsigned int BLOCK_DOWNLOAD_WINDOW = 1024;
+ static const int64_t BLOCK_DOWNLOAD_TIMEOUT_BASE = 1000000;
+ /** Additional block download timeout per parallel downloading peer (i.e. 5 min) */
+ static const int64_t BLOCK_DOWNLOAD_TIMEOUT_PER_PEER = 500000;
++/** FierCoin: while our active chain lacks the last checkpoint and a peer we prefer for downloads may
++ *  still show us a chain through it, how long another peer (an inbound one, say) that has shown us
++ *  such a chain waits before we download from it too (see fFetchCheckpointed in SendMessages). */
++static constexpr std::chrono::seconds CHECKPOINTED_FETCH_GRACE{60};
++/** FierCoin: how long a block we asked for only because the peer showed us a chain through the last
++ *  checkpoint may stay in flight before we disconnect that peer. */
++static constexpr std::chrono::seconds CHECKPOINTED_FETCH_TIMEOUT{30};
+ /** Maximum number of headers to announce when relaying blocks with headers message.*/
+ static const unsigned int MAX_BLOCKS_TO_ANNOUNCE = 8;
+ /** Maximum number of unconnecting headers announcements before DoS score */
+@@ -351,6 +358,13 @@ struct CNodeState {
+      */
+     bool fSupportsDesiredCmpctVersion;
+ 
++    //! FierCoin: when this peer first showed us a chain through the last checkpoint while our active
++    //! chain lacked it (zero: not yet).
++    std::chrono::microseconds m_checkpoint_shown_time{0};
++    //! FierCoin: whether we last asked this peer for blocks only because it showed us a chain through
++    //! the last checkpoint (fFetchCheckpointed in SendMessages).
++    bool m_fetch_checkpointed{false};
++
+     int GetCmpctBlockVersion()
+     {
+         if (fWantsCmpctMWEB) {
+@@ -4513,7 +4527,10 @@ bool PeerManager::SendMessages(CNode* pto)
          bool fFetch = state.fPreferredDownload || (nPreferredDownload == 0 && !pto->fClient && !pto->IsAddrFetchConn()); // Download if this is a nice peer, or we have no nice peers and this one might do.
          if (!state.fSyncStarted && !pto->fClient && !fImporting && !fReindex) {
              // Only actively request headers from a single peer, unless we're close to today.
@@ -45,7 +73,25 @@ index 9bd3f1e..bd7503b 100644
                  state.fSyncStarted = true;
                  state.nHeadersSyncTimeout = count_microseconds(current_time) + HEADERS_DOWNLOAD_TIMEOUT_BASE + HEADERS_DOWNLOAD_TIMEOUT_PER_HEADER * (GetAdjustedTime() - pindexBestHeader->GetBlockTime())/(consensusParams.nPowTargetSpacing);
                  nSyncStarted++;
-@@ -4891,6 +4894,21 @@ bool PeerManager::SendMessages(CNode* pto)
+@@ -4857,6 +4874,17 @@ bool PeerManager::SendMessages(CNode* pto)
+                 pto->fDisconnect = true;
+                 return true;
+             }
++            // FierCoin: a peer we asked only because it showed us a chain through the last
++            // checkpoint gets a short timeout, so that blocks it holds and doesn't send go to another
++            // peer soon. Near the end of the headers no staller is ever named, and the timeout above
++            // runs to many minutes.
++            if (state.m_fetch_checkpointed &&
++                current_time > std::chrono::microseconds{state.nDownloadingSince} + CHECKPOINTED_FETCH_TIMEOUT) {
++                LogPrintf("Timeout downloading block %s from peer=%d, asked because it showed the checkpointed chain; disconnecting\n",
++                          queuedBlock.hash.ToString(), pto->GetId());
++                pto->fDisconnect = true;
++                return true;
++            }
+         }
+         // Check for headers sync timeouts
+         if (state.fSyncStarted && state.nHeadersSyncTimeout < std::numeric_limits<int64_t>::max()) {
+@@ -4891,6 +4919,21 @@ bool PeerManager::SendMessages(CNode* pto)
              }
          }
  
@@ -67,21 +113,51 @@ index 9bd3f1e..bd7503b 100644
          // Check that outbound peers have reasonable chains
          // GetTime() is used by this anti-DoS logic so we can test this using mocktime
          ConsiderEviction(*pto, GetTime());
-@@ -4899,7 +4917,13 @@ bool PeerManager::SendMessages(CNode* pto)
+@@ -4899,7 +4942,35 @@ bool PeerManager::SendMessages(CNode* pto)
          // Message: getdata (blocks)
          //
          std::vector<CInv> vGetData;
 -        if (!pto->fClient && ((fFetch && !pto->m_limited_node) || !::ChainstateActive().IsInitialBlockDownload()) && state.nBlocksInFlight < MAX_BLOCKS_IN_TRANSIT_PER_PEER) {
 +        // FierCoin: while the active chain lacks the last checkpoint, also download from a peer
 +        // that showed us a chain through it, even an inbound one: the peers we prefer may have
-+        // offered only a branch that forks below the checkpoint, which we don't download.
-+        const bool fFetchCheckpointed = !fFetch && !pto->fClient && !pto->IsAddrFetchConn() &&
++        // offered only a branch that forks below the checkpoint, which we don't download. Only
++        // while no peer we prefer can give us that chain, though: peers that show the checkpointed
++        // headers and then hold the blocks we ask them for must not slow down a sync that a
++        // preferred peer can carry (0.21.4.1 never asks them below the checkpoint). So no preferred
++        // peer may have shown a chain through the checkpoint, and until CHECKPOINTED_FETCH_GRACE
++        // after this peer showed one, none may be on its way there either, having shown only
++        // headers on the checkpointed chain so far. (A peer that has shown none is not counted: the
++        // peer that fooled a node has nothing new to show it.)
++        bool fFetchCheckpointed = false;
++        if (!fFetch && !pto->fClient && !pto->IsAddrFetchConn() && !pto->m_limited_node &&
 +            state.pindexBestKnownBlock != nullptr && !::ChainstateActive().HasLastCheckpoint() &&
-+            ChainIncludesLastCheckpoint(state.pindexBestKnownBlock, m_chainparams);
++            ChainIncludesLastCheckpoint(state.pindexBestKnownBlock, m_chainparams)) {
++            if (state.m_checkpoint_shown_time.count() == 0) state.m_checkpoint_shown_time = current_time;
++            bool preferred_through = false, preferred_on_way = false;
++            for (const auto& entry : mapNodeState) {
++                const CNodeState& other = entry.second;
++                if (!other.fPreferredDownload || other.pindexBestKnownBlock == nullptr) continue;
++                if (ChainIncludesLastCheckpoint(other.pindexBestKnownBlock, m_chainparams)) {
++                    preferred_through = true;
++                } else if (!ConflictsWithLastCheckpoint(other.pindexBestKnownBlock, m_chainparams)) {
++                    preferred_on_way = true;
++                }
++            }
++            fFetchCheckpointed = !preferred_through &&
++                (!preferred_on_way || current_time - state.m_checkpoint_shown_time >= CHECKPOINTED_FETCH_GRACE);
++        }
 +        if (!pto->fClient && (((fFetch || fFetchCheckpointed) && !pto->m_limited_node) || !::ChainstateActive().IsInitialBlockDownload()) && state.nBlocksInFlight < MAX_BLOCKS_IN_TRANSIT_PER_PEER) {
              std::vector<const CBlockIndex*> vToDownload;
              NodeId staller = -1;
              FindNextBlocksToDownload(pto->GetId(), MAX_BLOCKS_IN_TRANSIT_PER_PEER - state.nBlocksInFlight, vToDownload, staller, consensusParams);
+@@ -4910,6 +4981,7 @@ bool PeerManager::SendMessages(CNode* pto)
+                 LogPrint(BCLog::NET, "Requesting block %s (%d) peer=%d\n", pindex->GetBlockHash().ToString(),
+                     pindex->nHeight, pto->GetId());
+             }
++            if (!vToDownload.empty()) state.m_fetch_checkpointed = fFetchCheckpointed;
+             if (state.nBlocksInFlight == 0 && staller != -1) {
+                 if (State(staller)->nStallingSince == 0) {
+                     State(staller)->nStallingSince = count_microseconds(current_time);
 diff --git a/src/rpc/blockchain.cpp b/src/rpc/blockchain.cpp
 index 15c3092..b2b5f2b 100644
 --- a/src/rpc/blockchain.cpp

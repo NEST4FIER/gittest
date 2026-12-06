@@ -2,7 +2,7 @@
 
 These tests check what `fiercoin-enforce-checkpoints.patch` fixes. A peer feeds a brand-new node a fake branch that forks between two pinned blocks (here at 4,990) and has more work than the real chain. The node must leave that branch as soon as it gets the pinned block 5,000, and never take it back.
 
-The fake branch, `fake-4990-4999.hex`, is ten real blocks mined for these tests and never broadcast. 0.21.4.1 stays on it for good. That's the control every script runs or relies on.
+The fake branches, `fake-4990-4999.hex` (10 blocks) and `fake-4968-4999.hex` (32 blocks, for `warning.sh`), are real blocks mined for these tests and never broadcast. 0.21.4.1 stays on them for good. That's the control every script runs or relies on.
 
 ## What each script checks
 
@@ -14,6 +14,8 @@ The fake branch, `fake-4990-4999.hex`, is ten real blocks mined for these tests 
 | `inbound.sh` | The attacker is the node's own peer (`-connect`), and the honest node connects in. Also a node fooled under 0.21.4.1, after the upgrade | download the real blocks from the incoming peer |
 | `outbound.sh` | The attacker is an automatic outbound peer, and the honest node, which has the whole chain, connects in | drop the attacker and sync the whole chain from the incoming peer |
 | `kloop.sh` | 24 more `kill -9`s right after the repair starts | start again every time |
+| `warning.sh` | A heavier fake branch (`fake-4968-4999.hex`, 32 blocks), then a restart and a new block | show no "We do not appear to fully agree" warning; 0.21.4.1 shows it on the same data (control) |
+| `stall.sh` | Peers connect in, show the honest headers through the checkpoint, then hold the blocks they're asked for (`stallpeer.py`): during a new node's sync, and while a fooled node recovers. Also an outbound peer that stops sending headers at 4,000, or sends none | sync as fast as without them, and ask them for nothing while an honest outbound peer is there; get a fooled node's missing blocks from an honest peer within a minute or two; sync from an honest node that connects in. 0.21.4.1 stays stuck when its only outbound peer sends nothing (control) |
 
 `run-all.sh` runs them all and prints one line per script.
 
@@ -44,7 +46,7 @@ The nodes use the ports 29700-29799 on 127.0.0.1. Nothing goes out to the intern
    REPLICA=~/replica ./fixtures.sh
    ```
 
-3. **The tests** (about 15 minutes):
+3. **The tests** (about 25 minutes):
 
    ```sh
    sudo -E ./run-all.sh
