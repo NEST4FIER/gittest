@@ -7,6 +7,7 @@ FierCoin is Litecoin Core v0.21.4 plus five patches, applied in this order:
 3. `fiercoin-tipage.patch` makes a node count as "still syncing" only if its newest block is over 30 days old.
 4. `fiercoin-checkpoints.patch` pins blocks 1,000 to 5,000 (checkpoints) and sets the chain's minimum work. A synced node refuses any fork from before block 5,000, and a new node refuses any other block at those five heights. (It made version 0.21.4.1.)
 5. `fiercoin-enforce-checkpoints.patch` applies the checkpoints to side branches a node already holds when a pinned block arrives, so a fake branch fed to a new node before it had the pin can't keep it. It also makes this version 0.21.4.2.
+6. `fiercoin-pin5500.patch` pins block 5,500 (the last confirmed block far enough back at release time). It updates the minimum chain work and transaction stats for block 5,500, and makes this version 0.21.4.3.
 
 ```sh
 git clone --depth 1 --branch v0.21.4 https://github.com/litecoin-project/litecoin fiercoin
@@ -16,11 +17,12 @@ git apply /path/to/fiercoin-network.patch
 git apply /path/to/fiercoin-tipage.patch
 git apply /path/to/fiercoin-checkpoints.patch
 git apply /path/to/fiercoin-enforce-checkpoints.patch
-git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "FierCoin 0.21.4.2"
-git tag -a v0.21.4.2 -m "FierCoin 0.21.4.2"
+git apply /path/to/fiercoin-pin5500.patch
+git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "FierCoin 0.21.4.3"
+git tag -a v0.21.4.3 -m "FierCoin 0.21.4.3"
 ```
 
-The commit and the annotated tag make every build report exactly `v0.21.4.2`. Without them, the version gets a commit hash, `-dirty` or `-unk` added.
+The commit and the annotated tag make every build report exactly `v0.21.4.3`. Without them, the version gets a commit hash, `-dirty` or `-unk` added.
 
 ## Windows installer (cross-compiled on Ubuntu 24.04)
 

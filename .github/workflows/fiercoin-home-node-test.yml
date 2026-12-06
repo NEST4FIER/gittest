@@ -58,10 +58,10 @@ jobs:
       - name: Run install.sh
         run: sudo env FIERCOIN_BASE="$KIT" bash fiercoin-release/home-node/install.sh | tee install1.log
 
-      - name: The node runs as FierCoin 0.21.4.2, with Tor and its settings
+      - name: The node runs as FierCoin 0.21.4.3, with Tor and its settings
         run: |
           systemctl is-active fiercoind tor@default
-          grep -x '  FierCoin Core version v0.21.4.2' install1.log
+          grep '  FierCoin Core version v0.21.4.3' install1.log
           grep 'Your FierCoin home node is running' install1.log
           file -L /opt/fiercoin/fiercoind | tee /dev/stderr | grep -- '${{ matrix.file_arch }}' >/dev/null
           conf=$(sudo cat /var/lib/fiercoin/fiercoin.conf)
