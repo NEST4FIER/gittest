@@ -455,6 +455,10 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 	s.rpc.into(&hashps, "getnetworkhashps", 120)
 	var mempool map[string]interface{}
 	s.rpc.into(&mempool, "getmempoolinfo")
+	// The node's version (e.g. "/FierCoinCore:0.21.4.2/"), so an update of the server can be checked
+	// from outside. If the call fails, netinfo stays nil and "version" is null.
+	var netinfo map[string]interface{}
+	s.rpc.into(&netinfo, "getnetworkinfo")
 	s.ix.mu.RLock()
 	supply, indexed := s.ix.supply, len(s.ix.blocks)
 	s.ix.mu.RUnlock()
@@ -466,6 +470,10 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 		"peers": peers, "hashps": hashps, "mempool": mempool["size"],
 		"supply": float64(supply) / 1e8, "maxsupply": 84000000, "indexed": indexed - 1,
 		"mediantime": mt, "locked": float64(locked) / 1e8,
+		// headers > blocks: the node knows of a longer chain it hasn't downloaded yet;
+		// ibd: true while the node is still syncing.
+		"version": netinfo["subversion"], "headers": info["headers"],
+		"ibd": info["initialblockdownload"], "warnings": info["warnings"],
 	})
 }
 

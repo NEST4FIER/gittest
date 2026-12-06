@@ -24,12 +24,13 @@ What it does:
 
 It is safe to run again to update; the blockchain is kept.
 
-The files in `bin/` are a stripped Linux build of FierCoin 0.21.4.1 and the Explorer (`../explorer`), which also serves the iPhone web wallet. The FierCoin programs are built with four patches, applied in this order:
+The files in `bin/` are a stripped Linux build of FierCoin 0.21.4.2 and the Explorer (`../explorer`), which also serves the iPhone web wallet. The FierCoin programs are built with five patches, applied in this order:
 
 1. `fiercoin-changes.patch`: the coin itself.
 2. `fiercoin-network.patch`: the built-in seed node `68.183.155.121:29333`, and a quick fallback to it.
 3. `fiercoin-tipage.patch`: a node only counts as "still syncing" if its newest block is over 30 days old.
 4. `fiercoin-checkpoints.patch`: blocks 1,000 to 5,000 are pinned (checkpoints). A synced node, like this server, refuses any fork from before block 5,000, however much mining power is behind it. A new node refuses any other block at those five heights. Updating a server to it keeps its blockchain: no re-sync.
+5. `fiercoin-enforce-checkpoints.patch` (0.21.4.2): a node that was fed a fake branch before it had a pinned block drops that branch as soon as the pinned block arrives, and counts as "still syncing" until its chain has the newest pinned block. Updating keeps the blockchain here too.
 
 Friends who want to help can run a home node (`../home-node/`), one command on a Raspberry Pi or an old PC. It's the node only, without the website, and it never installs on a computer that has this server on it.
 

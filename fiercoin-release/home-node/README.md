@@ -37,7 +37,7 @@ The Pi needs about 200 MB of memory and very little disk space: the whole FierCo
 
 ## What it sets up
 
-- **Programs:** FierCoin 0.21.4.1, built to run on any 64-bit Linux from about 2021 on, for regular PCs (x86_64) and Raspberry Pis (ARM64). It checks the downloads against `bin/SHA256SUMS` before installing.
+- **Programs:** FierCoin 0.21.4.2, built to run on any 64-bit Linux from about 2021 on, for regular PCs (x86_64) and Raspberry Pis (ARM64). It checks the downloads against `bin/SHA256SUMS` before installing.
 - **Files:** the programs go in `/opt/fiercoin` and the blockchain in `/var/lib/fiercoin`. Everything runs as its own `fiercoin` user, as a service that starts with the computer.
 - **Settings:**
   - no wallet, so it holds no coins

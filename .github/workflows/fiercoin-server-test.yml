@@ -77,7 +77,9 @@ jobs:
           done
           test "$(cli getblockcount)" -gt 5000
           test "$(cli getblockhash 5000)" = d2b5156481532e868d93fa64484e5ac59d976b5cd1926fe06cee0545d0b85835
-          cli getnetworkinfo | grep '"subversion": "/FierCoinCore:0.21.4.1/"' >/dev/null
+          cli getnetworkinfo | grep '"subversion": "/FierCoinCore:0.21.4.2/"' >/dev/null
+          # The Explorer shows the node's version, so a server update can be checked from outside.
+          curl -fsS http://127.0.0.1:8080/api/status | tee /dev/stderr | grep -q '"version":"/FierCoinCore:0.21.4.2/"'
           # Two fake block headers, mined locally for this release's tests and never broadcast: a
           # different block 1,000 (a pinned height) and a fork at 4,500 (below the last pin).
           out=$(cli submitheader 000000204b1e35c16ee3f345d69e098a2ccc1d7e7c2b8b007af8c9b6aaddbdde6d6644ccbcdb4605d92e7f29b92e3a63a65a2cb3cd63e70100670e6f984c32ba6f47bef143c5136bffff0f1e3e420200 2>&1 || true); echo "$out"; grep -q checkpoint-mismatch <<<"$out"

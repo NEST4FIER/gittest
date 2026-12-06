@@ -391,10 +391,12 @@ HONEST WARNINGS
 TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
-FierCoin version:    0.21.4.1 (the PC wallet, the Android app, the server and home nodes)
+FierCoin version:    0.21.4.2 (the PC wallet, the server and home nodes)
+                     0.21.4.1 (the Android app)
 Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned: no other block
                      is accepted at those heights, and a node that has block 5,000 refuses
-                     any fork from before it
+                     any fork from before it. Since 0.21.4.2 a node also drops a fake
+                     branch it was given earlier as soon as it gets a pinned block
 Home nodes:          one command for Linux and Raspberry Pi (see RUN A NODE AT HOME)
 Algorithm:           Scrypt (N=1024, r=1, p=1), the same as Litecoin
 Block time:          2.5 minutes
