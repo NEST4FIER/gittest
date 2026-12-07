@@ -156,9 +156,22 @@ func (w *wrapAPI) registerPending(rw http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(rw, `{"ok":true}`)
 }
 
+func corsJSON(h http.HandlerFunc) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Access-Control-Allow-Origin", "*")
+		rw.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		rw.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			rw.WriteHeader(http.StatusNoContent)
+			return
+		}
+		h(rw, r)
+	}
+}
+
 func (s *server) addWrapAPI(mux *http.ServeMux) {
 	w := newWrapAPI()
-	mux.HandleFunc("/api/wrap/supply",   w.supply)
-	mux.HandleFunc("/api/wrap/custodian", w.custodian)
-	mux.HandleFunc("/api/wrap/pending",  w.registerPending)
+	mux.HandleFunc("/api/wrap/supply",    corsJSON(w.supply))
+	mux.HandleFunc("/api/wrap/custodian", corsJSON(w.custodian))
+	mux.HandleFunc("/api/wrap/pending",   corsJSON(w.registerPending))
 }
