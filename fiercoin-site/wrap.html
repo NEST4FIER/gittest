@@ -169,7 +169,7 @@ function drawQR(canvas, text) {
 /* ── State ─────────────────────────────────────────────────────── */
 const API  = "https://68-183-155-121.sslip.io";
 let   custodianAddr   = "";
-let   contractAddress = "";
+let   contractAddress = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0"; // deployed on BSC
 let   connectedWallet = "";
 let   wfircContract   = null;
 const WFIRC_ABI = [
@@ -333,6 +333,11 @@ function clearMsg(id) {
   el.className = "";
   el.textContent = "";
 }
+
+// Pre-fill from hardcoded address so the page is useful even if the API is unreachable
+document.getElementById("stat-contract").textContent =
+  contractAddress.slice(0,6) + "…" + contractAddress.slice(-4);
+document.getElementById("how-contract").textContent = contractAddress;
 
 loadInfo();
 </script>
