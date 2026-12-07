@@ -3,10 +3,10 @@ package main
 // wrap.go — /api/wrap/* endpoints for the Wrapped FierCoin (wFIERC) bridge.
 //
 // /api/wrap/custodian   – returns the FierCoin address users send FIRC to
-// /api/wrap/supply      – returns wFIERC total supply from Polygon (cached 60 s)
+// /api/wrap/supply      – returns wFIERC total supply from BSC (cached 60 s)
 // /api/wrap/pending     – POST: register { txid, evm_address } for the bridge
 //
-// WFIRC_CONTRACT_ADDRESS and POLYGON_RPC_URL are read from the environment.
+// WFIRC_CONTRACT_ADDRESS and BSC_RPC_URL are read from the environment.
 // If they are absent the endpoints return 503 so the wrap page can warn the user.
 
 import (
@@ -37,7 +37,7 @@ func newWrapAPI() *wrapAPI {
 	return &wrapAPI{
 		contractAddr:  os.Getenv("WFIRC_CONTRACT_ADDRESS"),
 		custodianAddr: os.Getenv("CUSTODIAN_FIRC_ADDR"),
-		polygonRPC:    getEnvOrDefault("POLYGON_RPC_URL", "https://polygon-rpc.com"),
+		polygonRPC:    getEnvOrDefault("BSC_RPC_URL", "https://bsc-dataseed.binance.org/"),
 		pending:       make(map[string]string),
 	}
 }
@@ -104,7 +104,7 @@ func (w *wrapAPI) supply(rw http.ResponseWriter, r *http.Request) {
 		var err error
 		sats, err = w.fetchTotalSupply()
 		if err != nil {
-			http.Error(rw, `{"error":"polygon rpc error"}`, http.StatusBadGateway)
+			http.Error(rw, `{"error":"bsc rpc error"}`, http.StatusBadGateway)
 			return
 		}
 		w.mu.Lock()
@@ -130,7 +130,7 @@ func (w *wrapAPI) custodian(rw http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(rw).Encode(map[string]string{
 		"fiercoin_address":  w.custodianAddr,
 		"contract_address": w.contractAddr,
-		"polygon_chain_id": "137",
+		"bsc_chain_id": "56",
 	})
 }
 

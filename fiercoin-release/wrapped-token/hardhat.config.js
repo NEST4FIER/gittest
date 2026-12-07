@@ -9,17 +9,17 @@ module.exports = {
   networks: {
     hardhat: {},
 
-    // Polygon mainnet (chain ID 137)
-    polygon: {
-      url:      process.env.POLYGON_RPC_URL || "https://polygon-rpc.com",
-      chainId:  137,
+    // BNB Smart Chain mainnet (chain ID 56)
+    bsc: {
+      url:      process.env.BSC_RPC_URL || "https://bsc-dataseed.binance.org/",
+      chainId:  56,
       accounts: process.env.DEPLOY_PRIVATE_KEY ? [process.env.DEPLOY_PRIVATE_KEY] : []
     },
 
-    // Polygon Mumbai testnet (chain ID 80001)
-    mumbai: {
-      url:      process.env.MUMBAI_RPC_URL || "https://rpc-mumbai.maticvigil.com",
-      chainId:  80001,
+    // BNB Smart Chain testnet (chain ID 97)
+    bscTestnet: {
+      url:      process.env.BSC_TESTNET_RPC_URL || "https://data-seed-prebsc-1-s1.binance.org:8545/",
+      chainId:  97,
       accounts: process.env.DEPLOY_PRIVATE_KEY ? [process.env.DEPLOY_PRIVATE_KEY] : []
     }
   }

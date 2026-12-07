@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """
-wFIERC Bridge — custodial bridge between FierCoin (FIRC) and Polygon (WFIRC ERC-20).
+wFIERC Bridge — custodial bridge between FierCoin (FIRC) and BNB Smart Chain (WFIRC ERC-20).
 
 Wrap flow:
   User sends FIRC to CUSTODIAN_FIRC_ADDR.
   Bridge polls fiercoind → sees deposit with >= CONFIRM_MIN confirmations.
-  Bridge calls WFIRC.mint(user_evm_addr, amount, from_firc) on Polygon.
+  Bridge calls WFIRC.mint(user_evm_addr, amount, from_firc) on BSC.
 
 Unwrap flow:
-  User calls WFIRC.burn(amount, dest_firc_addr) on Polygon.
-  Bridge polls Polygon logs → sees Unwrapped event.
+  User calls WFIRC.burn(amount, dest_firc_addr) on BSC.
+  Bridge polls BSC logs → sees Unwrapped event.
   Bridge calls fiercoind sendtoaddress dest_firc_addr amount.
 
 Configuration (all via environment variables):
   CUSTODIAN_FIRC_ADDR     FierCoin address that receives FIRC for wrapping
-  WFIRC_CONTRACT_ADDRESS  Deployed WFIRC contract address on Polygon
+  WFIRC_CONTRACT_ADDRESS  Deployed WFIRC contract address on BSC
   BRIDGE_EVM_KEY          Hex private key of the bridge's EVM wallet (MINTER_ROLE)
-  POLYGON_RPC_URL         Polygon JSON-RPC endpoint (default: https://polygon-rpc.com)
+  BSC_RPC_URL             BSC JSON-RPC endpoint (default: https://bsc-dataseed.binance.org/)
   FIERCOIN_RPC_URL        fiercoind JSON-RPC URL (default: http://127.0.0.1:29332)
   FIERCOIN_RPC_USER       fiercoind RPC username (default: fiercoin)
   FIERCOIN_RPC_PASS       fiercoind RPC password
@@ -159,7 +159,7 @@ def process_deposits(firc_rpc, wfirc, account, state, confirm_min):
                 if receipt.status != 1:
                     log.error("Mint tx failed: %s", txhash.hex())
                     continue
-                log.info("Minted — Polygon tx: %s", txhash.hex())
+                log.info("Minted — BSC tx: %s", txhash.hex())
             except Exception as exc:
                 log.error("Mint failed for %s: %s", txid, exc)
                 continue
@@ -220,7 +220,7 @@ def main():
     custodian   = os.environ.get("CUSTODIAN_FIRC_ADDR", "")
     contract_addr = os.environ.get("WFIRC_CONTRACT_ADDRESS", "")
     evm_key     = os.environ.get("BRIDGE_EVM_KEY", "")
-    polygon_rpc = os.environ.get("POLYGON_RPC_URL", "https://polygon-rpc.com")
+    polygon_rpc = os.environ.get("BSC_RPC_URL", "https://bsc-dataseed.binance.org/")
     firc_url    = os.environ.get("FIERCOIN_RPC_URL",  "http://127.0.0.1:29332")
     firc_user   = os.environ.get("FIERCOIN_RPC_USER", "fiercoin")
     firc_pass   = os.environ.get("FIERCOIN_RPC_PASS", "")
@@ -236,8 +236,8 @@ def main():
     w3 = Web3(Web3.HTTPProvider(polygon_rpc))
     w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
     if not w3.is_connected():
-        log.error("Cannot connect to Polygon RPC: %s", polygon_rpc); sys.exit(1)
-    log.info("Polygon connected — block %d", w3.eth.block_number)
+        log.error("Cannot connect to BSC RPC: %s", polygon_rpc); sys.exit(1)
+    log.info("BSC connected — block %d", w3.eth.block_number)
 
     wfirc = WFIRCContract(w3, contract_addr)
 
