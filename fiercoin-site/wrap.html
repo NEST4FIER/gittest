@@ -46,7 +46,7 @@
   <a href="about.html">About</a>
   <a href="accept.html">Accept</a>
   <a href="share.html">Share</a>
-  <a href="wrap.html" class="on">wFIERC</a>
+  <a href="wrap.html" class="on">Wrap</a>
 </div></nav>
 
 <div class="wrap" style="padding-top:24px;padding-bottom:40px;">
@@ -168,7 +168,7 @@ function drawQR(canvas, text) {
 <script>
 /* ── State ─────────────────────────────────────────────────────── */
 const API  = "https://68-183-155-121.sslip.io";
-let   custodianAddr   = "";
+let   custodianAddr   = "firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp"; // custodian FierCoin address
 let   contractAddress = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0"; // deployed on BSC
 let   connectedWallet = "";
 let   wfircContract   = null;
@@ -199,7 +199,7 @@ async function loadInfo() {
       contractAddress.slice(0,6) + "…" + contractAddress.slice(-4);
     document.getElementById("how-contract").textContent = contractAddress;
   } catch(e) {
-    showMsg("wrap-msg", "warn", "Bridge not yet configured on this server.");
+    // CORS or network — page still works with the hardcoded custodian address
   }
   try {
     const r = await fetch(API + "/api/wrap/supply");
