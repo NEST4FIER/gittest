@@ -30,13 +30,14 @@
 .msg.ok        { background:#1a2e1a; color:#66bb6a; }
 .msg.err       { background:#2e1a1a; color:#ef5350; }
 .msg.info      { background:#1a1e2e; color:#90caf9; }
-#qr-canvas     { display:block; margin:12px auto 0; border-radius:4px; }
+#qr-canvas     { display:flex; justify-content:center; margin:12px auto 0; border-radius:4px; }
 @media print {
   .top,.tabs-nav,nav.tabs { display:none; }
   body { background:#fff; color:#000; }
   .info-box { border:1px solid #ccc; }
 }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 <div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin</a><a class="pill" href="https://68-183-155-121.sslip.io/">Explorer</a></div></div>
@@ -91,7 +92,7 @@
           <b id="custodian-addr"></b>
           <small>Your wFIERC will arrive in &lt; 15 minutes (6 block confirmations &times; 2.5 min/block).</small>
         </div>
-        <canvas id="qr-canvas" width="200" height="200"></canvas>
+        <div id="qr-canvas"></div>
         <p style="font-size:13px;color:var(--muted);text-align:center;margin-top:8px;">Scan with any FierCoin wallet to pay</p>
       </div>
     </div>
@@ -146,22 +147,17 @@
   </section>
 </div>
 
-<!-- Minimal QR encoder (only used for the custodian address QR) -->
 <script>
-// Tiny canvas QR renderer — no external lib needed for a simple address QR.
-// We use a data URI for the fiercoin: payment link so the wallet can scan it.
-function drawQR(canvas, text) {
-  // This is a minimal placeholder; in production use qrcodejs or similar.
-  // For now we just show the address as large text on the canvas.
-  const ctx = canvas.getContext("2d");
-  const w = canvas.width, h = canvas.height;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#000";
-  ctx.font = "bold 11px monospace";
-  ctx.textAlign = "center";
-  const words = text.match(/.{1,20}/g) || [text];
-  words.forEach((line, i) => ctx.fillText(line, w/2, 24 + i*14));
+function drawQR(el, text) {
+  el.innerHTML = "";
+  new QRCode(el, {
+    text: text,
+    width: 200,
+    height: 200,
+    colorDark: "#000000",
+    colorLight: "#ffffff",
+    correctLevel: QRCode.CorrectLevel.L
+  });
 }
 </script>
 
