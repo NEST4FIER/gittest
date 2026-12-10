@@ -5,3 +5,7 @@ typechain-types/
 bridge-state.json
 wrap-pending.json
 .env
+bridge/*.lock
+bridge/fix_double_mint.progress.json*
+__pycache__/
+bridge-state.json.*
