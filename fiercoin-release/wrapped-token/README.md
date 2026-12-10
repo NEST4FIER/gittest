@@ -1,33 +1,45 @@
 # Wrapped FierCoin (wFIERC)
 
-A custodial 1:1 ERC-20 token on Polygon backed by native FierCoin (FIRC).  
-Similar in design to WBTC: a single custodian (you) holds the locked FIRC and a bridge service mints/burns the ERC-20 on demand.
+A custodial 1:1 BEP-20 token on BNB Smart Chain backed by native FierCoin (FIRC).
+Similar in design to WBTC: a single custodian (you) holds the locked FIRC and a bridge service mints and burns the token on demand.
+
+| Item | Value |
+|------|-------|
+| Contract | `0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0` on BNB Smart Chain (chain ID 56) |
+| Custodian FierCoin address | `firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp` |
+| Name / symbol / decimals | Wrapped FierCoin / WFIRC / 8 (same as FIRC) |
 
 ---
 
 ## Architecture
 
 ```
-WRAP  (FIRC → wFIERC)
-  User sends FIRC to custodian address
+WRAP  (FIRC → WFIRC)
+  User sends FIRC to the custodian address
+  The deposit txid is mapped to the user's EVM address in wrap-pending.json
         │
-  Bridge polls fiercoind listreceivedbyaddress
-        │  ≥6 confirmations
-  Bridge calls WFIRC.mint(evmAddr, amount) on Polygon
+  Bridge reads the deposit from fiercoind (gettransaction), ≥6 confirmations
         │
-  wFIERC arrives in MetaMask
+  Bridge saves the signed mint in its state file, then broadcasts it
+        │
+  WFIRC.mint(evmAddr, depositAmount, depositTxid) on BNB Smart Chain
+        │
+  WFIRC arrives in MetaMask
 
-UNWRAP (wFIERC → FIRC)
-  User calls WFIRC.burn(amount, fiercoinAddr) on Polygon
+UNWRAP (WFIRC → FIRC)
+  User calls WFIRC.burn(amount, fiercoinAddr)
         │
-  Unwrapped event emitted
+  Unwrapped event, final on BSC
         │
-  Bridge polls Polygon logs
+  Bridge scans logs in chunks and lists the burn as a payout due
         │
-  Bridge calls fiercoind sendtoaddress fiercoinAddr amount
+  You send the FIRC from the wallet that holds the custodian key
+  (change back to the custodian address), then run --mark-paid
         │
-  FIRC arrives in native wallet
+  FIRC arrives in the native wallet
 ```
+
+The custodian key never has to be on the bridge server.
 
 ---
 
@@ -36,51 +48,44 @@ UNWRAP (wFIERC → FIRC)
 ```
 wrapped-token/
   contracts/
-    WFIRC.sol          # ERC-20 + AccessControl (OpenZeppelin 5.x)
+    WFIRC.sol             # BEP-20 + AccessControl (OpenZeppelin 5.x)
   scripts/
-    deploy.js          # Hardhat deploy script
+    deploy.js             # Hardhat deploy script
   test/
-    wfirc.test.js      # 10 unit tests (all passing)
+    wfirc.test.js         # contract unit tests
   bridge/
-    bridge.py          # Python bridge service
+    bridge.py             # bridge service
+    fix_double_mint.py    # one-time repair after the December 2026 double mint
     requirements.txt
   hardhat.config.js
   package.json
-  README.md            # this file
+  README.md               # this file
 ```
 
 ---
 
 ## Smart Contract
 
-**`contracts/WFIRC.sol`**
-
-| Item | Value |
-|------|-------|
-| Name | Wrapped FierCoin |
-| Symbol | WFIRC |
-| Decimals | 8 (matches native FIRC) |
-| Network | Polygon mainnet (chain ID 137) |
-| Standard | ERC-20 + OpenZeppelin AccessControl |
-
 ### Roles
 
 | Role | Holder | Purpose |
 |------|--------|---------|
-| `DEFAULT_ADMIN_ROLE` | deployer (you) | Grant/revoke roles, change custodian address |
-| `MINTER_ROLE` | bridge EVM wallet | Call `mint()` |
+| `DEFAULT_ADMIN_ROLE` | owner account (kept in MetaMask, never on the server) | Grant and revoke roles, change the custodian address |
+| `MINTER_ROLE` | bridge wallet (its key is on the server) | Call `mint()` |
+
+Keep the two apart: if the server is ever compromised, the owner can still revoke the bridge wallet.
 
 ### Key Functions
 
 ```solidity
-// Bridge only: mint wFIERC after FIRC deposit is confirmed
+// Bridge only: mint WFIRC after a FIRC deposit is confirmed
 function mint(address to, uint256 amount, string calldata fromFirc)
     external onlyRole(MINTER_ROLE);
 
-// Anyone: burn their own wFIERC; triggers FIRC release
+// Anyone: burn their own WFIRC; the bridge then releases FIRC
 function burn(uint256 amount, string calldata destFiercoinAddr) external;
 
-// Admin: update custodian FierCoin address (informational)
+// Admin: update the custodian FierCoin address (informational)
 function setCustodianAddr(string calldata newAddr)
     external onlyRole(DEFAULT_ADMIN_ROLE);
 ```
@@ -92,133 +97,164 @@ event Wrapped(address indexed evmAddr, string fiercoinAddr, uint256 amount);
 event Unwrapped(address indexed evmAddr, string fiercoinAddr, uint256 amount);
 ```
 
+The bridge puts the FierCoin deposit txid in `Wrapped.fiercoinAddr`, so every mint can be matched to its deposit on-chain. (The first three mints, made by the old bridge, carry the custodian address there instead.)
+
 ---
 
-## Setup
+## Bridge
 
-### 1. Prerequisites
+### Safety rules
 
-- Node.js 18+, npm
-- Python 3.10+
-- A deployed FierCoin node (fiercoind) with RPC enabled
-- An EVM wallet with ≈1 MATIC for gas
+- **A deposit is minted at most once.** Each mint is saved to the state file, signed transaction included, before it is broadcast. After a crash or restart the bridge re-sends that same transaction (same nonce, so it can land only once) instead of minting again. If it is still not mined after 10 minutes, or BSC calls its gas price too low, the bridge signs the same mint again with the same nonce and a higher gas price (up to `MAX_GAS_PRICE`); only one of them can be mined. If the nonce was used and neither a receipt nor a `Wrapped` event sent with the bridge's key shows the mint, the bridge stops minting and logs `CHECK BY HAND`.
+- **The exact deposit is minted.** The amount comes from that transaction's outputs to the custodian address, not from the address's running total.
+- **Every mint is checked, before the bridge mints.** Each poll the bridge first reads every `Wrapped` event on the contract up to the newest final block and compares it with the mints it sent itself; it sends a mint only while that check is up to date. A mint from anywhere else means someone else can mint: it logs `WFIRC MINTED OUTSIDE THIS BRIDGE`, sends no more mints, and holds the payouts and refunds of burns after it until you deal with it (see *When something goes wrong*). Holds follow the order of the chain, whatever order the bridge or `--scan-tx` read the burns and mints in. A mint sent with the bridge's own key that is exactly the mint of a registered, confirmed deposit the state file has not recorded (an older backup of the state file was put back, or a second copy of the bridge ran) is recorded as the bridge's own, with a warning. A mint from any other key that is exactly the mint of a registered deposit, to the address it is registered to, records that deposit as minted, so it is never minted twice, and is reported as `MINT OUTSIDE THIS BRIDGE` (no WFIRC is left without FIRC, but that key can mint). One that names a deposit and its amount but goes to another address is treated as WFIRC without FIRC behind it, whoever sent it; the deposit is still minted to its registered address (unless you confirm with `--mint-is-deposit` that the address really is the depositor's). If fiercoind or BSC cannot answer while a mint is checked, the bridge reads it again next poll rather than guess.
+- **Never more WFIRC than FIRC.** The FIRC held for WFIRC is the custodian address's balance less deposits not yet minted. WFIRC supply plus everything owed for burns (every payout listed, whether due, being checked or on hold, and the refunds of burns that could not be paid out) must never be more than that. Payouts are released oldest burn first, and only while the FIRC held covers them; from the first one it does not cover, all later ones wait on hold with `DO NOT PAY`, so a later burn never jumps ahead of an earlier one. While the peg is short the bridge also logs `REFUSING to mint` / `PEG BROKEN` and sends no mints. Holds for this reason lift by themselves, oldest first, once the numbers add up again; so do holds because a payment may already have paid the burn, once that payment is recorded for another burn. Holds for any other reason wait for you, and their FIRC stays set aside.
+- **A payout is announced only once it is saved and checked.** Burns are recorded first, then checked against the peg and against the custodian address's payments when the scan has caught up, and only then logged as `PAYOUT DUE`. The payments are trusted only from a fiercoind that has caught up with the network: not syncing or rescanning, connected to at least one other FierCoin node, its newest block less than 6 hours old (with an older one, FierCoin Core asks only one of its peers for new blocks, and that peer may itself be behind), no connected node that said it had more blocks than fiercoind has until fiercoind has had that node's headers, and fiercoind started at least 10 minutes ago (`FIERCOIN_SETTLE_SECONDS`), because a server put back from a snapshot starts behind and would not see a payment made since. Until then nothing new is announced, and `--dry-run` says `fiercoind is not up to date` and marks payouts already due `NOT CHECKED … DO NOT PAY YET`. The mint check waits the same way before it calls a mint that names a deposit fiercoind does not know an outside mint. Once the payments can be checked again, the log says so.
+- **One bridge at a time.** The bridge holds a lock beside its state file; a second copy, or a state command while the bridge runs, stops with "Another bridge process is using …". If the state file cannot be saved, the bridge stops at once. A second copy with the same key but its own state file still does not mint a deposit twice: before each mint the bridge looks on BSC for a mint of that deposit, and while the bridge wallet has used nonces this bridge did not use itself, it sends no mint until its mint check has read every block those transactions can be in (the other copy's mint is then recorded as its own). It logs that the wallet sent transactions it did not send; if you did not send them and no second copy runs, the key is in someone else's hands.
+- **No state file, no start.** Without its state file the bridge would mint every past deposit again, so it refuses to run until you create one with `--init-state`, which records every deposit already confirmed as minted. `--init-state` refuses if a state file already exists, while fiercoind is syncing or rescanning, if its wallet does not watch the custodian address, if WFIRC exists but no deposits are found, or if WFIRC supply is more than the custodian address holds. Mints are checked from the block after the one where the state file was created.
+- **Burns are listed, not paid automatically.** Each final burn becomes a `PAYOUT DUE` line. Burns below `MIN_UNWRAP_SATS`, to invalid addresses, or with an unreadable address are recorded under `rejected_unwraps` and never retried; their FIRC stays set aside for a refund by hand until you record one (`--mark-refunded`) or decide against it (`--reject-payout`). Such a refund is held (`DO NOT REFUND`) when the burn comes after WFIRC minted outside the bridge. Burns under 0.001 FIRC are only counted. A burn naming the custodian address only destroys WFIRC; it is recorded too.
 
-### 2. Install Hardhat dependencies
-
-```bash
-cd fiercoin-release/wrapped-token
-npm install
-```
-
-### 3. Run unit tests (local Hardhat node)
-
-```bash
-npx hardhat test
-# 10 passing
-```
-
-### 4. Deploy to Polygon mainnet
-
-```bash
-export DEPLOY_PRIVATE_KEY=0x<your_deployer_key>
-export BRIDGE_EVM_ADDRESS=0x<bridge_minter_wallet>
-export CUSTODIAN_FIRC_ADDR=<fiercoin_custodian_address>
-export POLYGON_RPC_URL=https://polygon-rpc.com   # or Alchemy/QuickNode
-
-npx hardhat run scripts/deploy.js --network polygon
-# Prints: WFIRC deployed to: 0x...
-```
-
-> Save the printed contract address — you need it for the bridge and explorer.
-
-### 5. Install bridge dependencies
+### Install
 
 ```bash
 cd bridge
-pip install -r requirements.txt
+python3 -m venv /opt/bridge-venv
+/opt/bridge-venv/bin/pip install -r requirements.txt
 ```
 
-### 6. Run the bridge
+The FierCoin node needs a wallet watching the custodian address:
 
 ```bash
-export CUSTODIAN_FIRC_ADDR=<fiercoin_custodian_address>
-export WFIRC_CONTRACT_ADDRESS=0x<deployed_above>
-export BRIDGE_EVM_KEY=0x<bridge_minter_private_key>
-export FIERCOIN_RPC_URL=http://127.0.0.1:29332
-export FIERCOIN_RPC_USER=fiercoin
-export FIERCOIN_RPC_PASS=<rpcpassword_from_fiercoin.conf>
-# Optional:
-# export POLYGON_RPC_URL=https://polygon-rpc.com
-# export CONFIRM_MIN=6
-# export POLL_INTERVAL=30
-
-python3 bridge.py
+fiercoin-cli createwallet "bridge"
+fiercoin-cli importaddress firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp "" true
+echo 'wallet=bridge' >> ~/.fiercoin/fiercoin.conf
 ```
 
-#### Dry-run (no transactions)
+The bridge only watches that address. Keep the custodian key in your own wallet and pay burns from there.
 
-```bash
-python3 bridge.py --dry-run
-```
+### Configure
 
-### 7. Configure the explorer
-
-Add to your server's environment (or systemd unit):
-
-```
-WFIRC_CONTRACT_ADDRESS=0x...
-CUSTODIAN_FIRC_ADDR=<fiercoin_custodian_address>
-POLYGON_RPC_URL=https://polygon-rpc.com
-```
-
-The explorer exposes:
-
-| Endpoint | Description |
-|----------|-------------|
-| `GET /api/wrap/custodian` | Returns contract address + custodian FIRC address |
-| `GET /api/wrap/supply` | Returns wFIERC total supply (cached 60 s) |
-| `POST /api/wrap/pending` | Registers `{txid, evm_address}` for the bridge |
-
----
-
-## Environment Variables Reference
+Put the settings in `/etc/fiercoin-bridge.env` (mode 600):
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `CUSTODIAN_FIRC_ADDR` | Yes | — | FierCoin address users send FIRC to |
-| `WFIRC_CONTRACT_ADDRESS` | Yes | — | Deployed WFIRC address on Polygon |
-| `BRIDGE_EVM_KEY` | Yes (bridge) | — | Hex private key for the bridge's EVM wallet |
-| `POLYGON_RPC_URL` | No | `https://polygon-rpc.com` | Polygon JSON-RPC endpoint |
+| `WFIRC_CONTRACT_ADDRESS` | Yes | — | WFIRC contract on BNB Smart Chain |
+| `BRIDGE_EVM_KEY` | Yes | — | Private key of the bridge wallet (holds `MINTER_ROLE`) |
+| `BSC_RPC_URL` | No | `https://bsc-rpc.publicnode.com` | BSC JSON-RPC endpoint. It must answer `eth_getLogs`; the `bsc-dataseed` nodes do not |
+| `BSC_CHAIN_ID` | No | `56` | The bridge stops if the RPC is on another chain |
 | `FIERCOIN_RPC_URL` | No | `http://127.0.0.1:29332` | fiercoind RPC URL |
-| `FIERCOIN_RPC_USER` | No | `fiercoin` | fiercoind RPC username |
+| `FIERCOIN_WALLET` | No | — | fiercoind wallet that watches the custodian address (for example `bridge`). Needed when more than one wallet is loaded |
+| `FIERCOIN_RPC_USER` | No | `fiercoin` | fiercoind RPC user |
 | `FIERCOIN_RPC_PASS` | No | — | fiercoind RPC password |
-| `CONFIRM_MIN` | No | `6` | Confirmations before minting |
-| `POLL_INTERVAL` | No | `30` | Seconds between bridge polls |
-| `STATE_FILE` | No | `bridge-state.json` | Bridge state persistence file |
-| `PENDING_FILE` | No | `wrap-pending.json` | Txid→EVM address map (written by explorer) |
+| `CONFIRM_MIN` | No | `6` | FierCoin confirmations before minting |
+| `POLL_INTERVAL` | No | `30` | Seconds between polls |
+| `STATE_FILE` | No | `bridge-state.json` next to `bridge.py` | Bridge state |
+| `PENDING_FILE` | No | `wrap-pending.json` next to `bridge.py` | Deposit txid → EVM address map |
+| `MAX_LOG_RANGE` | No | `2000` | Most BSC blocks per `eth_getLogs` call |
+| `UNWRAP_CONFIRMATIONS` | No | `15` | BSC blocks behind the head treated as final when the RPC has no `finalized` tag |
+| `MIN_UNWRAP_SATS` | No | `10000000` | Smallest burn listed for payout (0.1 FIRC) |
+| `MAX_GAS_PRICE` | No | `5000000000` | Highest gas price, in wei (5 gwei), a stuck mint is signed again with |
+| `FIERCOIN_SETTLE_SECONDS` | No | `600` | Seconds since fiercoind started before the bridge trusts its list of the custodian address's payments |
+| `FIERCOIN_MIN_PEERS` | No | `1` | Other FierCoin nodes fiercoind must be connected to before the bridge trusts that list. Leave it at 1 on the real server (your own FierCoin wallet, on a PC or phone, counts as one); `0` is only for a private test network |
 
----
+### Run
 
-## Security Notes
+```bash
+B=/opt/fiercoin-bridge/bridge.py
+PY=/opt/bridge-venv/bin/python3
 
-- **Never commit `BRIDGE_EVM_KEY`** — load it from an env var or secrets manager only.
-- The bridge wallet needs only MINTER_ROLE; it never holds user funds.
-- The custodian FierCoin wallet holds all locked FIRC — back it up and keep it offline when not in use.
-- This is a **centralised, custodial** bridge. Users trust the operator not to abscond with locked FIRC.
+# once: create the state file. Every deposit already confirmed is recorded as minted,
+# and the burn scan starts at the current block.
+$PY $B --env-file /etc/fiercoin-bridge.env --init-state
 
----
+# check everything without sending: supply, custody, peg, deposits waiting, payouts due
+$PY $B --env-file /etc/fiercoin-bridge.env --dry-run
+```
 
-## Systemd Example
+State commands (stop the bridge first; they refuse while it runs):
+
+| Command | Use |
+|---------|-----|
+| `--mark-processed <firc_txid>` | Record a deposit as already minted (for example after `CHECK BY HAND`, when BscScan shows the mint succeeded) |
+| `--mint-is-deposit <bsc_tx>` | When a `WFIRC MINTED OUTSIDE THIS BRIDGE` alert says that mint names a deposit but went to another address, and that address really is the depositor's (you changed the registration, or put back an older state file): record that one mint as the deposit's. Refused if the deposit is already recorded as minted, or while the bridge's own mint of it is on its way |
+| `--unmark <firc_txid>` | Let the bridge mint a deposit that `--init-state` recorded as minted but never was. Refused if the bridge itself minted it, if it was minted outside the bridge, or if a mint of it (to any address) is in the BSC logs of the last day and a half. Also undoes `--record-topup` of a transaction that turns out to be a user's deposit, once it is registered |
+| `--drop-inflight <firc_txid>` | After `CHECK BY HAND`, when BscScan shows the mint never happened or failed. Refused while the mint can still be mined, if it was mined successfully, or if its `Wrapped` event is found. When the BSC node will not say what happened (PublicNode's 403), add `--checked-bscscan` once you have looked up every transaction the message names on BscScan and none of them is there, or all show Fail |
+| `--record-topup <firc_txid>` | Record FIRC you sent to the custodian address yourself (to cover a shortfall), so it backs WFIRC and payouts and is never taken for a deposit. Refused for a registered user deposit; if a recorded top-up is registered later, the bridge says so every hour |
+| `--scan-tx <bsc_tx>` | Read the WFIRC burns and mints in BSC transactions, as the burn scan would. Give several in one command (`--scan-tx H1 --scan-tx H2 …`); they are read in chain order. For a burn scan gap (see below); the bridge recognises its own mints |
+| `--mark-paid <burn> <firc_txid>` | Record the payout you made for a burn listed as `PAYOUT DUE`. The FierCoin transaction must be in a block and send that burn's amount (up to 0.01 FIRC less, for the fee) to its address. If one payment covers several burns to the same address, name them all in one command: `--mark-paid B1 TX --mark-paid B2 TX`. Refused for a payment that reached the custodian address's wallet before the burn was made, and while BSC does not say when the burn was made (wait a minute and run it again). If fiercoind does not know the payment yet, it says `Do NOT pay again`: wait until fiercoind has caught up and run it again. If the payment took more from the custodian address than the burns (fee added on top), or sent change somewhere other than the custodian address, it says how much FIRC to put back. If another payment to that address with nothing recorded may already have paid the burn, it says `may now be paid twice` |
+| `--mark-refunded <burn> <firc_txid>` | Record the refund you paid, from the custodian address to one address, for a burn that could not be paid out. Refused while that refund is on hold, and for a payment that matches a listed payout (use `--mark-paid` for that) |
+| `--reject-payout <burn>` | Record that a listed payout will not be paid (for example a burn of WFIRC minted outside the bridge); it moves to `rejected_unwraps`. For a burn that could not be paid out: you will not refund it, so its FIRC is no longer set aside |
+| `--release-hold <burn>` | List a payout that is on hold as due. Refused unless the FIRC held covers it with every other listed payout set aside, and while the custodian address's payments cannot be listed (it is checked against them before it is announced; if a payment already paid it, it is held again with `may already have paid this burn`). For a payout held because a payment may already have paid it: you say none of the payments it names did, and they are not counted as its payment again. For a payout held because of WFIRC minted outside the bridge: it is held again only for an outside mint found after your release. For a refund on hold: lets you record it with `--mark-refunded` |
+| `--ack-unbacked <bsc_tx>` | Close a `WFIRC MINTED OUTSIDE THIS BRIDGE` alert. Refused while that mint's sender still has the minter role (a mint through a contract also needs `--checked-bscscan`), while the WFIRC supply plus everything owed is more than the FIRC held, and while the WFIRC it minted is still out there with nothing done about it since (see step 4 below). Mints resume; payouts held because of it still wait for your `--release-hold` or `--reject-payout` |
+| `--use-spare` | With `--ack-unbacked`: let FIRC that was already spare back WFIRC minted outside the bridge that is still out there |
+| `--nonces-checked` | With `--checked-bscscan`, after the bridge says the bridge wallet used nonces it did not use while the burn scan skipped blocks: you checked those transactions on BscScan and `--scan-tx`'d every mint among them |
+| `--move-burn-scan oldest` | After a long stop (*Burn scan gap*): move the burn scan to the oldest block BSC nodes still keep, so the bridge reads everything from there itself. Needs `--checked-bscscan`. `--move-burn-scan <block>` moves it back; it never moves it forward past `oldest` |
+| `--unwrap-start-block <block>` | For a state file that has no burn-scan position yet: where to start |
+| `--checked-bscscan` | With `--drop-inflight`, `--ack-unbacked` or `--move-burn-scan`: you checked on BscScan what the message asked |
+
+Each state command validates everything first and saves before it prints what it did; if one part fails (fiercoind or BSC not answering included), it prints why and nothing is changed.
+
+### Paying a burn
+
+1. The log says `PAYOUT DUE: send X FIRC to <address> for burn <burn> ...`.
+2. From the wallet that holds the custodian key, send X FIRC to that address with **"Subtract fee from amount"** ticked, so the custodian address goes down by exactly X. Change must go back to the custodian address.
+3. Wait until the payment has one confirmation, then stop the bridge and run `--mark-paid <burn> <firc_txid>`, and start the bridge again. If it says fiercoind does not know the payment, do **not** pay again: the bridge's fiercoind has not seen it yet. Wait a few minutes and run it again.
+
+Between the payment and `--mark-paid` the custodian address is X lower while the payout is still listed, so the bridge pauses mints and holds new payouts for those few minutes, and it holds that payout (and any other listed for the same address that the payment could cover) with `DO NOT PAY … may already have paid this burn`, naming your payment and the command that records it. Those holds lift by themselves once `--mark-paid` records it. If the fee was added on top instead, the custodian address is short by the fee for good: `--mark-paid` says so, and the fix is to send that much FIRC to the custodian address from another wallet and record it with `--record-topup <firc_txid>` once it has 6 confirmations.
+
+Refunds work the same way for a burn that could not be paid out (wrong address, below the minimum): pay it from the custodian address to the address the user gives you, fee taken from the amount, then `--mark-refunded <burn> <firc_txid>`.
+
+### When something goes wrong
+
+| Message | Meaning | What to do |
+|---------|---------|------------|
+| `WFIRC MINTED OUTSIDE THIS BRIDGE` | Someone other than this bridge minted WFIRC: another key has the minter role. No mints are sent, and payouts and refunds of burns after it are held | See *An outside mint, step by step* below |
+| `MINT OUTSIDE THIS BRIDGE: … minted deposit … exactly` | Another key (or an earlier or copied bridge key) minted a registered deposit. That deposit is recorded as minted, so no WFIRC is left without FIRC, but that key can mint. No mints are sent | Steps 2 and 4 of *An outside mint, step by step* |
+| `DO NOT PAY` / `DO NOT REFUND` | That payout or refund is on hold. Each line shows who burned it | Do not pay it. Holds for the peg lift by themselves, and so do holds because a payment may already have paid it, once that payment is recorded for another burn; others need your `--release-hold` or `--reject-payout` (each line says which) |
+| `PEG BROKEN` / `REFUSING to mint` | WFIRC supply plus everything owed for burns is more than the FIRC held | If you just paid a burn, run `--mark-paid`. If a payout or refund was paid with the fee on top, or its change went to another address, put that much FIRC back and `--record-topup`. Otherwise stop and find out why before paying anything |
+| `CHECK BY HAND` | A mint's nonce was used but the mint cannot be confirmed | Follow the message: look up every transaction it names on BscScan, then `--mark-processed` (any of them shows Success) or `--drop-inflight` (none is there, or all show Fail) |
+| `Burn scanning is paused` | The bridge was stopped longer than BSC keeps logs; no mints are sent and no payouts listed | See *Burn scan gap* below |
+| `Found a mint of deposit … by this bridge's key that the state file did not record` | An older backup of the state file was put back, or a second copy of the bridge ran | Nothing to undo: that deposit is recorded as minted. Make sure only one bridge runs |
+| `The bridge wallet … sent … transaction(s) that this bridge did not send` | Something else used the bridge key: you (moving BNB), a second copy of the bridge, or someone who has the key. Mints waited until the mint check had read those blocks | If it was not you and no second copy runs, treat the key as stolen: step 2 of *An outside mint, step by step* |
+| `The bridge wallet … has used nonces … and the burn scan skipped BSC blocks …` | Something sent with the bridge key while blocks were skipped (an older state file was put back, then *Burn scan gap*), so a mint among those transactions might never be read. No mints are sent | On BscScan, open the bridge wallet and look at the transactions with those nonces. Any you did not send, from a copy of the bridge or an older state file, mean the key is stolen: ask for help. `--scan-tx` every mint among them; if BSC no longer gives one's details, `--mark-processed` its deposit only if it minted that deposit's exact amount to its registered address, otherwise ask for help. Then `--nonces-checked --checked-bscscan` |
+| `DO NOT PAY … may already have paid this burn` | A payment from the custodian address to that address, made around or after the burn, has no payout or refund recorded with it, and its amount is this burn's (or this burn's and other listed burns' to the same address together): you have just paid it and not run `--mark-paid` yet, or an older state file was put back. Payouts already announced as due are held too | Run the `--mark-paid` command the line gives for the payment that paid this burn (a payment that paid several burns names them all). The hold lifts by itself once the payments it names are recorded for other burns. Only if none of them paid it: `--release-hold <burn>` |
+| `fiercoind is not up to date: …` / `Payout due, but NOT CHECKED … DO NOT PAY YET` | fiercoind may not have seen every payment from the custodian address yet, so a burn already paid could look unpaid. The line says why: still syncing or rescanning; not connected to another FierCoin node; its newest block is hours old; a connected node had more blocks; or it started less than 10 minutes ago (after a restart, or a server put back from a snapshot). Nothing new is announced until it has caught up | Do not pay anything yet; the bridge goes on by itself once fiercoind has caught up, checks the payouts again (any already paid are held with `may already have paid this burn`) and logs that the payments can be checked again. Not connected: open your FierCoin wallet on your PC or phone, which connects to this server. Newest block hours old: someone has to mine; check that `fiercoin-keeper` runs (`rm /var/lib/fiercoin/keeper.off`). A connected node had more blocks: wait a few minutes; if it stays for hours, that node may be on another chain: `fiercoin-cli disconnectnode <its address>` |
+| `Could not list the custodian address's payments` | fiercoind's wallet did not answer `listtransactions` (it is busy or restarting, or its RPC settings do not allow that call), or it is not up to date (the line says why). No new payout is announced until it answers, because a payout might already have been paid, and payouts already due must not be paid until then either | Check that fiercoind is running and synced, and that `fiercoin-cli -rpcwallet=bridge listtransactions "*" 10 0 true` works with the bridge's RPC user; the bridge goes on by itself once it does |
+| `fiercoind's wallet does not know FierCoin tx … Do NOT pay again` (from `--mark-paid`) | The txid was mistyped, or the bridge's fiercoind has not seen that payment yet (it is behind, or the payment has not reached it) | Do not pay again. Check that you copied the txid your wallet shows. Then wait until your wallet shows the payment with a confirmation and fiercoind has caught up, and run the same command again. If the payment was not sent from the custodian address, ask for help |
+| `BSC did not say when burn … was made` (from `--mark-paid`) | BSC did not answer for the burn's block, and the payment is older than the moment the bridge recorded the burn, so the bridge cannot check that it came after the burn (a payment made after that moment is accepted without BSC's answer) | Wait a minute and run the same command again |
+| `may now be paid twice` (from `--mark-paid`) | Another payment to that address, with nothing recorded, could also have paid the burn you just recorded | If it did, ask the owner of that address to send the extra back; if it paid another burn, record it for that one |
+| `… registered for minting …, but you recorded it as FIRC you added` | A user's deposit was recorded with `--record-topup` by mistake | Stop the bridge and `--unmark` it; the bridge then mints it |
+
+#### An outside mint, step by step
+
+1. Do not pay or refund anything. Run `--dry-run`: it lists the outside mint (its sender, the address the WFIRC went to, and its FierCoin text) and every held payout and refund with the address that burned it. Burns after the mint are held; burns by the address the WFIRC went to, or by its sender, are marked and always stay on hold for you.
+2. In MetaMask, from the owner account, revoke `MINTER_ROLE` from the sender named in the message. If the mint went through a contract, the bridge cannot tell which contract holds the role: on BscScan, open the WFIRC contract's *Events* and check that the minter role was taken back (`RoleRevoked`) from every account it was given to (`RoleGranted`), except the bridge wallet; the ack then needs `--checked-bscscan`. If the sender is the bridge wallet itself, treat its key as stolen: make a new bridge key, give it the minter role, revoke the old one and put the new key in the settings first. (Only when the message says the mint was exactly the mint of a deposit, and you are sure it came from an older copy of the state file or a second copy of the bridge, you may instead add `--checked-bscscan` to the ack.)
+3. Decide each held payout and refund. `--reject-payout` the burns of the WFIRC that was minted outside the bridge (for a refund, that declines it); `--release-hold` the ones you will pay (refused while the FIRC held does not cover them with everything else set aside).
+4. `--ack-unbacked <bsc_tx>` closes the alert. It is refused while the WFIRC supply plus everything owed is more than the FIRC held, and while the WFIRC minted outside the bridge has not been made up for since: by burns after it that you rejected or declined, burns that destroyed WFIRC, or FIRC you added after it was found (`--record-topup`). Each of these counts once, shared out between the outside mints so that as much as possible is made up for. If the custodian address already holds enough spare FIRC, `--use-spare` lets that spare back it instead. Either way, whoever holds that WFIRC can then redeem it for FIRC.
+
+A mint outside the bridge that minted a registered deposit exactly needs only steps 2 and 4: the deposit is already recorded as minted, and nothing has to be made up for.
+
+#### Burn scan gap
+
+Public BSC nodes keep event logs for about two and a half days and receipts about as long. If the bridge was stopped for more than about a day and a half, the burn scan pauses (no mints, no new payouts) because it cannot read the blocks it missed. Within the next day:
+
+1. Stop the bridge. On BscScan, open the WFIRC token page, tab *Transfers*. Every transfer from `0x0000…0000` is a mint (the bridge's own mints included) and every transfer to `0x0000…0000` is a burn. Copy the transaction hash of each one since the block named in the message (the burn scan's position; after an older state file was put back, that can be well before the bridge last stopped) until now, and run `--scan-tx` once with all of them: `--scan-tx <hash 1> --scan-tx <hash 2> …`. The order does not matter; they are read in chain order, and the bridge recognises its own mints.
+2. Run `--move-burn-scan oldest --checked-bscscan`. The burn scan moves to the oldest block BSC nodes still keep (about 35 hours back), so the bridge itself reads everything from there on, including anything that happened after your BscScan list.
+3. Start the bridge within about two hours. The payouts found are checked against the peg like any other.
+
+If BSC no longer gives the details of a transaction (`--scan-tx` says so), ask for help.
+
+Then run it under systemd:
 
 ```ini
 [Unit]
-Description=wFIERC Bridge
-After=fiercoin.service
+Description=WFIRC Bridge (FierCoin ↔ BSC)
+After=network-online.target
 
 [Service]
-User=fiercoin
-EnvironmentFile=/etc/fiercoin/bridge.env
-ExecStart=/usr/bin/python3 /opt/fiercoin/wrapped-token/bridge/bridge.py
+EnvironmentFile=/etc/fiercoin-bridge.env
+ExecStart=/opt/bridge-venv/bin/python3 /opt/fiercoin-bridge/bridge.py
 Restart=on-failure
 RestartSec=10
 
@@ -226,4 +262,77 @@ RestartSec=10
 WantedBy=multi-user.target
 ```
 
-Create `/etc/fiercoin/bridge.env` (mode 600) with the env vars above.
+At start-up the log shows the state file path, the bridge address, the WFIRC supply, the custodian balance and `Peg OK` (or `PEG BROKEN`).
+
+### State file
+
+`bridge-state.json` holds:
+
+| Key | Meaning |
+|-----|---------|
+| `processed_txids` | Deposits already minted (and FIRC you added, which is never minted) |
+| `inflight_mints` | Mints broadcast but not yet confirmed, with their signed transactions (`old_txs`: earlier signings of the same mint, same nonce) |
+| `bridge_mint_txs` | BSC transactions of the mints this bridge made (the mint check compares every `Wrapped` event with these) |
+| `mint_tx_of` | For each deposit, the BSC transaction of this bridge's mint of it |
+| `mint_watch_from` | First BSC block whose mints are checked (the block after the one where the state file was created) |
+| `unbacked_mints` | Mints this bridge did not make, with their sender, the contract they went through (`via`), their FierCoin text, `deposit` when one was exactly the mint of a registered deposit, and `claims` when one names a deposit but went to another address (until `--mint-is-deposit`); `acked` once you have dealt with them |
+| `recent_mints` | Block and amount of recent mints, for the peg check |
+| `last_unwrap_block` | Next BSC block to scan for burns |
+| `payouts_due` | Burns waiting to be paid (`<bsc tx>:<log index>` → address, amount, who burned it and `status`: `new` while being checked, `due` once announced, `hold` = do not pay, with the reason; `paid_by` lists the payments that may already have paid it, `sends_checked` those you said did not, `burn_time` when the burn was made, `released_with` the outside mints already known when you released it from a hold) |
+| `paid_unwraps` | Burns you have paid, with the FierCoin txid |
+| `rejected_unwraps` | Burns of real WFIRC that will not be paid out (too small, invalid or unreadable address, rejected by you, or naming the custodian address: `destroyed`); `refund_owed` while their FIRC is set aside for a refund, `hold` while that refund is on hold |
+| `topups` | FIRC you added to the custodian address (`--record-topup`). Here and in `rejected_unwraps`, `made_up_sats` is how much of it an `--ack-unbacked` has used to make up for a mint outside the bridge |
+| `small_burns` | Count and total of zero and tiny burns, which are not recorded one by one |
+| `nonce_floors` | For each bridge-wallet address, the next nonce this bridge expects it to use (`--init-state` records it), and in `nonce_floor_blocks` the BSC block when that was last known to be right. A node behind it is waited out; a wallet ahead of it sent transactions this bridge did not send |
+| `scan_jumps` | Every forward `--move-burn-scan`: blocks the burn scan never read |
+| `burn_keys` | How burns are keyed (`tx:logIndex`). State files from earlier versions with burn records are refused |
+
+Back it up. If it is ever lost, `--init-state` recreates it and records every confirmed deposit as minted, but payouts still owed are lost with it. If an older backup is put back (or the whole server is put back from a snapshot, which also puts fiercoind behind the network), the bridge waits until fiercoind has caught up before it checks or announces any payout or judges a mint, and then it recognises the mints it made since then by their deposit txid before it mints anything, and it holds every listed payout, even one already due, that payments from the custodian address made around or after its burn, with nothing recorded, already seem to cover: record the payment that paid it with `--mark-paid` (only payments that really paid that burn; see `DO NOT PAY … may already have paid this burn`). After a whole server is put back, also look, before you pay any payout it lists, in the history of the wallet you pay from for a payment to that address made after the snapshot: if there is one, record it with `--mark-paid` instead of paying again. If the bridge is stopped longer than about a day and a half, see *Burn scan gap*.
+
+**PublicNode note.** `bsc-rpc.publicnode.com` answers HTTP 403 when asked about a transaction it does not have (not mined yet, never sent, or older than about two days). The bridge treats that as "no answer": it waits, and `--drop-inflight` asks you to check BscScan instead of guessing.
+
+---
+
+## Explorer
+
+The explorer serves:
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /api/wrap/custodian` | Contract address and custodian FIRC address |
+| `GET /api/wrap/supply` | WFIRC total supply (cached 60 s) |
+| `POST /api/wrap/pending` | Registers `{txid, evm_address}` (kept in memory only for now; the bridge does not see it yet) |
+
+---
+
+## Deploying the contract
+
+```bash
+cd fiercoin-release/wrapped-token
+npm install
+npx hardhat test
+
+export DEPLOY_PRIVATE_KEY=0x<owner_key>
+export BRIDGE_EVM_ADDRESS=0x<bridge_wallet>
+export CUSTODIAN_FIRC_ADDR=<fiercoin_custodian_address>
+npx hardhat run scripts/deploy.js --network bsc
+```
+
+---
+
+## Security Notes
+
+- Never commit `BRIDGE_EVM_KEY`, and never show it on screen. If it is ever seen, rotate it: grant `MINTER_ROLE` to a new wallet from the owner account, then revoke the old one.
+- The bridge wallet holds only `MINTER_ROLE` and a little BNB for gas. The owner account holds `DEFAULT_ADMIN_ROLE` and stays in MetaMask.
+- The custodian FierCoin wallet holds all locked FIRC. Back it up and keep it offline when not in use.
+- This is a **centralised, custodial** bridge. Users trust the operator not to abscond with locked FIRC.
+
+---
+
+## December 2026 double mint
+
+The first bridge saved its state only at the end of each poll, after an `eth_getLogs` call from block 1 that public BSC nodes always refuse. Its state never reached disk, so every restart minted deposit `64083ac4…dae0cb1` (776 FIRC) again: three mints, 2,328 WFIRC for 776 FIRC. It would also have minted the custodian address's running total for each later deposit.
+
+`bridge.py` now has the safety rules above, and `fix_double_mint.py` burns the 1,552 unbacked WFIRC, moves the real 776 to the owner account, and removes every role from the old bridge account, whose key had been shown in console screenshots. The script first sends 0.0001 BNB to the new owner address so you can confirm in MetaMask that it is yours, saves its progress beside itself so a re-run continues with the same owner, and stops if anyone else uses the old key — at start-up, after you type `yes`, before and while each of its transactions is sent, and in its final check. It counts one of its own transactions as done only once BSC has marked its block final, checked by following block hashes back from the newest block BSC calls final (never by asking a node what block is at a given height, so a node that cannot answer, or that is still on a losing fork, never counts), and its final check counts only transactions shown final that way. It counts the old account's transactions as of a block BSC made final a few seconds after the final check began, asked for by its hash, so a node that is behind cannot hide a transaction sent right after the script's last one; it prints `ALL CHECKS PASSED` only then. If BSC is slow to mark a block final, it stops with `… is in a block …, but BSC has not marked that block final` or `NOT FINISHED`: wait a few minutes and run it again, within two hours. If a transaction of an earlier run was never shown final and is now more than about 2.5 hours back, it says `NOT FINISHED: … too far back`: do not start the bridge; ask for help. (For the helper: open each listed transaction on BscScan. If each shows Success, sent from the old account with the nonce the progress file gives for it, and the old account has no other transaction from nonce 6 on, add those hashes to `seen_mined` in the progress file and run the script again.) If you paste a private key at any of its questions other than the hidden key prompt, it clears the screen and the scrollback and stops.
+
+The three December mints are older than the state file, so the mint check does not report them.
