@@ -52,6 +52,7 @@ GRANT_GAS      = 150_000
 HERE           = os.path.dirname(os.path.abspath(__file__))
 LONG_HEX_RE    = re.compile(r"[0-9a-fA-F]{60,}")   # a private key (64), or a transaction hash, in whatever was pasted
 HASH_RE        = re.compile(r"0x[0-9a-f]{64}")
+FINAL_WALK_LIMIT = 20_000          # BSC blocks (about 2.5 hours) the script goes back at most to show one is final
 
 ABI = [
     {"name": "totalSupply", "type": "function", "stateMutability": "view",
@@ -97,6 +98,11 @@ def bnb(wei):
 def grouped(addr):
     body = addr[2:]
     return "0x " + " ".join(body[i:i + 4] for i in range(0, 40, 4))
+
+
+def hex_text(h):
+    """A hash as lower-case 0x text, whether web3 gave it as bytes or as text."""
+    return (h if isinstance(h, str) else Web3.to_hex(h)).lower()
 
 
 def read_env_value(path, key):
@@ -272,6 +278,11 @@ class Chain:
         self.progress = progress
         self.old = old
         self.old_nonce = old_nonce
+        # BSC's final chain as far as this run has followed it: height -> (hash, parent hash), for every height from
+        # final_lo to final_hi. Each was reached from a block BSC called final by following parent hashes, so each is
+        # final; what a node says is at a given height is never taken.
+        self.final_chain, self.final_lo, self.final_hi = {}, None, None
+        self.too_far_back = set()  # heights not checked: more than FINAL_WALK_LIMIT blocks below what was followed
 
     def link(self, txhash):
         h = txhash if isinstance(txhash, str) else Web3.to_hex(txhash)  # a hash saved in the progress file is text
@@ -296,25 +307,33 @@ class Chain:
             return ("missing", None) if not_found_403(exc) else ("unknown", exc)
         return ("mined" if tx.get("blockNumber") is not None else "pending"), tx
 
-    def unexplained_nonces(self, who, first_nonce):
-        """(nonces the account has used since first_nonce that none of this script's mined transactions explain,
-        whether some lookups went unanswered). Anything unexplained is looked at again twice, 5 s apart, before it
-        is reported, because a lagging or rate-limiting node can hide a transaction for a moment."""
+    def unexplained_nonces(self, who, first_nonce, final_only=False):
+        """(nonces the account has used since first_nonce that none of this script's transactions explain, whether some
+        lookups went unanswered). A transaction of this script explains its nonce once its block is shown to be final;
+        it is then remembered, so a much later run still knows that nonce was used by this script. With
+        final_only=False (checks in the middle of a run) one that is only in a block counts too, so a block that is
+        slow to become final is not taken for someone else's transaction; the final check counts only final ones.
+        Anything unexplained is looked at again twice, 5 s apart, before it is reported, because a lagging or
+        rate-limiting node can hide a transaction for a moment."""
+        data = self.progress.data
         for attempt in range(3):
             ours, unsure = set(), False
             fin = self.final_block()
-            for h in set(self.progress.data["old_txs"]):
+            for h in set(data["old_txs"]):
+                if h in data["seen_mined"] and h in data["tx_nonce"]:
+                    # shown final when it was remembered, so no reorganisation can swap it any more
+                    ours.add(data["tx_nonce"][h])
+                    continue
                 state, tx = self.lookup(h)
                 if state == "mined" and tx["from"] == who:
-                    ours.add(tx["nonce"])
-                    if self.is_final(tx["blockNumber"], tx.get("blockHash"), fin):
-                        # its block is final, so no reorganisation can swap it: a much later run, when BSC no
-                        # longer answers for it, still knows this nonce was used by this script
+                    final = self.is_final(tx["blockNumber"], tx.get("blockHash"), fin)
+                    if final:
                         self.remember_mined(h, tx["nonce"])
-                elif (state == "missing" and h in self.progress.data["seen_mined"]
-                      and h in self.progress.data["tx_nonce"]):
-                    # this script saw it mined earlier; the node has since stopped answering for old transactions
-                    ours.add(self.progress.data["tx_nonce"][h])
+                        ours.add(tx["nonce"])
+                    elif not final_only:
+                        ours.add(tx["nonce"])
+                    elif final is None:
+                        unsure = True
                 elif state == "unknown":
                     unsure = True
             missing = sorted(set(range(first_nonce, self.w3.eth.get_transaction_count(who, "latest"))) - ours)
@@ -368,34 +387,95 @@ class Chain:
         return latest
 
     def final_block(self):
-        """The newest final BSC block; if the node will not say, the block 15 below its newest one (as the bridge
-        does); None if neither can be read, and then nothing counts as final."""
+        """The newest block BSC calls final, or None when it does not answer: then nothing new counts as final this
+        time, and the next look asks again. No block asked for by its number ever stands in for it."""
         try:
             return self.w3.eth.get_block("finalized")
         except Exception:
+            return None
+
+    def block_by_hash(self, block_hash):
+        """The block with this hash, or None. Every node that has it gives the same block, so a failed answer (a node
+        that is behind, or busy) is simply asked again."""
+        for attempt in range(4):
             try:
-                return self.w3.eth.get_block(self.w3.eth.block_number - 15)
+                b = self.w3.eth.get_block(block_hash)
+                if hex_text(b["hash"]) == hex_text(block_hash):
+                    return b
             except Exception:
-                return None
+                pass
+            if attempt < 3:
+                time.sleep(0.5 * (attempt + 1))
+        return None
+
+    def forget_final_chain(self):
+        self.final_chain, self.final_lo, self.final_hi = {}, None, None
+
+    def follow_final_up(self, fin):
+        """Follows the final chain from the final block `fin` down to the part already followed, and joins the two.
+        False when BSC did not answer, or when they do not join: two answers about what is final disagree, which BSC
+        cannot do, so one was wrong and nothing followed so far is kept."""
+        top = fin["number"]
+        if self.final_chain and top - self.final_hi > FINAL_WALK_LIMIT:
+            self.forget_final_chain()  # too far apart to join: start again from this final block
+        if not self.final_chain:
+            self.final_chain = {top: (hex_text(fin["hash"]), hex_text(fin["parentHash"]))}
+            self.final_lo = self.final_hi = top
+            return True
+        found = [(top, hex_text(fin["hash"]), hex_text(fin["parentHash"]))]
+        while found[-1][0] > self.final_hi + 1:
+            b = self.block_by_hash(found[-1][2])
+            if b is None or b["number"] != found[-1][0] - 1:
+                return False
+            found.append((b["number"], hex_text(b["hash"]), hex_text(b["parentHash"])))
+        if found[-1][2] != self.final_chain[self.final_hi][0]:
+            self.forget_final_chain()
+            return False
+        for n, h, parent in found:
+            self.final_chain[n] = (h, parent)
+        self.final_hi = top
+        return True
+
+    def follow_final_down(self, number):
+        """Follows the final chain down from the lowest block followed so far to height `number`, one parent at a
+        time, by hash. False when BSC did not answer, or when that is more than FINAL_WALK_LIMIT blocks back."""
+        total = self.final_lo - number
+        if total > FINAL_WALK_LIMIT:
+            self.too_far_back.add(number)
+            return False
+        if total > 2_000:
+            print(f"   checking BSC's final blocks back to block {number} ({total:,} blocks; this can take a few "
+                  "minutes)", flush=True)
+        while self.final_lo > number:
+            b = self.block_by_hash(self.final_chain[self.final_lo][1])
+            if b is None or b["number"] != self.final_lo - 1:
+                return False
+            self.final_lo -= 1
+            self.final_chain[self.final_lo] = (hex_text(b["hash"]), hex_text(b["parentHash"]))
+            done = total - (self.final_lo - number)
+            if total > 2_000 and done % 2_000 == 0:
+                print(f"   ... {done:,} of {total:,}", flush=True)
+        return True
 
     def is_final(self, number, block_hash, fin=None):
-        """True when the block at height `number` with this hash is part of the final chain. It is found by going back
-        from the newest final block one parent at a time, by hash, so a node still on a losing fork cannot vouch for
-        it. False when it is not final yet, on another fork, or BSC does not answer."""
-        def text(h):
-            return (h if isinstance(h, str) else Web3.to_hex(h)).lower()
-
-        b = fin if fin is not None else self.final_block()
-        if block_hash is None or b is None or b["number"] < number:
+        """True when the block at height `number` with this hash is part of BSC's final chain; False when it is not
+        (not final yet, or on another fork); None when that could not be checked (BSC did not answer, or the block is
+        too far back). The final chain is followed from the newest final block one parent at a time, by hash, so what
+        a node says is at a given height never counts, and a node still on a losing fork cannot vouch for a block.
+        What was followed is kept for the rest of the run, so later checks only look at newer blocks."""
+        if block_hash is None:
             return False
-        try:
-            if b["number"] - number > 64:  # far below the final block: no reorganisation reaches that deep
-                return text(self.w3.eth.get_block(number)["hash"]) == text(block_hash)
-            while b["number"] > number:
-                b = self.w3.eth.get_block(b["parentHash"])
-            return text(b["hash"]) == text(block_hash)
-        except Exception:
-            return False
+        if not self.final_chain or number > self.final_hi:
+            b = fin if fin is not None else self.final_block()
+            if b is None:
+                return None
+            if b["number"] < number:
+                return False  # not final yet
+            if not self.follow_final_up(b):
+                return None
+        if number < self.final_lo and not self.follow_final_down(number):
+            return None
+        return self.final_chain[number][0] == hex_text(block_hash)
 
     def final_receipt(self, txhash):
         """The receipt once its block is final (BSC finalises a block within seconds), so a chain reorganisation can
@@ -655,12 +735,17 @@ def main():
                 if state == "unknown":
                     stop(LOOKUP_FAILED)
             if state == "mined" and tx["to"] == owner and tx["from"] == bridge.address:
-                check_tx = earlier["check_tx"]
-                if chain.is_final(tx["blockNumber"], tx.get("blockHash")):
+                if earlier["check_tx"] in progress.data["seen_mined"]:
+                    check_tx = earlier["check_tx"]  # shown final when it was remembered
+                elif chain.is_final(tx["blockNumber"], tx.get("blockHash")):
+                    check_tx = earlier["check_tx"]
                     chain.remember_mined(check_tx)
-                else:
+                elif tx["blockNumber"] not in chain.too_far_back:
+                    check_tx = earlier["check_tx"]
                     chain.wait(check_tx, "the check payment", bridge.address)  # remembered once its block is final
-                print("   the check payment from the earlier run already reached it")
+                # otherwise it is too far back to show that it is final, and a new check payment is sent below
+                if check_tx:
+                    print("   the check payment from the earlier run already reached it")
             elif (state == "missing" and earlier["check_tx"] in progress.data["seen_mined"]
                   and w3.eth.get_balance(owner) > 0):
                 # seen mined by the earlier run; BSC no longer answers for a transaction that old
@@ -838,13 +923,19 @@ def unexpected_grants(w3, ct, start, owner):
 
 
 def unfinal_own(chain, old):
-    """This script's old-account transactions that are in a block, but in one not final yet."""
+    """[(hash, block number)] of this script's old-account transactions that a lookup shows in a block not yet shown
+    to be final. One shown final now is remembered."""
+    data, out = chain.progress.data, []
     fin = chain.final_block()
-    out = []
-    for h in set(chain.progress.data["old_txs"]):
+    for h in set(data["old_txs"]):
+        if h in data["seen_mined"]:
+            continue  # shown final when it was remembered
         state, tx = chain.lookup(h)
-        if state == "mined" and tx["from"] == old and not chain.is_final(tx["blockNumber"], tx.get("blockHash"), fin):
-            out.append(h)
+        if state == "mined" and tx["from"] == old:
+            if chain.is_final(tx["blockNumber"], tx.get("blockHash"), fin):
+                chain.remember_mined(h, tx["nonce"])
+            else:
+                out.append((h, tx["blockNumber"]))
     return out
 
 
@@ -853,16 +944,24 @@ def final_check(w3, ct, chain, args, owner, old, bridge, has, tokens):
     # someone else's with the same nonce. BSC finalises blocks within seconds.
     for attempt in range(30):
         waiting = unfinal_own(chain, old)
-        if not waiting:
+        if all(n in chain.too_far_back for _, n in waiting):
             break
         time.sleep(2)
-    else:
-        print("\nNOT FINISHED: BSC has not marked the block(s) of these transactions final yet: "
-              + ", ".join(chain.link(h) for h in waiting) + ". Do not start the bridge yet: wait a few minutes, then "
-              "run the script again to repeat the check.")
+    if waiting:
+        far = [h for h, n in waiting if n in chain.too_far_back]
+        if far:
+            print("\nNOT FINISHED: these transactions of this script, from an earlier run, are too far back for the "
+                  "script to check that BSC has made them final: " + ", ".join(chain.link(h) for h in far)
+                  + ". Do not start the bridge; ask for help.")
+        else:
+            print("\nNOT FINISHED: BSC has not marked the block(s) of these transactions final yet: "
+                  + ", ".join(chain.link(h) for h, _ in waiting) + ". Do not start the bridge yet: wait a few "
+                  "minutes, then run the script again to repeat the check.")
         return 1
     strangers = unexpected_grants(w3, ct, chain.progress.data["start_block"], owner)
-    unexplained, unsure = chain.unexplained_nonces(old, args.old_nonce)
+    # only transactions shown final count here: a node still on a losing fork can show this script's transaction
+    # where the final chain has someone else's with the same nonce
+    unexplained, unsure = chain.unexplained_nonces(old, args.old_nonce, final_only=True)
     if unexplained and unsure:
         nonce_check = (False, "nobody else used the old key: BSC did not answer some lookups, so this could not be "
                               "checked; run the script again in a minute to repeat the check")
