@@ -62,6 +62,10 @@ Configuration (environment variables, or KEY=VALUE lines in a file given with --
   MIN_UNWRAP_SATS         smallest burn listed for payout (default 10000000 = 0.1 FIRC)
   MAX_GAS_PRICE           highest gas price, in wei, a stuck mint is signed again with
                           (default 5000000000 = 5 gwei)
+  FIERCOIN_SETTLE_SECONDS seconds since fiercoind started before its list of the custodian
+                          address's payments counts (default 600)
+  FIERCOIN_MIN_PEERS      other FierCoin nodes fiercoind must be connected to before that
+                          list counts (default 1; 0 only on a private test network)
 """
 
 import os, re, sys, copy, json, time, fcntl, logging, argparse, itertools
@@ -105,6 +109,7 @@ LOOKUP_TRIES = 10                 # polls a mint's sender lookup may fail before
 PAID_TIME_MARGIN = 7_200          # a payment counts as possibly a burn's own from 2 hours before the burn on (clocks)
 SENDS_PAGE = 500                  # fewest fiercoind wallet entries read per call when listing the custodian's payments
 FIRC_SETTLE_SECONDS = 600         # fiercoind must run this long, connected and synced, before its payment list counts
+FIRC_MAX_TIP_AGE = 6 * 3600       # ... and its newest block must be younger than this (FierCoin blocks come every ~10 min)
 SHORT_HINT = ("If you have just paid a payout, run --mark-paid. If a payout or refund was paid with the network fee "
               "added on top, add that much FIRC to the custodian address and record it with --record-topup. Otherwise "
               "WFIRC may have been minted without a deposit: do not pay anything until this is explained (--dry-run).")
@@ -454,7 +459,8 @@ def state_shape_problem(state):
         if not isinstance(rec.get("firc_addr"), str) or not is_int(rec.get("block")):
             return f"payouts_due entry {key} is incomplete"
         if not all(isinstance(rec.get(f, []), list) and all(isinstance(t, str) for t in rec.get(f, []))
-                   for f in ("paid_by", "sends_checked", "released_with")) or not is_int(rec.get("burn_time", 0)):
+                   for f in ("paid_by", "sends_checked", "released_with")) or not is_int(rec.get("burn_time", 0)) \
+                or not is_time(rec.get("recorded_at", 0)):
             return f"payouts_due entry {key} is damaged"
     for name in ("rejected_unwraps", "topups"):
         for key, rec in state[name].items():
@@ -623,24 +629,35 @@ def allocate_cover(state, keys):
     burns = sorted((log_pos(k, r), k) for k, r in state["rejected_unwraps"].items()
                    if not_paid_out(r) and cover_left(r) > 0)
     tops = sorted((r.get("recorded_at", 0), k) for k, r in state["topups"].items() if cover_left(r) > 0)
+    # Records the same mints can use are pooled, so the network stays about as small as the number of mints however
+    # many records there are: a burn can be used by the mints before it in the chain, a top-up by those found before
+    # it was recorded.
+    pools = {}
+    for pos, k in burns:
+        users = frozenset(m for at, m in mints if at < pos)
+        if users:
+            pools.setdefault(users, []).append(("rejected_unwraps", k, cover_left(state["rejected_unwraps"][k])))
+    for when, k in tops:
+        users = frozenset(m for _, m in mints if when >= state["unbacked_mints"][m].get("found_at", 0))
+        if users:
+            pools.setdefault(users, []).append(("topups", k, cover_left(state["topups"][k])))
     cap = {}
-    for at, key in mints:
-        mint = state["unbacked_mints"][key]
-        cap[("src", ("mint", key))] = mint["amount"]
-        for pos, k in burns:
-            if pos > at:
-                cap[(("mint", key), ("rejected_unwraps", k))] = mint["amount"]
-        for when, k in tops:
-            if when >= mint.get("found_at", 0):
-                cap[(("mint", key), ("topups", k))] = mint["amount"]
-    for _, k in burns:
-        cap[(("rejected_unwraps", k), "sink")] = cover_left(state["rejected_unwraps"][k])
-    for _, k in tops:
-        cap[(("topups", k), "sink")] = cover_left(state["topups"][k])
+    for _, m in mints:
+        cap[("src", ("mint", m))] = state["unbacked_mints"][m]["amount"]
+    for i, (users, members) in enumerate(pools.items()):
+        for m in users:
+            cap[(("mint", m), ("pool", i))] = state["unbacked_mints"][m]["amount"]
+        cap[(("pool", i), "sink")] = sum(left for _, _, left in members)
     flow = max_flow(cap, "src", "sink")
-    used = {ref: flow[(ref, "sink")] for ref in ([("rejected_unwraps", k) for _, k in burns]
-                                                 + [("topups", k) for _, k in tops]) if flow.get((ref, "sink"), 0) > 0}
-    need = sum(state["unbacked_mints"][k]["amount"] for _, k in mints)
+    used = {}
+    for i, (users, members) in enumerate(pools.items()):
+        share = flow.get((("pool", i), "sink"), 0)
+        for table, k, left in members:  # the records of one pool serve the same mints: taken in order
+            if share <= 0:
+                break
+            used[(table, k)] = min(share, left)
+            share -= used[(table, k)]
+    need = sum(state["unbacked_mints"][m]["amount"] for _, m in mints)
     return need - sum(used.values()), used
 
 
@@ -687,6 +704,7 @@ class Bridge:
         self.max_gas_price = cfg.get("max_gas_price", 5 * 10**9)
         self.firc_settle   = cfg.get("firc_settle", FIRC_SETTLE_SECONDS)
         self.firc_min_peers = cfg.get("firc_min_peers", 1)
+        self.firc_max_tip_age = cfg.get("firc_max_tip_age", FIRC_MAX_TIP_AGE)
         self.chain_id      = w3.eth.chain_id
         self.state         = state if state is not None else load_state(self.state_file)
         self.processed     = set(self.state["processed_txids"])
@@ -1245,23 +1263,32 @@ class Bridge:
         keys.discard(None)
         return keys
 
-    def firc_ready(self):
-        try:
-            return check_wallet_ready(self.firc, self.custodian) is None
-        except Exception:
-            return False
-
     def payments_complete(self):
-        """Why fiercoind's list of the custodian address's payments may be missing some right now, or None: it is
-        still syncing or rescanning, has no connection to another FierCoin node, or started too recently to have caught
-        up (a restart, or a whole server put back from a snapshot starts behind the network). A payment it has not seen
-        would make a burn that payment paid look unpaid."""
+        """Why fiercoind may not have seen every FierCoin transaction yet, or None. Its list of the custodian address's
+        payments, and what it says about a deposit, count only once it has caught up: not syncing or rescanning;
+        connected to another FierCoin node; its newest block less than 6 hours old (with an older one, FierCoin Core
+        asks only one of its peers for new blocks, and that peer may itself be behind); no connected node that said it
+        had more blocks than fiercoind has, unless fiercoind has had that node's headers since; and running for 10
+        minutes (a restart, or a whole server put back from a snapshot, starts behind the network). A payment it has
+        not seen would make a burn that payment paid look unpaid."""
         problem = check_wallet_ready(self.firc, self.custodian)
         if problem:
             return problem
         if self.firc_min_peers and self.firc.call("getconnectioncount") < self.firc_min_peers:
-            return ("fiercoind is not connected to any other FierCoin node" if self.firc_min_peers == 1 else
+            return ("fiercoind is not connected to any other FierCoin node (opening your FierCoin wallet, on your PC or "
+                    "phone, usually gives it one)" if self.firc_min_peers == 1 else
                     f"fiercoind is connected to fewer than {self.firc_min_peers} other FierCoin nodes")
+        tip = self.firc.call("getblockheader", self.firc.call("getbestblockhash"))
+        age = time.time() - int(tip["time"])
+        if age > self.firc_max_tip_age:
+            return (f"fiercoind's newest block is {age / 3600:.0f} hours old, so it may not have caught up with the "
+                    f"network (if nobody is mining, check fiercoin-keeper)")
+        height = int(tip.get("height", 0))
+        for peer in self.firc.call("getpeerinfo"):
+            start, known = int(peer.get("startingheight", -1)), int(peer.get("synced_headers", -1))
+            if start > height and known < start:
+                return (f"the FierCoin node {peer.get('addr', '?')} had {start} blocks when it connected, and fiercoind "
+                        f"has {height} and has not had that node's headers yet")
         up = self.firc.call("uptime")
         if up < self.firc_settle:
             return (f"fiercoind started {up // 60} minute(s) ago and may not have caught up with the network yet (it "
@@ -1288,9 +1315,15 @@ class Bridge:
             sats, confirmed, registered = None, False, None
         except Exception as exc:
             raise Transient(f"could not check whether {text} is a deposit ({exc}); trying again next poll")
-        if sats is None and not self.firc_ready():
-            raise Transient(f"fiercoind is still syncing or rescanning, so it cannot say whether {text} is a deposit; "
-                            f"trying again next poll")
+        if sats is None:
+            # The wallet does not know it: that counts only once fiercoind has caught up (after a whole server is put
+            # back from a snapshot, the bridge's own mints since then name deposits it has not seen yet).
+            try:
+                behind = self.payments_complete()
+            except Exception as exc:
+                behind = f"fiercoind did not answer ({exc})"
+            if behind:
+                raise Transient(f"{behind}, so it cannot say yet whether {text} is a deposit; trying again next poll")
         if sats != amount:
             return None
         return "deposit", text, (registered or "").lower() == to.lower(), confirmed
@@ -1480,7 +1513,7 @@ class Bridge:
                 self.reject_burn(key, burner, amount, detail, raw, index, out, args["fiercoinAddr"])
                 continue
             rec = {"firc_addr": detail, "amount": amount, "evm_addr": burner, "block": raw["blockNumber"],
-                   "log_index": index, "status": "new"}
+                   "log_index": index, "status": "new", "recorded_at": int(time.time())}
             self.burn_time(rec)  # now, while BSC nodes still keep its block; tried again later if it cannot say
             if detail != args["fiercoinAddr"].strip():
                 rec["firc_addr_as_given"] = args["fiercoinAddr"].strip()[:120]
@@ -1594,7 +1627,7 @@ class Bridge:
                 log.critical("DO NOT PAY burn %s (%s FIRC to %s, burned by %s): %s", k, fmt_firc(payouts[k]["amount"]),
                              payouts[k]["firc_addr"], payouts[k]["evm_addr"], payouts[k]["hold"])
         checked = self.paid_checked()
-        self._sends_unchecked = False
+        was_unchecked, self._sends_unchecked = self._sends_unchecked, False
         if not checked:
             return
         try:
@@ -1613,6 +1646,9 @@ class Bridge:
             for k in lifted:
                 log.info("Burn %s: the payments its hold named are recorded for other burns now, so it is checked "
                          "again like a new payout", k)
+        if was_unchecked:
+            log.warning("The custodian address's payments can be checked again: every payout still listed as due has "
+                        "been checked against them and may be paid (--dry-run lists them)")
         queue = sorted((k for k in checked if payouts[k]["status"] == "new"
                         or (payouts[k]["status"] == "hold" and payouts[k].get("hold_kind") == "peg")),
                        key=lambda k: (*log_pos(k, payouts[k]), k))
@@ -2246,11 +2282,11 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
                 behind = helper.payments_complete()
             except Exception:
                 behind = None
-            fail("fiercoind's wallet does not know FierCoin tx %s (%s)%s. Do NOT pay again. If you paid from the "
-                 "custodian address, fiercoind has not seen that payment yet: wait until your wallet shows it with a "
-                 "confirmation and fiercoind has caught up, then run this again. If it was not paid from the custodian "
-                 "address, the bridge cannot see it: ask for help.", firc_txid, exc,
-                 f"; {behind}" if behind else "")
+            fail("fiercoind's wallet does not know FierCoin tx %s (%s)%s. Do NOT pay again. First check that you "
+                 "copied the txid your wallet shows. If you paid from the custodian address, fiercoind has not seen "
+                 "that payment yet: wait until your wallet shows it with a confirmation and fiercoind has caught up, "
+                 "then run this again. If it was not paid from the custodian address, the bridge cannot see it: ask "
+                 "for help.", firc_txid, exc, f"; {behind}" if behind else "")
         if tx.get("confirmations", 0) < 1:
             fail("FierCoin tx %s is not in a block yet (or was replaced). Wait until it has a confirmation, then run "
                  "this again.", firc_txid)
@@ -2282,6 +2318,7 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
         if key not in payouts:
             fail("No payout listed for burn %s.", key)
         by_payment.setdefault(check_txid(firc_txid), []).append(key)
+    addr_of = {key: as_written(payouts[key]["firc_addr"]) for key in named}
     all_sends, sends_error = None, None
     if by_payment or any(k in payouts for k in args.release_hold):
         try:
@@ -2299,9 +2336,11 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
         for key in keys:
             made = helper.burn_time(payouts[key])
             if made is None:
+                seen = payouts[key].get("recorded_at")
+                if when and seen and when >= seen:
+                    continue  # sent after the bridge recorded the burn, so after the burn
                 fail("BSC did not say when burn %s was made (its block %d), so it cannot be checked that FierCoin tx %s "
-                     "was sent after it. Nothing was changed: wait a minute, then run this again.", key,
-                     payouts[key]["block"], firc_txid)
+                     "was sent after it. Wait a minute, then run this again.", key, payouts[key]["block"], firc_txid)
             if when and when < made - PAID_TIME_MARGIN:
                 fail("FierCoin tx %s reached the custodian address's wallet at %s, before burn %s was made (%s), so it "
                      "cannot be that burn's payment. Record the payment that paid it.", firc_txid, utc(when), key,
@@ -2349,10 +2388,12 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
                 continue
             rest = [(k, r["amount"]) for k, r in payouts.items() if k not in named and as_written(r["firc_addr"]) == addr]
             others = {}
+            # a payment this command records for a burn to this address is recorded with it here (one it records only
+            # for burns to other addresses can still have paid this one too)
+            recorded_here = {t for t, ks in by_payment.items() if any(addr_of[o] == addr for o in ks)}
             for k in burns:
                 companions = rest + [(o, payouts[o]["amount"]) for o in burns if o != k]  # paid together before?
-                # every payment this command records is recorded with its burns, so none of them counts here
-                others.update((t, sats) for t, sats, _ in helper.open_sends(payouts[k], all_sends, exclude=set(by_payment))
+                others.update((t, sats) for t, sats, _ in helper.open_sends(payouts[k], all_sends, exclude=recorded_here)
                               if pay_sets(payouts[k]["amount"], 1, companions, sats))
             need_others = sum(a for _, a in rest)
             extra = sum(others.values()) - need_others
@@ -2486,7 +2527,11 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
             fail("No mint outside the bridge is recorded as %s (--dry-run lists them).", target)
         for key in keys:
             r = state["unbacked_mints"][key]
-            txid = r.get("claims")
+            # 'claims' is set when the mint was read; one read while fiercoind did not know the deposit yet (an older
+            # version, after a whole server was put back) is checked against its text now
+            txid = r.get("claims") or (r.get("text", "").strip().lower()
+                                       if TXID_RE.match(r.get("text", "").strip().lower()) and not r.get("deposit")
+                                       else None)
             if not txid:
                 fail("Mint %s does not name a deposit with that deposit's amount, so it cannot be recorded as one.",
                      r["bsc_tx"])
@@ -2506,7 +2551,7 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
                 fail("Deposit %s did not pay %s FIRC, so mint %s is not its mint.", txid, fmt_firc(r["amount"]),
                      r["bsc_tx"])
             r["deposit"] = txid
-            r.pop("claims")
+            r.pop("claims", None)
             helper.mark_processed(txid)
             note(logging.WARNING, f"Mint {r['bsc_tx']} ({fmt_firc(r['amount'])} WFIRC to {r['to']}) recorded as the "
                                   f"mint of deposit {txid}, as you said {r['to']} is the depositor's: nothing has to be "

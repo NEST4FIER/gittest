@@ -53,6 +53,8 @@ HERE           = os.path.dirname(os.path.abspath(__file__))
 LONG_HEX_RE    = re.compile(r"[0-9a-fA-F]{60,}")   # a private key (64), or a transaction hash, in whatever was pasted
 HASH_RE        = re.compile(r"0x[0-9a-f]{64}")
 FINAL_WALK_LIMIT = 20_000          # BSC blocks (about 2.5 hours) the script goes back at most to show one is final
+REANCHOR_GAP   = 300               # a final block this far above the part followed starts a new part (no long walk up)
+COUNT_WAIT     = 5                 # seconds the final check lets pass before it counts nonces at a final block
 
 ABI = [
     {"name": "totalSupply", "type": "function", "stateMutability": "view",
@@ -260,7 +262,8 @@ OUTSIDER = ("someone else is using the old key: the old account has sent transac
 OUTSIDER_WAITING = ("a transaction from the old account that this script did not send is waiting to be mined, so "
                     "someone else has the old key. Nothing more was sent. Do not run this again; ask for help.")
 LOOKUP_FAILED = ("BSC did not answer some lookups (it may be busy or limiting requests), so the script cannot tell "
-                 "whether anyone else has used the old key. Nothing is lost: wait a minute, then run the script again.")
+                 "whether anyone else has used the old key. Nothing is lost: wait a minute, then run the script again "
+                 "(within two hours).")
 
 
 def not_found_403(exc):
@@ -283,6 +286,7 @@ class Chain:
         # final; what a node says is at a given height is never taken.
         self.final_chain, self.final_lo, self.final_hi = {}, None, None
         self.too_far_back = set()  # heights not checked: more than FINAL_WALK_LIMIT blocks below what was followed
+        self.headers_ok = True     # the node answers eth_getHeaderByHash (only the header, not the transaction list)
 
     def link(self, txhash):
         h = txhash if isinstance(txhash, str) else Web3.to_hex(txhash)  # a hash saved in the progress file is text
@@ -307,15 +311,18 @@ class Chain:
             return ("missing", None) if not_found_403(exc) else ("unknown", exc)
         return ("mined" if tx.get("blockNumber") is not None else "pending"), tx
 
-    def unexplained_nonces(self, who, first_nonce, final_only=False):
+    def unexplained_nonces(self, who, first_nonce, final_only=False, at_least=0):
         """(nonces the account has used since first_nonce that none of this script's transactions explain, whether some
         lookups went unanswered). A transaction of this script explains its nonce once its block is shown to be final;
         it is then remembered, so a much later run still knows that nonce was used by this script. With
         final_only=False (checks in the middle of a run) one that is only in a block counts too, so a block that is
         slow to become final is not taken for someone else's transaction; the final check counts only final ones.
         Anything unexplained is looked at again twice, 5 s apart, before it is reported, because a lagging or
-        rate-limiting node can hide a transaction for a moment."""
+        rate-limiting node can hide a transaction for a moment. In the final check the count used never goes down: it
+        is the highest of at_least (read at a final block by its hash), every 'latest' read and every 'pending' one,
+        since a node that is behind can only show fewer."""
         data = self.progress.data
+        top = at_least
         for attempt in range(3):
             ours, unsure = set(), False
             fin = self.final_block()
@@ -336,7 +343,11 @@ class Chain:
                         unsure = True
                 elif state == "unknown":
                     unsure = True
-            missing = sorted(set(range(first_nonce, self.w3.eth.get_transaction_count(who, "latest"))) - ours)
+            count = self.w3.eth.get_transaction_count(who, "latest")
+            if final_only:
+                top = max(top, count, self.w3.eth.get_transaction_count(who, "pending"))
+                count = top
+            missing = sorted(set(range(first_nonce, count)) - ours)
             if not missing:
                 return [], False
             if attempt < 2:
@@ -394,13 +405,33 @@ class Chain:
         except Exception:
             return None
 
+    def header_by_hash(self, block_hash):
+        """{number, hash, parentHash} of the block with this hash; raises when the node does not give it. Only the
+        header is asked for where the node allows it (eth_getHeaderByHash), so a long walk does not download every
+        block's transaction list; a node that refuses that call is asked for whole blocks from then on."""
+        if self.headers_ok:
+            try:
+                resp = self.w3.provider.make_request("eth_getHeaderByHash", [block_hash])
+                r = resp.get("result") if isinstance(resp, dict) else None
+            except Exception:
+                r = None
+            if r:
+                n = r["number"]
+                return {"number": int(n, 16) if isinstance(n, str) else int(n), "hash": r["hash"],
+                        "parentHash": r["parentHash"]}
+            b = self.w3.eth.get_block(block_hash)
+            self.headers_ok = False
+            return b
+        return self.w3.eth.get_block(block_hash)
+
     def block_by_hash(self, block_hash):
-        """The block with this hash, or None. Every node that has it gives the same block, so a failed answer (a node
-        that is behind, or busy) is simply asked again."""
+        """The block (header) with this hash, or None. Every node that has it gives the same one, so a failed answer
+        (a node that is behind, or busy) is simply asked again."""
+        want = hex_text(block_hash)
         for attempt in range(4):
             try:
-                b = self.w3.eth.get_block(block_hash)
-                if hex_text(b["hash"]) == hex_text(block_hash):
+                b = self.header_by_hash(want)
+                if hex_text(b["hash"]) == want:
                     return b
             except Exception:
                 pass
@@ -416,8 +447,10 @@ class Chain:
         False when BSC did not answer, or when they do not join: two answers about what is final disagree, which BSC
         cannot do, so one was wrong and nothing followed so far is kept."""
         top = fin["number"]
-        if self.final_chain and top - self.final_hi > FINAL_WALK_LIMIT:
-            self.forget_final_chain()  # too far apart to join: start again from this final block
+        if self.final_chain and top - self.final_hi > REANCHOR_GAP:
+            # far above what was followed (the script waited for an answer, for example): start again from this final
+            # block rather than walk up to it; anything lower still needed is followed down again, with progress shown
+            self.forget_final_chain()
         if not self.final_chain:
             self.final_chain = {top: (hex_text(fin["hash"]), hex_text(fin["parentHash"]))}
             self.final_lo = self.final_hi = top
@@ -444,8 +477,8 @@ class Chain:
             self.too_far_back.add(number)
             return False
         if total > 2_000:
-            print(f"   checking BSC's final blocks back to block {number} ({total:,} blocks; this can take a few "
-                  "minutes)", flush=True)
+            print(f"   checking BSC's final blocks back to block {number} ({total:,} blocks; this can take a "
+                  "while)", flush=True)
         while self.final_lo > number:
             b = self.block_by_hash(self.final_chain[self.final_lo][1])
             if b is None or b["number"] != self.final_lo - 1:
@@ -477,6 +510,42 @@ class Chain:
             return None
         return self.final_chain[number][0] == hex_text(block_hash)
 
+    def later_final_block(self, wait):
+        """The newest block BSC calls final once at least `wait` seconds have passed and it is at or above the newest
+        block there was when this was called (on BSC, about ten blocks later), joined to the final chain followed so
+        far: whatever was mined until then is in it. The highest of the answers is kept, so one node that is behind
+        cannot hold it back. None if BSC does not get there, or does not answer, within about a minute and a half."""
+        begin, best = time.time(), None
+        try:
+            floor = self.w3.eth.block_number
+        except Exception:
+            floor = 0
+        while time.time() - begin < 90:
+            b = self.final_block()
+            if (b is not None and (best is None or b["number"] > best["number"])
+                    and self.is_final(b["number"], b["hash"], b) is True):
+                best = b
+            if best is not None and best["number"] >= floor and time.time() - begin >= wait:
+                return best
+            time.sleep(1)
+        return None
+
+    def nonce_at(self, who, block):
+        """How many transactions `who` had sent as of this block, asked for by the block's hash (EIP-1898): a node that
+        does not have that block answers with an error, never with another block's count. None if no node answers."""
+        for attempt in range(4):
+            try:
+                resp = self.w3.provider.make_request("eth_getTransactionCount",
+                                                     [who, {"blockHash": hex_text(block["hash"])}])
+                r = resp.get("result") if isinstance(resp, dict) else None
+                if r is not None:
+                    return int(r, 16) if isinstance(r, str) else int(r)
+            except Exception:
+                pass
+            if attempt < 3:
+                time.sleep(1 + attempt)
+        return None
+
     def final_receipt(self, txhash):
         """The receipt once its block is final (BSC finalises a block within seconds), so a chain reorganisation can
         no longer swap the transaction for another one with the same nonce. None until then."""
@@ -501,10 +570,10 @@ class Chain:
                 self.stop_if_outsider()
             if self.receipt(txhash) is not None:
                 stop(f"{label} is in a block ({self.link(txhash)}), but BSC has not marked that block final after 3 "
-                     "minutes. Nothing is lost: wait a few minutes, then run the script again; it continues where it "
-                     "stopped.")
+                     "minutes. Nothing is lost: wait a few minutes, then run the script again (within two hours); it "
+                     "continues where it stopped.")
             stop(f"{label} was sent ({self.link(txhash)}) but is not confirmed after 3 minutes. Nothing is lost: "
-                 "wait a few minutes, then run the script again; it continues where it stopped.")
+                 "wait a few minutes, then run the script again (within two hours); it continues where it stopped.")
         h = txhash if isinstance(txhash, str) else Web3.to_hex(txhash)  # a hash saved in the progress file is text
         # remembered (its block is final), so a much later re-run still knows this nonce was used by this script
         self.remember_mined(h)
@@ -907,10 +976,12 @@ def main():
     return final_check(w3, ct, chain, args, owner, old, bridge, has, tokens)
 
 
-def unexpected_grants(w3, ct, start, owner):
-    """Every RoleGranted since the script started, other than the admin role to the new owner."""
+def unexpected_grants(w3, ct, start, owner, latest=None):
+    """Every RoleGranted since the script started, up to block `latest` (default: the newest), other than the admin
+    role to the new owner."""
     topic = Web3.to_hex(Web3.keccak(text="RoleGranted(bytes32,address,address)"))
-    found, latest = [], w3.eth.block_number
+    found = []
+    latest = w3.eth.block_number if latest is None else latest
     while start <= latest:
         end = min(latest, start + 4_999)
         for lg in w3.eth.get_logs({"address": ct.address, "topics": [topic], "fromBlock": start, "toBlock": end}):
@@ -949,24 +1020,35 @@ def final_check(w3, ct, chain, args, owner, old, bridge, has, tokens):
         time.sleep(2)
     if waiting:
         far = [h for h, n in waiting if n in chain.too_far_back]
+        slow = [h for h, n in waiting if n not in chain.too_far_back]
+        if slow:
+            print("\nNOT FINISHED: BSC has not marked the block(s) of these transactions final yet: "
+                  + ", ".join(chain.link(h) for h in slow) + ".")
         if far:
             print("\nNOT FINISHED: these transactions of this script, from an earlier run, are too far back for the "
                   "script to check that BSC has made them final: " + ", ".join(chain.link(h) for h in far)
                   + ". Do not start the bridge; ask for help.")
         else:
-            print("\nNOT FINISHED: BSC has not marked the block(s) of these transactions final yet: "
-                  + ", ".join(chain.link(h) for h, _ in waiting) + ". Do not start the bridge yet: wait a few "
-                  "minutes, then run the script again to repeat the check.")
+            print("Do not start the bridge yet: wait a few minutes, then run the script again (within two hours) to "
+                  "repeat the check.")
         return 1
-    strangers = unexpected_grants(w3, ct, chain.progress.data["start_block"], owner)
+    # The old account's nonces are counted as of a block BSC made final after this check began, asked for by its hash:
+    # a node that is behind cannot answer for that block, so it cannot hide a transaction sent just before it.
+    at = chain.later_final_block(COUNT_WAIT)
+    count_at = chain.nonce_at(old, at) if at is not None else None
+    strangers = unexpected_grants(w3, ct, chain.progress.data["start_block"], owner,
+                                  max(w3.eth.block_number, at["number"] if at is not None else 0))
     # only transactions shown final count here: a node still on a losing fork can show this script's transaction
     # where the final chain has someone else's with the same nonce
-    unexplained, unsure = chain.unexplained_nonces(old, args.old_nonce, final_only=True)
-    if unexplained and unsure:
+    unexplained, unsure = chain.unexplained_nonces(old, args.old_nonce, final_only=True, at_least=count_at or 0)
+    if unexplained and not unsure:
+        nonce_check = (False, "nobody else used the old key")
+    elif unexplained or count_at is None:
+        unsure = True
         nonce_check = (False, "nobody else used the old key: BSC did not answer some lookups, so this could not be "
                               "checked; run the script again in a minute to repeat the check")
     else:
-        nonce_check = (not unexplained, "nobody else used the old key")
+        nonce_check = (True, "nobody else used the old key")
     checks = [
         (ct.functions.totalSupply().call() == BACKED_SATS, f"WFIRC in existence is {wfirc(BACKED_SATS)}"),
         (tokens(owner) >= BACKED_SATS, f"the new owner holds {wfirc(BACKED_SATS)}"),
@@ -988,7 +1070,7 @@ def final_check(w3, ct, chain, args, owner, old, bridge, has, tokens):
         return 0
     if [text for ok, text in checks if not ok] == [nonce_check[1]] and unsure:
         print("\nNOT FINISHED: BSC did not answer every lookup, so one check could not be made. Do not start the "
-              "bridge yet: wait a minute, then run the script again to repeat the check.")
+              "bridge yet: wait a minute, then run the script again (within two hours) to repeat the check.")
         return 1
     print("\nPROBLEM: something is not as it should be. Do not start the bridge; ask for help.")
     return 1
@@ -1001,9 +1083,10 @@ if __name__ == "__main__":
         print(f"\nSTOPPED: {exc}")
         sys.exit(1)
     except KeyboardInterrupt:
-        print("\nStopped by you. Run the script again to continue where it left off.")
+        print("\nStopped by you. Run the script again within two hours to continue where it left off.")
         sys.exit(1)
     except Exception as exc:
         print(f"\nSTOPPED: lost contact with BSC, or BSC turned something down ({type(exc).__name__}: {exc}).")
-        print("Nothing is lost. Wait a minute, then run the script again: it continues where it stopped.")
+        print("Nothing is lost. Wait a minute, then run the script again (within two hours): it continues where it "
+              "stopped.")
         sys.exit(1)
