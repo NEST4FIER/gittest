@@ -302,12 +302,12 @@ class Chain:
         is reported, because a lagging or rate-limiting node can hide a transaction for a moment."""
         for attempt in range(3):
             ours, unsure = set(), False
-            fin = self.finalized()
+            fin = self.final_block()
             for h in set(self.progress.data["old_txs"]):
                 state, tx = self.lookup(h)
                 if state == "mined" and tx["from"] == who:
                     ours.add(tx["nonce"])
-                    if fin is None or tx["blockNumber"] <= fin:
+                    if self.is_final(tx["blockNumber"], tx.get("blockHash"), fin):
                         # its block is final, so no reorganisation can swap it: a much later run, when BSC no
                         # longer answers for it, still knows this nonce was used by this script
                         self.remember_mined(h, tx["nonce"])
@@ -367,27 +367,43 @@ class Chain:
         self.stop_if_outsider()
         return latest
 
-    def finalized(self):
-        """The newest final BSC block, or None when the node has no 'finalized' tag."""
+    def final_block(self):
+        """The newest final BSC block; if the node will not say, the block 15 below its newest one (as the bridge
+        does); None if neither can be read, and then nothing counts as final."""
         try:
-            return self.w3.eth.get_block("finalized")["number"]
+            return self.w3.eth.get_block("finalized")
         except Exception:
-            return None
+            try:
+                return self.w3.eth.get_block(self.w3.eth.block_number - 15)
+            except Exception:
+                return None
+
+    def is_final(self, number, block_hash, fin=None):
+        """True when the block at height `number` with this hash is part of the final chain. It is found by going back
+        from the newest final block one parent at a time, by hash, so a node still on a losing fork cannot vouch for
+        it. False when it is not final yet, on another fork, or BSC does not answer."""
+        def text(h):
+            return (h if isinstance(h, str) else Web3.to_hex(h)).lower()
+
+        b = fin if fin is not None else self.final_block()
+        if block_hash is None or b is None or b["number"] < number:
+            return False
+        try:
+            if b["number"] - number > 64:  # far below the final block: no reorganisation reaches that deep
+                return text(self.w3.eth.get_block(number)["hash"]) == text(block_hash)
+            while b["number"] > number:
+                b = self.w3.eth.get_block(b["parentHash"])
+            return text(b["hash"]) == text(block_hash)
+        except Exception:
+            return False
 
     def final_receipt(self, txhash):
         """The receipt once its block is final (BSC finalises a block within seconds), so a chain reorganisation can
-        no longer swap the transaction for another one with the same nonce. None until then. A node without a
-        'finalized' tag: the receipt as it is."""
+        no longer swap the transaction for another one with the same nonce. None until then."""
         receipt = self.receipt(txhash)
-        if receipt is None:
+        if receipt is None or not self.is_final(receipt.blockNumber, receipt.get("blockHash")):
             return None
-        fin = self.finalized()
-        if fin is None:
-            return receipt
-        if fin < receipt.blockNumber:
-            return None
-        again = self.receipt(txhash)  # still there now that its block is final
-        return again if again is not None and again.blockNumber <= fin else None
+        return receipt
 
     def wait(self, txhash, label, sender=None):
         deadline = time.time() + 180
@@ -398,11 +414,15 @@ class Chain:
                 # someone with the key can replace a waiting transaction (same nonce, higher price)
                 self.stop_if_outsider()
                 next_look = time.time() + 6
-            time.sleep(0.5)
+            time.sleep(1)
             receipt = self.final_receipt(txhash)
         if receipt is None:
             if sender == self.old:
                 self.stop_if_outsider()
+            if self.receipt(txhash) is not None:
+                stop(f"{label} is in a block ({self.link(txhash)}), but BSC has not marked that block final after 3 "
+                     "minutes. Nothing is lost: wait a few minutes, then run the script again; it continues where it "
+                     "stopped.")
             stop(f"{label} was sent ({self.link(txhash)}) but is not confirmed after 3 minutes. Nothing is lost: "
                  "wait a few minutes, then run the script again; it continues where it stopped.")
         h = txhash if isinstance(txhash, str) else Web3.to_hex(txhash)  # a hash saved in the progress file is text
@@ -636,7 +656,10 @@ def main():
                     stop(LOOKUP_FAILED)
             if state == "mined" and tx["to"] == owner and tx["from"] == bridge.address:
                 check_tx = earlier["check_tx"]
-                chain.remember_mined(check_tx)
+                if chain.is_final(tx["blockNumber"], tx.get("blockHash")):
+                    chain.remember_mined(check_tx)
+                else:
+                    chain.wait(check_tx, "the check payment", bridge.address)  # remembered once its block is final
                 print("   the check payment from the earlier run already reached it")
             elif (state == "missing" and earlier["check_tx"] in progress.data["seen_mined"]
                   and w3.eth.get_balance(owner) > 0):
@@ -814,7 +837,30 @@ def unexpected_grants(w3, ct, start, owner):
     return found
 
 
+def unfinal_own(chain, old):
+    """This script's old-account transactions that are in a block, but in one not final yet."""
+    fin = chain.final_block()
+    out = []
+    for h in set(chain.progress.data["old_txs"]):
+        state, tx = chain.lookup(h)
+        if state == "mined" and tx["from"] == old and not chain.is_final(tx["blockNumber"], tx.get("blockHash"), fin):
+            out.append(h)
+    return out
+
+
 def final_check(w3, ct, chain, args, owner, old, bridge, has, tokens):
+    # Nothing counts until the script's own transactions are final: a reorganisation could still swap one of them for
+    # someone else's with the same nonce. BSC finalises blocks within seconds.
+    for attempt in range(30):
+        waiting = unfinal_own(chain, old)
+        if not waiting:
+            break
+        time.sleep(2)
+    else:
+        print("\nNOT FINISHED: BSC has not marked the block(s) of these transactions final yet: "
+              + ", ".join(chain.link(h) for h in waiting) + ". Do not start the bridge yet: wait a few minutes, then "
+              "run the script again to repeat the check.")
+        return 1
     strangers = unexpected_grants(w3, ct, chain.progress.data["start_block"], owner)
     unexplained, unsure = chain.unexplained_nonces(old, args.old_nonce)
     if unexplained and unsure:
