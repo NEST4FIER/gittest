@@ -506,28 +506,42 @@ def open_outside_mints(state):
     return {k: r for k, r in state["unbacked_mints"].items() if not r.get("acked") and not r.get("deposit")}
 
 
-def made_up_records(state):
-    """What has made up for the open mints outside this bridge since: burns after the first of them in the chain that
-    were rejected, declined or destroyed (so their FIRC stays), and FIRC you added after it was found. Spare FIRC that
-    was there before does not count, nor anything an earlier --ack-unbacked already counted."""
-    open_ = open_outside_mints(state)
-    if not open_:
-        return []
-    first_at = min(log_pos(k, r) for k, r in open_.items())
-    first_found = min(r.get("found_at", 0) for r in open_.values())
-    return ([r for k, r in state["rejected_unwraps"].items()
-             if not_paid_out(r) and log_pos(k, r) > first_at and not r.get("made_up_for")]
-            + [r for r in state["topups"].values()
-               if r.get("recorded_at", 0) >= first_found and not r.get("made_up_for")])
+def allocate_cover(state, keys):
+    """What makes up for the given mints outside this bridge, mint by mint in chain order: burns after the mint that
+    were rejected, declined or destroyed (so their FIRC stays), and FIRC you added after it was found. Each record
+    counts for one mint only, and never again once an --ack-unbacked has used it; spare FIRC that was there before
+    does not count. Returns (WFIRC nothing makes up for, the records used)."""
+    mints = sorted((log_pos(k, state["unbacked_mints"][k]), k) for k in keys
+                   if not state["unbacked_mints"][k].get("deposit"))
+    burns = sorted((log_pos(k, r), k) for k, r in state["rejected_unwraps"].items()
+                   if not_paid_out(r) and not r.get("made_up_for"))
+    tops = sorted((r.get("recorded_at", 0), k) for k, r in state["topups"].items() if not r.get("made_up_for"))
+    taken_b, taken_t, used, missing = set(), set(), [], 0
+    for at, key in mints:
+        mint = state["unbacked_mints"][key]
+        need = mint["amount"]
+        for pos, k in burns:
+            if need <= 0:
+                break
+            if k not in taken_b and pos > at:
+                taken_b.add(k)
+                used.append(state["rejected_unwraps"][k])
+                need -= state["rejected_unwraps"][k]["amount"]
+        for when, k in tops:
+            if need <= 0:
+                break
+            if k not in taken_t and when >= mint.get("found_at", 0):
+                taken_t.add(k)
+                used.append(state["topups"][k])
+                need -= state["topups"][k]["amount"]
+        missing += max(0, need)
+    return missing, used
 
 
 def uncovered_sats(state):
     """WFIRC minted outside this bridge, not dealt with and without a deposit behind it, that nothing has made up for
-    since (made_up_records)."""
-    open_ = open_outside_mints(state)
-    if not open_:
-        return 0
-    return max(0, sum(r["amount"] for r in open_.values()) - sum(r["amount"] for r in made_up_records(state)))
+    since (allocate_cover)."""
+    return allocate_cover(state, list(open_outside_mints(state)))[0]
 
 
 def refund_hold_advice(key, rec):
@@ -909,6 +923,11 @@ class Bridge:
         is recorded (or reported) before this bridge could mint the same deposit again."""
         address = self.account.address
         floor = self.state["nonce_floors"].get(address)
+        if floor is None and latest == 0:  # a new wallet that has sent nothing yet
+            self.state["nonce_floors"][address] = 0
+            self.state["nonce_floor_blocks"][address] = self.w3.eth.block_number
+            self.save()
+            return True
         if floor is not None and latest <= floor:
             if self.state["nonce_wait"] is not None:
                 self.state["nonce_wait"] = None
@@ -923,8 +942,11 @@ class Bridge:
                       "The bridge wallet %s has used nonces %s to %d, which this bridge did not use, and the burn scan "
                       "skipped BSC blocks %d to %d (--move-burn-scan), where a mint among those transactions could be. "
                       "No mint is sent until you check them: on BscScan, open the bridge wallet's transactions with "
-                      "those nonces, and for each one that is a mint run --scan-tx <its hash> (or, if BSC no longer gives "
-                      "its details, --mark-processed <the deposit txid it names>). Then run --nonces-checked "
+                      "those nonces. Any you did not send yourself, from a copy of the bridge or an older state file, "
+                      "mean someone else has the bridge key: stop and ask for help. For each mint among them run "
+                      "--scan-tx <its hash>; if BSC no longer gives its details, look at it on BscScan: only if it "
+                      "minted a deposit's exact amount to the address that deposit is registered to, run "
+                      "--mark-processed <that deposit txid>; otherwise ask for help. Then run --nonces-checked "
                       "--checked-bscscan.", address, floor if floor is not None else "0", latest - 1,
                       min(j["from"] for j in skipped), max(j["to"] for j in skipped) - 1, every=REMINDER_SECONDS)
             return False
@@ -1223,7 +1245,7 @@ class Bridge:
                      f"address the deposit is registered to, so it is treated as WFIRC without FIRC behind it and the "
                      f"deposit is still minted to its registered address once you have dealt with this. Only if {to} "
                      f"really is the depositor's (you changed the registration, or put back an older state file) run "
-                     f"--mark-processed {rec['claims']}.")
+                     f"--mint-is-deposit {bsc_tx}.")
         out["alerts"].append((logging.CRITICAL, "WFIRC MINTED OUTSIDE THIS BRIDGE: %s WFIRC to %s in BSC tx %s (block %d, "
                               "sent by %s%s%s). Someone else can mint, so no more mints are sent and the payouts of "
                               "burns after it are put on hold. Do not pay anything; see 'When something goes wrong' in "
@@ -1427,8 +1449,19 @@ class Bridge:
             for k in linked:
                 log.critical("DO NOT PAY burn %s (%s FIRC to %s, burned by %s): %s", k, fmt_firc(payouts[k]["amount"]),
                              payouts[k]["firc_addr"], payouts[k]["evm_addr"], payouts[k]["hold"])
-        queue = sorted((k for k, r in payouts.items() if r["block"] <= at_block and
-                        (r["status"] == "new" or (r["status"] == "hold" and r.get("hold_kind") == "peg"))),
+        candidates = [k for k, r in payouts.items() if r["block"] <= at_block and
+                      (r["status"] == "new" or (r["status"] == "hold" and r.get("hold_kind") == "peg"))]
+        if not candidates:
+            return
+        maybe_paid = self.hold_maybe_paid(candidates)
+        if maybe_paid is None:
+            return
+        if maybe_paid:
+            self.save()
+            for k in maybe_paid:
+                log.critical("DO NOT PAY burn %s (%s FIRC to %s, burned by %s): %s", k, fmt_firc(payouts[k]["amount"]),
+                             payouts[k]["firc_addr"], payouts[k]["evm_addr"], payouts[k]["hold"])
+        queue = sorted((k for k in candidates if k not in maybe_paid),
                        key=lambda k: (*log_pos(k, payouts[k]), k))
         if not queue:
             return
@@ -1466,6 +1499,44 @@ class Bridge:
                          "whole again; --dry-run lists them. %s",
                          len(newly_held), fmt_firc(sum(payouts[k]["amount"] for k in newly_held)),
                          fmt_firc(max(0, short)), SHORT_HINT)
+
+    def unrecorded_sends(self):
+        """Payments out of the custodian address that no payout or refund record names: {address: [(txid, sats)]}.
+        Change back to the custodian address is left out."""
+        known = ({r.get("firc_txid") for r in self.state["paid_unwraps"].values()}
+                 | {r.get("refund_txid") for r in self.state["rejected_unwraps"].values()}) - {None}
+        out = {}
+        for t in self.firc.call("listtransactions", "*", 1_000_000, 0, True):
+            if t.get("category") != "send" or t.get("txid") in known:
+                continue
+            addr = t.get("address")
+            if addr and addr != self.custodian:
+                out.setdefault(addr, []).append((t["txid"], -to_sats(t["amount"])))
+        return out
+
+    def hold_maybe_paid(self, keys):
+        """Holds the payouts that a payment from the custodian address already seems to cover (it went to that address,
+        for that amount, and no payout or refund is recorded with it), so a burn is never paid twice, for example after
+        an older state file was put back. Returns the keys held, or None when the payments could not be listed."""
+        payouts = self.state["payouts_due"]
+        try:
+            sends = self.unrecorded_sends()
+        except Exception as exc:
+            self.warn("sends-check-failed", logging.ERROR, "Could not list the custodian address's payments (%s); new "
+                      "payouts wait until they can be checked", exc, every=600)
+            return None
+        held = []
+        for k in keys:
+            r = payouts[k]
+            for txid, sats in sends.get(r["firc_addr"], []):
+                if r["amount"] - PAYOUT_FEE_ALLOWANCE <= sats <= r["amount"]:
+                    r.update(status="hold", hold_kind="paid",
+                             hold=f"FierCoin tx {txid} already sent {fmt_firc(sats)} FIRC to {r['firc_addr']} from the "
+                                  f"custodian address, and no payout or refund is recorded with it: if it paid this burn, "
+                                  f"record it with --mark-paid {k} {txid}; if not, release it with --release-hold {k}")
+                    held.append(k)
+                    break
+        return held
 
     def remind_payouts(self):
         payouts = self.state["payouts_due"]
@@ -1736,20 +1807,6 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
             state["mint_tx_of"][txid] = " or ".join(hashes)  # this bridge minted it: --unmark refuses it
             # not yet in the supply the burn scan has read, wherever it was mined
             state["recent_mints"][txid] = {"block": head, "amount": rec["amount"]}
-        claimed = [(k, r) for k, r in state["unbacked_mints"].items()
-                   if r.get("claims") == txid and not r.get("deposit")]
-        for key, r in claimed:
-            try:
-                sats = helper.deposit_sats(txid, warn=False, min_conf=1)
-            except Exception as exc:
-                fail("fiercoind could not say how much deposit %s paid (%s).", txid, exc)
-            if sats != r["amount"]:
-                continue
-            r["deposit"] = txid
-            r.pop("claims", None)
-            note(logging.WARNING, f"Mint {r['bsc_tx']} ({fmt_firc(r['amount'])} WFIRC to {r['to']}) recorded as the "
-                                  f"mint of deposit {txid}, as you said: nothing has to be made up for it. Payouts held "
-                                  f"because of it stay on hold until you release or reject each one.")
         helper.mark_processed(txid)
         note(logging.INFO, f"Deposit {txid} recorded as already minted")
 
@@ -1996,7 +2053,12 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
         used.add(firc_txid)
         for key in keys:
             rec = payouts.pop(key)
-            if rec["status"] != "due":
+            if rec.get("hold_kind") == "paid" and firc_txid not in rec.get("hold", ""):
+                note(logging.CRITICAL, f"Burn {key} was on hold because an earlier payment from the custodian address "
+                                       f"already seemed to pay it ({rec['hold'].split(' already sent')[0]}). You recorded "
+                                       f"FierCoin tx {firc_txid}: if that earlier one paid this burn too, it was paid "
+                                       f"twice.")
+            elif rec["status"] != "due":
                 note(logging.WARNING, f"Burn {key} was {'ON HOLD' if rec['status'] == 'hold' else 'not announced yet'}; "
                                       f"recorded as paid because you paid it")
             rec.update(status="paid", firc_txid=firc_txid, paid_at=time.time())
@@ -2077,6 +2139,35 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
         rec.pop("hold_kind", None)
         notes.append(("due", key))
 
+    for target in args.mint_is_deposit:
+        target = target.strip().lower()
+        keys = [k for k, r in state["unbacked_mints"].items() if target in (k.lower(), r["bsc_tx"].lower())]
+        if not keys:
+            fail("No mint outside the bridge is recorded as %s (--dry-run lists them).", target)
+        for key in keys:
+            r = state["unbacked_mints"][key]
+            txid = r.get("claims")
+            if not txid:
+                fail("Mint %s does not name a deposit with that deposit's amount, so it cannot be recorded as one.",
+                     r["bsc_tx"])
+            if txid in helper.processed:
+                fail("Deposit %s is already recorded as minted, so mint %s cannot be its mint as well: it is WFIRC "
+                     "without FIRC behind it.", txid, r["bsc_tx"])
+            try:
+                sats = helper.deposit_sats(txid, warn=False, min_conf=1)
+            except Exception as exc:
+                fail("fiercoind could not say how much deposit %s paid (%s).", txid, exc)
+            if sats != r["amount"]:
+                fail("Deposit %s did not pay %s FIRC, so mint %s is not its mint.", txid, fmt_firc(r["amount"]),
+                     r["bsc_tx"])
+            r["deposit"] = txid
+            r.pop("claims")
+            helper.mark_processed(txid)
+            note(logging.WARNING, f"Mint {r['bsc_tx']} ({fmt_firc(r['amount'])} WFIRC to {r['to']}) recorded as the "
+                                  f"mint of deposit {txid}, as you said {r['to']} is the depositor's: nothing has to be "
+                                  f"made up for it, and {txid} is not minted again. Payouts held because of it stay on "
+                                  f"hold until you release or reject each one.")
+
     acked = []
     for target in args.ack_unbacked:
         target = target.strip().lower()
@@ -2124,8 +2215,7 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
                  "the bridge (--reject-payout; --dry-run shows who burned each one). If WFIRC without FIRC behind it "
                  "is still out there, adding that much FIRC to the custodian address (--record-topup) is the only "
                  "other way, and it backs that WFIRC too, whoever holds it.", fmt_firc(-room))
-        missing = uncovered_sats(state)
-        made_up = made_up_records(state)
+        missing, made_up = allocate_cover(state, acked)
         if missing and not args.use_spare:
             fail("%s WFIRC minted outside the bridge is still out there: no burns of it were rejected and no FIRC was "
                  "added for it. The custodian address holds enough spare FIRC to cover it, but if you go on, that "
@@ -2245,6 +2335,9 @@ def main():
     parser.add_argument("--checked-bscscan", action="store_true",
                         help="with --drop-inflight, --ack-unbacked or --move-burn-scan: you checked on BscScan what "
                              "the message asked")
+    parser.add_argument("--mint-is-deposit", action="append", default=[], metavar="BSC_TX",
+                        help="a mint outside the bridge that names a deposit but went to another address really went "
+                             "to the depositor: record it as that deposit's mint")
     parser.add_argument("--nonces-checked", action="store_true",
                         help="with --checked-bscscan: you checked on BscScan the bridge wallet's transactions the "
                              "bridge says it did not send")
@@ -2255,7 +2348,7 @@ def main():
 
     state_cmd = bool(args.init_state or args.mark_processed or args.unmark or args.drop_inflight or args.record_topup
                      or args.scan_tx or args.mark_paid or args.mark_refunded or args.reject_payout or args.release_hold
-                     or args.ack_unbacked or args.nonces_checked
+                     or args.ack_unbacked or args.nonces_checked or args.mint_is_deposit
                      or args.unwrap_start_block is not None or args.move_burn_scan is not None)
     if state_cmd and args.dry_run:
         parser.error("--dry-run cannot be combined with commands that change the state file")
