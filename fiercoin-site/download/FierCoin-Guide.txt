@@ -2,6 +2,7 @@
   FierCoin (FIRC) - Your Guide
   FIER stands for "Freedom Is Everyone's Right"
   "Regaining our democracy in the USA"
+  Guide for FierCoin 0.21.4.3. Updated December 2026.
 =====================================================
 
 WHAT FIERCOIN IS
@@ -21,10 +22,13 @@ Everything is free on the FierCoin website:  https://nest4fier.github.io/gittest
 
 - Windows PC (Windows 10 or 11): download "FierCoin-Setup-Windows.exe".
   A wallet with a built-in miner. Follow Steps 1 to 5 below.
+  (On Windows 10, turn on "Extended Security Updates" in Windows Update to keep it safe.)
 - Android phone (Android 8 or newer): download "FierCoin-Android.apk".
   A wallet with a one-tap miner. See "ON AN ANDROID PHONE" below.
 - iPhone: nothing to download. It's a web app that you open in Safari:
   https://68-183-155-121.sslip.io/wallet/    See "ON AN IPHONE" below.
+- Explorer for PC (optional): download "FierCoin-Explorer.exe" to look at blocks and
+  addresses in your browser, from your own computer. See "SEE EVERY BLOCK AND PAYMENT" below.
 
 They all use the same network, so you can send coins between any of them.
 
@@ -115,6 +119,9 @@ ON AN ANDROID PHONE
 1. On your phone, download "FierCoin-Android.apk" from the FierCoin website and open it.
 2. If Android asks, allow installs from this source, then tap "Install".
    It isn't from the Play Store, so you may see a warning. Tap "More details", then "Install anyway".
+   In some countries (and everywhere from 2027), Android may also ask you to wait or to confirm
+   a few more times before installing an app from outside the Play Store. Follow the steps on
+   the screen: that's normal for apps like FierCoin.
 3. Open "FierCoin". It starts by itself and joins the FierCoin network.
    The top-right corner shows how many computers ("peers") you're connected to.
 4. Make your wallet safe (do this first!): on the "Balance" tab, do the 2 steps,
@@ -201,13 +208,15 @@ RUN A NODE AT HOME (RASPBERRY PI OR OLD PC)
 Every computer that runs FierCoin all the time keeps the network going, so it doesn't depend
 on one server. A home node holds no coins and doesn't mine: it passes blocks and payments along
 and helps new wallets find the network.
-On a 64-bit Raspberry Pi OS, Debian 11 or newer, or Ubuntu 20.04 or newer, paste this in a
+On a 64-bit Raspberry Pi OS, Debian 12 or newer, or Ubuntu 22.04 or newer, paste this in a
 terminal (it's also on the website's "Run a node at home" page, with a Copy button):
   curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/home-node/install.sh | sudo bash
 - It takes a few minutes and starts by itself every time the computer starts.
 - At the end it shows the node's Tor address, like abc...xyz.onion:29333. Send that to whoever
   gave you the command: with it, the main server and other home nodes can always reach your
   node through Tor. (It doesn't hide your home: the node also uses the normal internet.)
+- It also runs on Debian 11 and Ubuntu 20.04, but those no longer get security updates,
+  so use a newer system if you can.
 - No curl on the computer? First run: sudo apt install -y curl
 - Update: run the same command again. Remove: add "-s -- --uninstall" at the end.
 - Raspberry Pi: write "Raspberry Pi OS Lite (64-bit)" to a microSD card with Raspberry Pi
@@ -375,10 +384,30 @@ and where the computers connected to the main server are, by country. It only sh
 never anyone's address.
 
 
+WRAPPED FIERCOIN (wFIERC)
+-------------------------
+wFIERC is FierCoin "wrapped" as a token on BNB Smart Chain (BSC), so you can hold it in
+MetaMask and use it in BSC apps. Each wFIERC is backed by 1 real FIRC held in custody.
+On the FierCoin website, open the "Wrap" tab.
+1. Wrap (FIRC to wFIERC): type your MetaMask (BSC) address, then send FIRC to the deposit
+   address the page shows. After 6 confirmations (about 15 minutes) the same amount of wFIERC
+   arrives in MetaMask.
+2. Unwrap (wFIERC to FIRC): on the same page, burn your wFIERC and give your firc1... address.
+   The FIRC is sent to you by hand, so it can take a while.
+- MetaMask and BscScan show the token's short name as "WFIRC". It's the same token.
+- Contract: 0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0 on BNB Smart Chain (chain ID 56).
+- It is custodial: one person holds the FIRC behind every wFIERC. Only wrap what you're
+  happy to trust them with, and check the deposit address on the official website.
+- You need a little BNB in MetaMask to pay BSC fees when you unwrap.
+
+
 HONEST WARNINGS
 ---------------
 - FIRC has no price until people choose to trade it. Nobody can promise it will be worth $1.
-- It is not on exchanges, in MetaMask, or on Uniswap. It has its own wallets (the FierCoin apps).
+- FIRC itself is not on exchanges. It has its own wallets (the FierCoin apps).
+  A wrapped version, wFIERC, lives on BNB Smart Chain and works in MetaMask (see WRAPPED
+  FIERCOIN). It is custodial: one person holds the real FIRC behind it, so while you hold
+  wFIERC you're trusting them.
 - Litecoin mining machines ("ASICs") also use Scrypt. If someone points one at FierCoin, they
   could win most blocks. Hourly difficulty adjustment keeps the network working if they leave.
 - When few people are mining, payments take longer to confirm. If no block has been found for
@@ -391,11 +420,12 @@ HONEST WARNINGS
 TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
-FierCoin version:    0.21.4.2 (the PC wallet, the server and home nodes)
+FierCoin version:    0.21.4.3 (the server and home nodes)
+                     0.21.4.2 (the PC wallet)
                      0.21.4.1 (the Android app)
-Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned: no other block
-                     is accepted at those heights, and a node that has block 5,000 refuses
-                     any fork from before it. Since 0.21.4.2 a node also drops a fake
+Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000, 5,000 and (since 0.21.4.3) 5,500
+                     are pinned: no other block is accepted at those heights, and a node
+                     that has the newest pinned block refuses any fork from before it. Since 0.21.4.2 a node also drops a fake
                      branch it was given earlier as soon as it gets a pinned block
 Home nodes:          one command for Linux and Raspberry Pi (see RUN A NODE AT HOME)
 Algorithm:           Scrypt (N=1024, r=1, p=1), the same as Litecoin
@@ -420,4 +450,6 @@ Gift links:          a key per gift (m/84'/2026'/1'/0'/n'), as WIF after #gift= 
 Pay page:            https://68-183-155-121.sslip.io/pay/?to=...&amount=...&label=...
 Explorer:            https://68-183-155-121.sslip.io/  (or http://68.183.155.121)
 iPhone web app:      https://68-183-155-121.sslip.io/wallet/
+Wrapped token:       wFIERC (symbol WFIRC), BEP-20 on BNB Smart Chain,
+                     0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0, custodial 1:1
 Website:             https://nest4fier.github.io/gittest/fiercoin/
