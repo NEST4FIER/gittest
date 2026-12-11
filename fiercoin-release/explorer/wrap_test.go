@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -26,19 +28,35 @@ const (
 // ---------- a small blockchain: the explorer's real index, and a fake node in front of it ----------
 
 type testChain struct {
-	t         *testing.T
-	ix        *index
-	start     int64         // time of block 0
-	times     map[int]int64 // block times set by a test
-	miner     string        // where block rewards go
-	mu        sync.Mutex    // guards mempool and the switches below
-	mempool   map[string]tx // unconfirmed transactions
-	nodeAhead bool          // the node has a block the explorer can't read yet
-	nodeDown  bool          // the node doesn't answer
+	t       *testing.T
+	ix      *index
+	start   int64         // time of block 0
+	times   map[int]int64 // block times set by a test
+	miner   string        // where block rewards go
+	blocks  []chainBlock  // the node's chain, as mine and reorg made it
+	reorgs  int
+	mu      sync.Mutex    // guards mempool, the switches and calls below
+	mempool map[string]tx // unconfirmed transactions
+
+	nodeAhead bool           // the node has a block the explorer can't read yet
+	nodeDown  bool           // the node doesn't answer
+	syncing   bool           // the node is still in its initial download of the chain
+	behind    bool           // the node knows of a newer block (its header) that it hasn't got yet
+	peers     int            // other nodes the node is connected to
+	calls     map[string]int // RPC calls the node answered, by method
+}
+
+type chainBlock struct {
+	hash     string
+	coinbase string // its coinbase's txid
+	time     int64
+	miner    string
+	txs      []tx // after the coinbase
 }
 
 func newTestChain(t *testing.T, clock time.Time) *testChain {
-	c := &testChain{t: t, ix: newIndex(), start: clock.Unix() - 3600, times: map[int]int64{}, mempool: map[string]tx{}, miner: "firc1qminer"}
+	c := &testChain{t: t, ix: newIndex(), start: clock.Unix() - 3600, times: map[int]int64{}, mempool: map[string]tx{},
+		miner: "firc1qminer", peers: 8, calls: map[string]int{}}
 	c.mine() // block 0
 	return c
 }
@@ -53,14 +71,7 @@ func txid(n int) string { return fmt.Sprintf("%064x", n) }
 func (c *testChain) mine(txs ...tx) int {
 	c.ix.mu.Lock()
 	defer c.ix.mu.Unlock()
-	h := len(c.ix.blocks)
-	at := c.start + int64(h)*150
-	if t, ok := c.times[h]; ok {
-		at = t
-	}
-	cb := tx{Txid: txid(0xc0b0000 + h), Vin: []vin{{Coinbase: "01"}},
-		Vout: []vout{{Value: firc(50 * satsPerFIRC), N: 0, SPK: scriptPubKey{Address: c.miner}}}}
-	c.ix.addBlock(&block{Hash: txid(0xb10c000 + h), Height: h, Time: at, NTx: 1 + len(txs), Tx: append([]tx{cb}, txs...)})
+	h := c.addLocked(txs)
 	c.mu.Lock()
 	for _, t := range txs {
 		delete(c.mempool, t.Txid)
@@ -69,10 +80,63 @@ func (c *testChain) mine(txs ...tx) int {
 	return h
 }
 
+// addLocked puts a block on the chain. The caller holds ix.mu.
+func (c *testChain) addLocked(txs []tx) int {
+	h := len(c.ix.blocks)
+	series := 0x100000 * c.reorgs // blocks mined after a reorg get hashes (and coinbases) of their own
+	b := chainBlock{hash: txid(0xb10c000 + series + h), coinbase: txid(0xc0b0000 + series + h),
+		time: c.start + int64(h)*150, miner: c.miner, txs: txs}
+	if t, ok := c.times[h]; ok {
+		b.time = t
+	}
+	c.indexLocked(h, b)
+	c.blocks = append(c.blocks, b)
+	return h
+}
+
+func (c *testChain) indexLocked(h int, b chainBlock) {
+	cb := tx{Txid: b.coinbase, Vin: []vin{{Coinbase: "01"}},
+		Vout: []vout{{Value: firc(50 * satsPerFIRC), N: 0, SPK: scriptPubKey{Address: b.miner}}}}
+	c.ix.addBlock(&block{Hash: b.hash, Height: h, Time: b.time, NTx: 1 + len(b.txs), Tx: append([]tx{cb}, b.txs...)})
+}
+
+// reorg replaces the blocks from height `from` on with new ones, one for each list of transactions,
+// the way the explorer sees it once it has rebuilt its index (sync rebuilds it on a reorg).
+// Transactions of the old blocks that aren't in the new ones are gone (double-spent).
+func (c *testChain) reorg(from int, blocks ...[]tx) {
+	c.ix.mu.Lock()
+	defer c.ix.mu.Unlock()
+	kept := c.blocks[:from]
+	c.reorgs++
+	c.blocks = nil
+	fresh := newIndex()
+	c.ix.blocks, c.ix.outs, c.ix.addrs, c.ix.supply = fresh.blocks, fresh.outs, fresh.addrs, 0
+	for h, b := range kept {
+		c.indexLocked(h, b)
+		c.blocks = append(c.blocks, b)
+	}
+	for _, txs := range blocks {
+		c.addLocked(txs)
+	}
+}
+
+// height is the newest block's height.
+func (c *testChain) height() int {
+	c.ix.mu.RLock()
+	defer c.ix.mu.RUnlock()
+	return len(c.ix.blocks) - 1
+}
+
 func (c *testChain) send(t tx) {
 	c.mu.Lock()
 	c.mempool[t.Txid] = t
 	c.mu.Unlock()
+}
+
+func (c *testChain) called(method string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.calls[method]
 }
 
 // payment: someone pays the custodian address these amounts (one output each), with change elsewhere.
@@ -110,6 +174,7 @@ func (c *testChain) node() *httptest.Server {
 			rw.WriteHeader(500)
 			return
 		}
+		c.calls[req.Method]++
 		c.ix.mu.RLock()
 		n := len(c.ix.blocks)
 		tip := c.ix.blocks[n-1].Hash
@@ -129,6 +194,18 @@ func (c *testChain) node() *httptest.Server {
 				n++
 			}
 			reply(n - 1)
+		case "getblockchaininfo":
+			headers := n - 1
+			if c.nodeAhead || c.behind {
+				headers++
+			}
+			blocks := n - 1
+			if c.nodeAhead {
+				blocks++
+			}
+			reply(map[string]interface{}{"blocks": blocks, "headers": headers, "bestblockhash": tip, "initialblockdownload": c.syncing})
+		case "getconnectioncount":
+			reply(c.peers)
 		case "getblockhash":
 			var h int
 			json.Unmarshal(req.Params[0], &h)
@@ -164,15 +241,18 @@ func (c *testChain) node() *httptest.Server {
 // ---------- the wrap API under test ----------
 
 type wrapTest struct {
-	t     *testing.T
-	chain *testChain
-	clock time.Time
-	s     *server
-	w     *wrapAPI
-	mux   *http.ServeMux
-	set   wrapSettings
-	tags  []int64 // tags handed out next, before random ones
+	t      *testing.T
+	chain  *testChain
+	clock  time.Time
+	s      *server
+	w      *wrapAPI
+	mux    *http.ServeMux
+	set    wrapSettings
+	tags   []int64 // tags handed out next, before random ones
+	origin string  // the Origin a browser sends: the website's wrap page
 }
+
+const testWebsite = "https://nest4fier.github.io"
 
 func newWrapTest(t *testing.T) *wrapTest {
 	clock := time.Unix(1_800_000_000, 0)
@@ -180,9 +260,9 @@ func newWrapTest(t *testing.T) *wrapTest {
 	node := c.node()
 	t.Cleanup(node.Close)
 	dir := t.TempDir()
-	wt := &wrapTest{t: t, chain: c, clock: clock,
+	wt := &wrapTest{t: t, chain: c, clock: clock, origin: testWebsite,
 		s: &server{rpc: &rpcClient{url: node.URL + "/", http: node.Client()}, ix: c.ix},
-		set: wrapSettings{Contract: testContract, Custodian: testCustodian,
+		set: wrapSettings{Contract: testContract, Custodian: testCustodian, Origins: []string{testWebsite},
 			PendingFile: filepath.Join(dir, "wrap-pending.json"), RequestFile: filepath.Join(dir, "wrap-requests.json")}}
 	wt.restart()
 	return wt
@@ -204,6 +284,23 @@ func (wt *wrapTest) restart() {
 	wt.w.routes(wt.mux)
 }
 
+// captureLog collects what the explorer logs while a test runs.
+func captureLog(t *testing.T) *bytes.Buffer {
+	var buf bytes.Buffer
+	var mu sync.Mutex
+	log.SetOutput(writerFunc(func(p []byte) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return buf.Write(p)
+	}))
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	return &buf
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
 type wrapReply struct {
 	ID            string `json:"id"`
 	EVM           string `json:"evm_address"`
@@ -218,7 +315,9 @@ type wrapReply struct {
 	Error         string `json:"error"`
 }
 
-func (wt *wrapTest) call(method, path, ip string, body interface{}) (int, wrapReply) {
+// raw sends a request as it reaches the explorer behind Caddy, from ip, with this Origin ("" for
+// none: a program that isn't a browser).
+func (wt *wrapTest) raw(method, path, ip, origin string, body interface{}) *httptest.ResponseRecorder {
 	wt.t.Helper()
 	var rd *bytes.Reader
 	switch b := body.(type) {
@@ -231,12 +330,27 @@ func (wt *wrapTest) call(method, path, ip string, body interface{}) (int, wrapRe
 		rd = bytes.NewReader(j)
 	}
 	req := httptest.NewRequest(method, path, rd)
+	req.Host = "explorer.example"
 	req.RemoteAddr = "127.0.0.1:4444" // behind Caddy
 	req.Header.Set("X-Forwarded-For", ip)
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
 	rec := httptest.NewRecorder()
 	wt.mux.ServeHTTP(rec, req)
-	if rec.Header().Get("Access-Control-Allow-Origin") != "*" {
-		wt.t.Errorf("%s %s: no CORS header (the website calls this from another origin)", method, path)
+	return rec
+}
+
+// call sends a request from the website's page (in a browser, from wt.origin).
+func (wt *wrapTest) call(method, path, ip string, body interface{}) (int, wrapReply) {
+	wt.t.Helper()
+	rec := wt.raw(method, path, ip, wt.origin, body)
+	want := "*" // anyone may read what GET answers
+	if method != "GET" && wt.origin != "" {
+		want = wt.origin // only the website may post
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != want {
+		wt.t.Errorf("%s %s: Access-Control-Allow-Origin %q, want %q", method, path, got, want)
 	}
 	var out wrapReply
 	if rec.Code != 204 {
@@ -298,6 +412,9 @@ func TestWrapRequestTagsTheAmount(t *testing.T) {
 		if st, err := os.Stat(wt.set.RequestFile); err != nil || st.Mode().Perm() != 0o600 {
 			t.Fatalf("requests file: %v %v", st, err)
 		}
+	}
+	if b, _ := os.ReadFile(wt.set.RequestFile); !bytes.Contains(b, []byte(r.ID)) || !bytes.Contains(b, []byte("1250731942")) {
+		t.Fatalf("the request isn't on disk when the answer goes out:\n%s", b)
 	}
 
 	// The same tag again: that amount is taken by the open request, so another one is used.
@@ -385,6 +502,151 @@ func TestWrapRequestLimits(t *testing.T) {
 	wt.mustAsk("198.51.100.1", victimEVM, "2")
 }
 
+// One home or phone gets a whole IPv6 /64, so its addresses count as one connection.
+func TestWrapIPv6NetworkCountsAsOneConnection(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.w.perIP = 2
+	wt.mustAsk("2001:db8:aa:1::1", victimEVM, "2")
+	wt.mustAsk("2001:db8:aa:1:ffff:ffff:ffff:fffe", victimEVM, "2")
+	if code, _ := wt.ask("2001:db8:aa:1:1234::5", victimEVM, "2"); code != 429 {
+		t.Fatalf("3rd request from one /64: %d", code)
+	}
+	wt.mustAsk("2001:db8:aa:2::1", victimEVM, "2") // another /64
+	wt.mustAsk("198.51.100.7", victimEVM, "2")
+}
+
+// Requests from one connection that arrive together are counted before the node is asked anything
+// (searching its mempool costs it work). A request the server couldn't answer doesn't count.
+func TestWrapRequestLimitComesFirst(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.w.perIP = 3
+	var wg sync.WaitGroup
+	var ok atomic.Int64
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			rec := wt.raw("POST", "/api/wrap/request", "198.51.100.1", testWebsite, map[string]string{"evm_address": victimEVM, "amount": "2"})
+			switch rec.Code {
+			case 200:
+				ok.Add(1)
+			case 429:
+			default:
+				t.Errorf("%d %s", rec.Code, rec.Body)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok.Load() != 3 {
+		t.Fatalf("%d requests answered, want 3", ok.Load())
+	}
+	if n := wt.chain.called("getrawmempool"); n != 3 {
+		t.Fatalf("the mempool was searched %d times for 3 requests", n)
+	}
+
+	wt.chain.nodeAhead = true
+	for i := 0; i < 5; i++ {
+		if code, _ := wt.ask("198.51.100.2", victimEVM, "2"); code != 503 {
+			t.Fatalf("request while the explorer is behind: %d", code)
+		}
+	}
+	wt.chain.nodeAhead = false
+	for i := 0; i < 3; i++ {
+		wt.mustAsk("198.51.100.2", victimEVM, "2")
+	}
+}
+
+// Registering by txid is limited too: the explorer registers payments by itself, so the page seldom
+// needs it.
+func TestWrapRegistrationsAreLimited(t *testing.T) {
+	wt := newWrapTest(t)
+	for i := 0; i < wrapRegPerHour; i++ {
+		if code, _ := wt.register("198.51.100.1", txid(0x404), victimEVM); code != 404 {
+			t.Fatalf("registration %d: %d", i+1, code)
+		}
+	}
+	if code, r := wt.register("198.51.100.1", txid(0x404), victimEVM); code != 429 || r.Error == "" {
+		t.Fatalf("registration %d from one connection in an hour: %d %+v", wrapRegPerHour+1, code, r)
+	}
+	if code, _ := wt.register("198.51.100.2", txid(0x404), victimEVM); code != 404 {
+		t.Fatalf("another connection: %d", code)
+	}
+	wt.clock = wt.clock.Add(61 * time.Minute)
+	if code, _ := wt.register("198.51.100.1", txid(0x404), victimEVM); code != 404 {
+		t.Fatalf("an hour later: %d", code)
+	}
+}
+
+// A page on another website can't make its visitors' browsers ask for wraps (each visitor would be
+// a connection of its own, so together they could fill the list of waiting wraps), or register
+// deposits. The website's wrap page and the explorer's own copy of it can, and so can programs that
+// aren't browsers (they send no Origin). Anyone may read what GET answers.
+func TestWrapOnlyTheWebsiteMayPost(t *testing.T) {
+	wt := newWrapTest(t)
+	ask := map[string]string{"evm_address": victimEVM, "amount": "5"}
+	for _, origin := range []string{"https://evil.example", "null", "https://nest4fier.github.io.evil.example", "http://nest4fier.github.io"} {
+		for _, rec := range []*httptest.ResponseRecorder{
+			wt.raw("POST", "/api/wrap/request", "198.51.100.1", origin, ask),
+			wt.raw("POST", "/api/wrap/pending", "198.51.100.1", origin, map[string]string{"txid": txid(1), "evm_address": victimEVM}),
+			wt.raw("OPTIONS", "/api/wrap/request", "198.51.100.1", origin, nil),
+		} {
+			if rec.Code != 403 || rec.Header().Get("Access-Control-Allow-Origin") != "" {
+				t.Errorf("from %s: %d, Access-Control-Allow-Origin %q", origin, rec.Code, rec.Header().Get("Access-Control-Allow-Origin"))
+			}
+		}
+	}
+	if _, err := os.Stat(wt.set.RequestFile); !os.IsNotExist(err) {
+		t.Fatal("a refused request was saved")
+	}
+	for i, origin := range []string{testWebsite, "https://explorer.example", "http://explorer.example", ""} {
+		rec := wt.raw("POST", "/api/wrap/request", fmt.Sprintf("198.51.100.%d", 10+i), origin, ask)
+		if rec.Code != 200 || rec.Header().Get("Access-Control-Allow-Origin") != origin {
+			t.Errorf("from %q: %d, Access-Control-Allow-Origin %q", origin, rec.Code, rec.Header().Get("Access-Control-Allow-Origin"))
+		}
+	}
+	pre := wt.raw("OPTIONS", "/api/wrap/pending", "198.51.100.1", testWebsite, nil)
+	if pre.Code != 204 || pre.Header().Get("Access-Control-Allow-Origin") != testWebsite ||
+		!strings.Contains(pre.Header().Get("Access-Control-Allow-Headers"), "Content-Type") {
+		t.Errorf("preflight from the website: %d %v", pre.Code, pre.Header())
+	}
+	for _, path := range []string{"/api/wrap/custodian", "/api/wrap/request?id=" + strings.Repeat("0", 32)} {
+		if rec := wt.raw("GET", path, "198.51.100.1", "https://evil.example", nil); rec.Code == 403 ||
+			rec.Header().Get("Access-Control-Allow-Origin") != "*" {
+			t.Errorf("GET %s from another website: %d %v", path, rec.Code, rec.Header())
+		}
+	}
+}
+
+func TestWrapSettingsFromTheEnvironment(t *testing.T) {
+	t.Setenv("WFIRC_CONTRACT_ADDRESS", testContract)
+	t.Setenv("CUSTODIAN_FIRC_ADDR", testCustodian)
+	t.Setenv("PENDING_FILE", "/var/lib/fiercoin-wrap/wrap-pending.json")
+	t.Setenv("WRAP_ORIGINS", "")
+	t.Setenv("WRAP_MAX_WAITING", "")
+	dir := t.TempDir()
+	set := wrapSettingsFromEnv(dir)
+	if set.Contract != testContract || set.Custodian != testCustodian || set.PendingFile != "/var/lib/fiercoin-wrap/wrap-pending.json" ||
+		set.RequestFile != filepath.Join(dir, "wrap-requests.json") || strings.Join(set.Origins, " ") != "https://nest4fier.github.io" {
+		t.Fatalf("settings %+v", set)
+	}
+	if w := newWrapAPI(nil, set); w.maxOpen != wrapMaxOpen {
+		t.Fatalf("waiting limit %d", w.maxOpen)
+	}
+	t.Setenv("WRAP_ORIGINS", " https://example.org/ ,https://www.example.org,")
+	t.Setenv("WRAP_MAX_WAITING", "5000")
+	set = wrapSettingsFromEnv(dir)
+	if strings.Join(set.Origins, " ") != "https://example.org https://www.example.org" {
+		t.Fatalf("origins %q", set.Origins)
+	}
+	if w := newWrapAPI(nil, set); w.maxOpen != 5000 {
+		t.Fatalf("waiting limit %d", w.maxOpen)
+	}
+	t.Setenv("WRAP_MAX_WAITING", "lots")
+	if w := newWrapAPI(nil, wrapSettingsFromEnv(dir)); w.maxOpen != wrapMaxOpen {
+		t.Fatalf("waiting limit %d", w.maxOpen)
+	}
+}
+
 // Deposit details are only handed out when the deposit can be registered afterwards.
 func TestWrapRequestIsRefusedWhenItCouldNotBeRegistered(t *testing.T) {
 	wt := newWrapTest(t)
@@ -401,7 +663,13 @@ func TestWrapRequestIsRefusedWhenItCouldNotBeRegistered(t *testing.T) {
 	check("the explorer has not read the newest block", 503)
 	wt.chain.nodeAhead, wt.chain.nodeDown = false, true
 	check("the node does not answer", 503)
-	wt.chain.nodeDown = false
+	wt.chain.nodeDown, wt.chain.syncing = false, true
+	check("the node is still downloading the chain", 503)
+	wt.chain.syncing, wt.chain.behind = false, true
+	check("the node knows of a block it hasn't got yet", 503)
+	wt.chain.behind, wt.chain.peers = false, 0
+	check("the node isn't connected to any other node", 503)
+	wt.chain.peers = 8
 
 	good := wt.set
 	wt.set.PendingFile = filepath.Join(t.TempDir(), "no-such-folder", "wrap-pending.json")
@@ -552,19 +820,9 @@ func TestWrapRefusesPaymentsThatDontMatch(t *testing.T) {
 	wt.chain.mine(elsewhere)
 	check("a payment to another address", elsewhere.Txid, victimEVM, 400)
 
-	// Paid after the request expired (with 2 hours' grace for block times): not matched.
-	wt.chain.times[len(wt.chain.ix.blocks)] = wt.clock.Add(26*time.Hour + time.Second).Unix()
-	late := txid(0x1a7e)
-	wt.chain.mine(payment(late, r2.Sats))
-	check("paid after the request expired", late, victim2EVM, 409)
 	if _, s := wt.status(r2.ID); s.Status != "waiting" {
-		t.Errorf("status of a request whose deposit was refused: %+v", s)
+		t.Errorf("status of a request whose deposits were all refused: %+v", s)
 	}
-	wt.clock = wt.clock.Add(25 * time.Hour)
-	if _, s := wt.status(r2.ID); s.Status != "expired" {
-		t.Errorf("status after 25 hours: %+v", s)
-	}
-	wt.clock = wt.clock.Add(-25 * time.Hour)
 
 	// One request, two payments of its amount: only the first is registered.
 	first, second := txid(0xf1), txid(0xf2)
@@ -579,23 +837,192 @@ func TestWrapRefusesPaymentsThatDontMatch(t *testing.T) {
 	}
 }
 
-// A deposit already in a block when the request was made can't be matched to it, even if the
-// explorer missed it when it chose the amount.
+// A payment in a block from before the request was made isn't its payment: the explorer never hands
+// out an amount already paid, so the payment is someone else's (the explorer missed it). Block times
+// can be up to 2 hours off, so only a block more than 2 hours older than the request is refused.
 func TestWrapRefusesADepositOlderThanItsRequest(t *testing.T) {
 	wt := newWrapTest(t)
+	logs := captureLog(t)
 	wt.tags = []int64{731942}
 	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
-	old := txid(0x01d)
-	h := wt.chain.mine(payment(old, r.Sats))
-	wt.w.reqMu.Lock()
-	wt.w.requests[r.ID].Height = h // as if the request had been made after that block
-	wt.w.reqMu.Unlock()
+	old, ok := txid(0x01d), txid(0x0c)
+	wt.chain.times[wt.chain.height()+1] = wt.clock.Add(-wrapGrace - time.Second).Unix()
+	wt.chain.mine(payment(old, r.Sats)) // as if the explorer had missed it when it chose the amount
 	if code, reply := wt.register("198.51.100.1", old, victimEVM); code != 409 || reply.Error == "" {
 		t.Fatalf("register: %d %+v, want 409", code, reply)
 	}
 	wt.w.autoRegister()
 	if m := wt.pending(); len(m) != 0 {
 		t.Fatalf("pending file = %v", m)
+	}
+	if !regexp.MustCompile(`deposit ` + old + ` .* is not registered: .*before`).MatchString(logs.String()) {
+		t.Errorf("the refused deposit wasn't logged:\n%s", logs)
+	}
+	wt.chain.times[wt.chain.height()+1] = wt.clock.Add(-wrapGrace).Unix()
+	wt.chain.mine(payment(ok, r.Sats))
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 1 || m[ok] != victimEVM {
+		t.Fatalf("a payment in a block 2 hours older than its request: pending file = %v", m)
+	}
+}
+
+// A reorg can put the payment in a block at the height the explorer had reached when the request was
+// made: it is still the request's payment.
+func TestWrapRegistersAPaymentReorganizedIntoTheRequestsBlock(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.chain.mine()
+	tip := wt.chain.height() // the explorer is at this block when the request is made
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	pay := txid(0xd1)
+	wt.chain.times[tip] = wt.clock.Unix() + 30
+	wt.chain.reorg(tip, []tx{payment(pay, r.Sats)}) // that block is replaced by one with the payment
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 1 || m[pay] != victimEVM {
+		t.Fatalf("pending file = %v", m)
+	}
+}
+
+// A registered payment can drop out of the chain (a reorg), and a replacement for it be mined instead
+// (a fee bump, or the depositor paying again). The replacement pays the same request, so it is
+// registered to the same address. While a payment is in the chain, a second one is not.
+func TestWrapRegistersAReplacementWhenThePaymentLeftTheChain(t *testing.T) {
+	wt := newWrapTest(t)
+	logs := captureLog(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	first, second, third := txid(0xf1), txid(0xf2), txid(0xf3)
+	h := wt.chain.mine(payment(first, r.Sats))
+	wt.w.autoRegister()
+	if _, s := wt.status(r.ID); s.Status != "registered" || s.Txid != first || s.Confirmations != 1 {
+		t.Fatalf("status %+v", s)
+	}
+
+	wt.chain.reorg(h, nil, nil) // the block is replaced, and the payment is gone (double-spent)
+	if _, s := wt.status(r.ID); s.Status != "registered" || s.Txid != first || s.Confirmations != 0 {
+		t.Fatalf("status of a payment that left the chain: %+v", s)
+	}
+	wt.chain.mine(payment(second, r.Sats))
+	if code, _ := wt.register("203.0.113.66", second, attackerEVM); code != 403 {
+		t.Fatalf("the replacement registered to someone else: %d", code)
+	}
+	if code, reply := wt.register("198.51.100.1", second, victimEVM); code != 200 {
+		t.Fatalf("the replacement: %d %+v", code, reply)
+	}
+	if m := wt.pending(); len(m) != 2 || m[first] != victimEVM || m[second] != victimEVM {
+		t.Fatalf("pending file = %v", m)
+	}
+	if _, s := wt.status(r.ID); s.Status != "registered" || s.Txid != second || s.Confirmations != 1 {
+		t.Fatalf("status %+v", s)
+	}
+	if !strings.Contains(logs.String(), "isn't in the block chain any more") {
+		t.Errorf("the replacement wasn't logged:\n%s", logs)
+	}
+
+	// The replacement is in the chain: another payment of the amount is a second payment.
+	wt.chain.mine(payment(third, r.Sats))
+	wt.w.autoRegister()
+	if code, _ := wt.register("198.51.100.1", third, victimEVM); code != 409 {
+		t.Fatalf("a second payment: %d", code)
+	}
+	if m := wt.pending(); len(m) != 2 {
+		t.Fatalf("pending file = %v", m)
+	}
+}
+
+// A replacement is only registered when the explorer has the node's newest block: while its index is
+// being rebuilt, a payment missing from it may only not have been read yet.
+func TestWrapNoReplacementWhileTheIndexIsBehind(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	first, second := txid(0xf1), txid(0xf2)
+	h := wt.chain.mine(payment(first, r.Sats))
+	wt.w.autoRegister()
+	wt.chain.reorg(h, []tx{payment(second, r.Sats)})
+	wt.chain.nodeAhead = true
+	wt.w.autoRegister()
+	if code, _ := wt.register("198.51.100.1", second, victimEVM); code != 409 {
+		t.Fatalf("registration by txid while the explorer is behind the node: %d", code)
+	}
+	if m := wt.pending(); len(m) != 1 {
+		t.Fatalf("registered while the explorer was behind the node: %v", m)
+	}
+	wt.chain.nodeAhead = false
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 2 || m[second] != victimEVM {
+		t.Fatalf("pending file = %v", m)
+	}
+}
+
+// A request is open for 24 hours, but a payment that comes later is still registered while the
+// explorer keeps the request (30 days): its amount isn't handed to anyone else meanwhile.
+func TestWrapRegistersALatePayment(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	wt.clock = wt.clock.Add(27 * time.Hour) // past the 24 hours, and the 2 hours block times can be off
+	if _, s := wt.status(r.ID); s.Status != "expired" {
+		t.Fatalf("status after 27 hours: %+v", s)
+	}
+	late := txid(0x1a7e)
+	wt.chain.times[wt.chain.height()+1] = wt.clock.Unix()
+	wt.chain.mine(payment(late, r.Sats))
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 1 || m[late] != victimEVM {
+		t.Fatalf("pending file = %v", m)
+	}
+	if _, s := wt.status(r.ID); s.Status != "registered" || s.Txid != late {
+		t.Fatalf("status %+v", s)
+	}
+}
+
+// Every deposit the explorer can't register is logged, once each time the explorer starts and once
+// when it comes in, so the operator can register it by hand. Payouts and block rewards aren't deposits.
+func TestWrapLogsDepositsItCannotRegister(t *testing.T) {
+	wt := newWrapTest(t)
+	logs := captureLog(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	stray, first, second := txid(0x5a), txid(0xf1), txid(0xf2)
+	wt.chain.mine(payment(stray, 3*satsPerFIRC))                   // nobody asked for 3 FIRC (the old wrap page)
+	wt.chain.mine(payment(first, r.Sats), payment(second, r.Sats)) // the request paid twice
+	payout := tx{Txid: txid(0x9a), Vin: []vin{{Txid: stray, Vout: 0}},
+		Vout: []vout{{Value: firc(satsPerFIRC), N: 0, SPK: scriptPubKey{Address: "firc1quser"}},
+			{Value: firc(199_000_000), N: 1, SPK: scriptPubKey{Address: testCustodian}}}}
+	wt.chain.mine(payout)
+	wt.chain.miner = testCustodian
+	reward := txid(0xc0b0000 + wt.chain.mine())
+	wt.chain.miner = "firc1qminer"
+
+	notRegistered := func(id string) int {
+		return len(regexp.MustCompile(`deposit `+id+` \(.*\) is not registered`).FindAllString(logs.String(), -1))
+	}
+	wt.w.autoRegister()
+	wt.w.autoRegister()
+	for _, id := range []string{stray, second} {
+		if n := notRegistered(id); n != 1 {
+			t.Errorf("deposit %s logged %d times:\n%s", id, n, logs)
+		}
+	}
+	for _, id := range []string{first, payout.Txid, reward} {
+		if n := notRegistered(id); n != 0 {
+			t.Errorf("%s logged as a deposit not registered:\n%s", id, logs)
+		}
+	}
+
+	// The operator registers one by hand: it isn't logged again. The next start logs the other again.
+	if _, err := pendingAdd(wt.set.PendingFile, stray, victim2EVM); err != nil {
+		t.Fatal(err)
+	}
+	wt.restart()
+	logs.Reset()
+	wt.w.autoRegister()
+	if notRegistered(stray) != 0 || notRegistered(second) != 1 {
+		t.Errorf("after a restart:\n%s", logs)
+	}
+	if len(wt.w.noted) != 1 {
+		t.Errorf("noted = %v", wt.w.noted)
 	}
 }
 
@@ -608,6 +1035,9 @@ func TestWrapRegistersPaymentsOnItsOwn(t *testing.T) {
 	pay, stray := txid(0xd1), txid(0xd2)
 	wt.chain.send(payment(pay, r.Sats))
 	wt.w.autoRegister()
+	if code, _ := wt.register("198.51.100.1", pay, victimEVM); code != 409 {
+		t.Fatalf("the depositor's registration of a payment still in the mempool: %d", code)
+	}
 	if m := wt.pending(); len(m) != 0 {
 		t.Fatalf("registered before its first confirmation: %v", m)
 	}
@@ -623,6 +1053,38 @@ func TestWrapRegistersPaymentsOnItsOwn(t *testing.T) {
 	}
 	if _, s := wt.status(r2.ID); s.Status != "waiting" {
 		t.Fatalf("r2: %+v", s)
+	}
+}
+
+// While someone holds the pending file's lock (an edit by hand), a registration waits a few seconds,
+// then gives up with 503; the explorer registers the payment by itself once the lock is free.
+func TestWrapRegistrationWhileTheLockIsHeld(t *testing.T) {
+	if !fileLocking {
+		t.Skip("no file locks on " + runtime.GOOS)
+	}
+	defer func(d time.Duration) { lockWait = d }(lockWait)
+	lockWait = 200 * time.Millisecond
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	pay := txid(0xd1)
+	wt.chain.mine(payment(pay, r.Sats))
+	unlock, err := lockFile(wt.set.PendingFile + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	if code, _ := wt.register("198.51.100.1", pay, victimEVM); code != 503 || time.Since(start) > 3*time.Second {
+		t.Fatalf("registration while the lock is held: %d after %v", code, time.Since(start))
+	}
+	if code, _ := wt.status(r.ID); code != 200 {
+		t.Fatalf("status: %d", code)
+	}
+	wt.w.autoRegister()
+	unlock()
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 1 || m[pay] != victimEVM {
+		t.Fatalf("pending file = %v", m)
 	}
 }
 

@@ -31,6 +31,7 @@
 .msg.err       { background:#2e1a1a; color:#ef5350; }
 .msg.info      { background:#1a1e2e; color:#90caf9; }
 #qr-canvas     { display:flex; justify-content:center; margin:12px auto 0; border-radius:4px; }
+.btn:disabled  { opacity:.45; cursor:not-allowed; }
 .lbl          { font-size:12px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
 .pay-line      { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .copy          { background:var(--btn); border:1px solid var(--line); border-radius:4px; color:var(--text); padding:5px 10px; font:700 12px/1 Roboto,system-ui,sans-serif; letter-spacing:.5px; text-transform:uppercase; cursor:pointer; }
@@ -47,7 +48,7 @@ details.paid .field { margin:10px 0 10px; }
   .info-box { border:1px solid #ccc; }
 }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
 <div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin</a><a class="pill" href="https://68-183-155-121.sslip.io/">Explorer</a></div></div>
@@ -101,6 +102,7 @@ details.paid .field { margin:10px 0 10px; }
       </div>
 
       <div id="wrap-result" style="display:none;">
+       <div id="pay-details">
         <div class="info-box">
           <div class="lbl">Send exactly</div>
           <div class="pay-line"><b id="pay-amount"></b><span>FIRC</span><button class="copy" onclick="copyText('pay-amount', this)">Copy</button></div>
@@ -111,20 +113,21 @@ details.paid .field { margin:10px 0 10px; }
           <div class="pay-line"><b id="custodian-addr"></b><button class="copy" onclick="copyText('custodian-addr', this)">Copy</button></div>
         </div>
         <div id="qr-canvas"></div>
-        <p style="font-size:13px;color:var(--muted);text-align:center;margin:8px 0 12px;">Scan with a FierCoin wallet: it fills in the address and the amount.</p>
+        <p id="qr-caption" style="font-size:13px;color:var(--muted);text-align:center;margin:8px 0 12px;">Scan with a FierCoin wallet: it fills in the address and the amount.</p>
         <p style="text-align:center;margin:0 0 16px;"><a class="btn alt" id="webwallet-link" href="#" target="_blank" rel="noopener">Pay with the FierCoin web wallet</a></p>
+       </div>
         <div class="info-box">
           <div class="lbl">Your wFIERC goes to</div>
           <span id="pay-evm" class="mono"></span>
           <small id="pay-expires"></small>
         </div>
-        <ul class="rules">
+        <ul class="rules" id="pay-rules">
           <li>Pay it in <b>one</b> transaction, and don't let your wallet take the fee out of the amount: the fee goes on top.</li>
-          <li>Pay before the time above. A payment after it can't be matched to you.</li>
+          <li>Pay before the time above. After it, this page no longer shows these details.</li>
           <li>These details are for this wrap only. For another wrap, ask again.</li>
         </ul>
         <div id="wrap-status" class="msg info">Waiting for your payment&hellip;</div>
-        <details class="paid">
+        <details class="paid" id="paid-box">
           <summary>Already paid? Register it now with its transaction ID</summary>
           <div class="field">
             <input id="paid-txid" type="text" placeholder="64 letters and digits, from your wallet" spellcheck="false" autocomplete="off">
@@ -132,7 +135,8 @@ details.paid .field { margin:10px 0 10px; }
           <button class="btn alt" id="paid-btn" onclick="registerTxid()">Register my deposit</button>
           <small style="display:block;color:var(--muted);margin-top:8px;">Not needed: the bridge's server registers your payment by itself once it is in a block.</small>
         </details>
-        <p style="font-size:13px;"><a href="#" onclick="newWrap(); return false;">Start a different wrap</a></p>
+        <p style="font-size:13px;" id="other-wrap"><a href="#" onclick="newWrap(); return false;">Start a different wrap</a></p>
+        <p id="next-wrap" style="display:none;"><button class="btn" onclick="newWrap()">Start a new wrap</button></p>
       </div>
     </div>
 
@@ -189,6 +193,12 @@ details.paid .field { margin:10px 0 10px; }
 <script>
 function drawQR(el, text) {
   el.innerHTML = "";
+  const drawn = typeof QRCode !== "undefined"; // not when the library didn't load, or didn't match its integrity hash
+  document.getElementById("qr-caption").style.display = drawn ? "" : "none";
+  if (!drawn) {
+    el.textContent = "The QR code can't be shown right now: copy the address and the amount instead.";
+    return;
+  }
   new QRCode(el, {
     text: text,
     width: 200,
@@ -204,7 +214,9 @@ function drawQR(el, text) {
 /* ── State ─────────────────────────────────────────────────────── */
 const API  = "https://68-183-155-121.sslip.io";
 let   contractAddress = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0"; // deployed on BSC
-// No deposit address here on purpose: it is only shown with the exact amount of a wrap request.
+// The bridge's deposit address. The page shows it only with the exact amount of a wrap request, and
+// shows no other address, whatever a server says: if it is ever moved, change it here (both copies).
+const CUSTODIAN = "firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp";
 let   connectedWallet = "";
 let   wfircContract   = null;
 const WFIRC_ABI = [
@@ -229,7 +241,10 @@ async function loadInfo() {
     if (!r.ok) throw new Error("bridge not configured");
     const d = await r.json();
     contractAddress = d.contract_address;
-    if (d.website_wraps === false && !wrapReq) {
+    if (d.fiercoin_address !== CUSTODIAN) {
+      showMsg("wrap-msg", "err", "The bridge's server gave a deposit address this page doesn't know. Don't send FIRC from this page; please tell the bridge operator.");
+      document.getElementById("ask-btn").disabled = true;
+    } else if (d.website_wraps !== true && !wrapReq) {
       showMsg("wrap-msg", "err", "Wrapping from this page is paused right now. Please come back later.");
       document.getElementById("ask-btn").disabled = true;
     }
@@ -290,26 +305,50 @@ async function askForWrap() {
 }
 
 function showRequest(d) {
+  if (d.fiercoin_address !== CUSTODIAN || !/^[0-9]{1,8}\.[0-9]{8}$/.test(d.amount || "")) {
+    forget();
+    document.getElementById("wrap-result").style.display = "none";
+    document.getElementById("wrap-ask").style.display    = "block";
+    return showMsg("wrap-msg", "err", "The bridge's server gave deposit details this page doesn't trust. Don't send anything; please tell the bridge operator.");
+  }
   wrapReq = d;
+  const uri = "fiercoin:" + CUSTODIAN + "?amount=" + d.amount;
   document.getElementById("wrap-ask").style.display    = "none";
   document.getElementById("wrap-result").style.display = "block";
   document.getElementById("pay-amount").textContent     = d.amount;
-  document.getElementById("custodian-addr").textContent = d.fiercoin_address;
+  document.getElementById("custodian-addr").textContent = CUSTODIAN;
   document.getElementById("pay-evm").textContent        = d.evm_address;
-  document.getElementById("pay-expires").textContent    =
-    "Pay by " + new Date(d.expires * 1000).toLocaleString() + " (24 hours after you asked).";
-  document.getElementById("webwallet-link").href = API + "/wallet/#pay=" + encodeURIComponent(d.payment_uri);
-  drawQR(document.getElementById("qr-canvas"), d.payment_uri);
+  document.getElementById("webwallet-link").href = API + "/wallet/#pay=" + encodeURIComponent(uri);
+  drawQR(document.getElementById("qr-canvas"), uri);
   showStatus(d);
   clearInterval(pollTimer);
-  if (d.status !== "expired") pollTimer = setInterval(refreshRequest, 20000);
+  if (!(d.status === "registered" && d.confirmations >= 12)) pollTimer = setInterval(refreshRequest, 20000);
 }
 
+// The deposit details are shown only while the request waits for its payment: once it is paid, or
+// has expired, paying them again would be a second payment that nothing matches.
 function showStatus(d) {
+  const waiting = d.status === "waiting";
+  for (const id of ["pay-details", "pay-rules", "paid-box", "other-wrap"]) {
+    document.getElementById(id).style.display = waiting ? "" : "none";
+  }
+  document.getElementById("next-wrap").style.display = waiting ? "none" : "";
+  document.getElementById("pay-expires").textContent = waiting
+    ? "Pay by " + new Date(d.expires * 1000).toLocaleString() + " (24 hours after you asked)." : "";
   const el = document.getElementById("wrap-status");
   el.textContent = "";
-  if (d.status === "registered") {
-    const c = d.confirmations || 0;
+  if (d.status === "registered" && !d.confirmations) {
+    el.className = "msg info";
+    el.append("Your payment is registered, but the bridge's server doesn't see it in a block right now. " +
+      "That happens for a few minutes after the server restarts, or when the FierCoin network replaces a block: " +
+      "the payment is then normally in a block again within minutes, and your wrap goes on by itself. " +
+      "If your wallet shows the payment as failed, or this stays for more than an hour, contact the bridge operator.");
+    const t = document.createElement("small");
+    t.style.display = "block";
+    t.textContent = "Payment: " + d.txid;
+    el.append(t);
+  } else if (d.status === "registered") {
+    const c = d.confirmations;
     el.className = "msg ok";
     el.append(c >= 6
       ? "Your deposit is registered and has " + c + " confirmations: the bridge mints your wFIERC now. "
@@ -325,7 +364,8 @@ function showStatus(d) {
     el.append(t);
   } else if (d.status === "expired") {
     el.className = "msg err";
-    el.append("This wrap request expired before a payment for it was found. If you paid, contact the bridge operator with your transaction ID. Otherwise, start a new wrap.");
+    el.append("This wrap request has expired: no payment for it came in within 24 hours, so this page no longer shows its deposit details. " +
+      "If you paid it anyway, keep this page: a late payment is still registered by itself for 30 days. Otherwise, start a new wrap.");
   } else {
     el.className = "msg info";
     el.append("Waiting for your payment. Once it is in a block (about 2.5 minutes) it is registered by itself; you can close this page and come back later.");
@@ -344,9 +384,10 @@ async function refreshRequest() {
     }
     if (!r.ok) return;
     const d = await r.json();
+    if (d.fiercoin_address !== CUSTODIAN) return;
     wrapReq = d;
     showStatus(d);
-    if (d.status === "expired" || (d.status === "registered" && d.confirmations >= 12)) clearInterval(pollTimer);
+    if (d.status === "registered" && d.confirmations >= 12) clearInterval(pollTimer);
   } catch (_) {}
 }
 

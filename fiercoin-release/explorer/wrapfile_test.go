@@ -248,3 +248,79 @@ func TestPendingAddLocksALockFileItCannotWrite(t *testing.T) {
 		t.Fatalf("pending file = %v", m)
 	}
 }
+
+// Someone holding the lock for long (an edit by hand left open) doesn't make the explorer hang: after
+// lockWait, writing gives up with an error, and the explorer tries again later.
+func TestPendingAddGivesUpWhenTheLockIsHeld(t *testing.T) {
+	if !fileLocking {
+		t.Skip("no file locks on " + runtime.GOOS)
+	}
+	defer func(d time.Duration) { lockWait = d }(lockWait)
+	lockWait = 300 * time.Millisecond
+	path := filepath.Join(t.TempDir(), "wrap-pending.json")
+	unlock, err := lockFile(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	start := time.Now()
+	_, err = pendingAdd(path, strings.Repeat("ab", 32), victimEVM)
+	if !errors.Is(err, errLockBusy) || time.Since(start) < lockWait || time.Since(start) > 3*time.Second {
+		t.Fatalf("pendingAdd with the lock held: %v after %v", err, time.Since(start))
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the pending file was written without the lock")
+	}
+}
+
+// The operator registers a deposit by hand with the explorer itself, which checks what was typed and
+// never changes a registration:
+//
+//	fiercoin-explorer -wrap-register <txid> <0x address>
+func TestWrapRegisterByHand(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wrap-pending.json")
+	tx := strings.Repeat("ab", 32)
+	var out bytes.Buffer
+	run := func(file string, args ...string) int {
+		out.Reset()
+		return wrapRegisterByHand(file, testContract, args, &out)
+	}
+	for _, bad := range [][]string{
+		{},
+		{tx},
+		{tx, victimEVM, "extra"},
+		{"xyz", victimEVM},
+		{tx[:63], victimEVM},
+		{tx, strings.ToLower(victimEVM)}, // no checksum: a typo could not be told
+		{tx, "0xa1B2c3d4E5f60718293a4B5C6d7E8F9012345679"}, // a typo
+		{victimEVM, tx},
+		{tx, testContract}, // the WFIRC contract itself: tokens minted to it are stuck
+	} {
+		if code := run(path, bad...); code == 0 || out.Len() == 0 {
+			t.Errorf("%q: exit %d, %q", bad, code, out.String())
+		}
+	}
+	if code := run("", tx, victimEVM); code == 0 || !strings.Contains(out.String(), "PENDING_FILE") {
+		t.Errorf("no PENDING_FILE: exit %d, %q", code, out.String())
+	}
+	if code := run("wrap-pending.json", tx, victimEVM); code == 0 {
+		t.Errorf("a PENDING_FILE that isn't a full path: exit %d", code)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("a refused registration was written")
+	}
+	if code := run(path, strings.ToUpper(tx), victimEVM); code != 0 || !strings.Contains(out.String(), victimEVM) {
+		t.Fatalf("exit %d, %q", code, out.String())
+	}
+	if code := run(path, tx, attackerEVM); code == 0 || !strings.Contains(out.String(), victimEVM) {
+		t.Fatalf("a second registration: exit %d, %q", code, out.String())
+	}
+	if m := readPendingFile(t, path); len(m) != 1 || m[tx] != victimEVM {
+		t.Fatalf("pending file = %v", m)
+	}
+	if runtime.GOOS != "windows" {
+		if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+			t.Fatalf("mode %v", st.Mode())
+		}
+	}
+}

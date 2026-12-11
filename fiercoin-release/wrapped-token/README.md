@@ -304,31 +304,38 @@ The explorer (`fiercoin-release/explorer`, `wrap.go`) is how a wrap started on t
 
 ### A wrap from the website
 
-1. On the wrap page the user enters their BSC address and how much FIRC to wrap (1 FIRC or more). The explorer answers with the exact amount to send: the amount asked for, to 0.01 FIRC, plus a random tag in the last six decimals (12.5 FIRC → `12.50731942`). No other request, and no payment the custodian address has had (in a block or in the mempool), has that amount. The request is saved before the answer goes out, and waits 24 hours for its payment.
-2. The user sends exactly that amount to the custodian address, in one transaction. The page shows a QR code and a link to the web wallet with the amount filled in.
+1. On the wrap page the user enters their BSC address and how much FIRC to wrap (1 FIRC or more). The explorer answers with the exact amount to send: the amount asked for, to 0.01 FIRC, plus a random tag in the last six decimals (12.5 FIRC → `12.50731942`). No other request, and no payment the custodian address has had (in a block or in the mempool), has that amount. The request is saved before the answer goes out.
+2. The user sends exactly that amount to the custodian address, in one transaction, within 24 hours. The page shows a QR code and a link to the web wallet with the amount filled in.
 3. Once the payment is in a block, the explorer finds it by its amount and adds `"<txid>": "<the address from step 1>"` to the pending file. It looks every 15 seconds by itself; the page can also post the txid to register it at once.
-4. The bridge mints as before: after `CONFIRM_MIN` confirmations, once, for what the transaction paid to the custodian address, and only while the peg allows it. The page shows the confirmations and links to the user's wFIERC on BscScan.
+4. The bridge mints as before: after `CONFIRM_MIN` confirmations, once, for what the transaction paid to the custodian address, and only while the peg allows it. The page shows the confirmations and links to the user's wFIERC on BscScan. It no longer shows the deposit details, so nobody pays the same request twice.
 
 **Why nobody can claim someone else's deposit.** The depositor names the BSC address before paying, and the amount says which request a payment is for. A payment can only be registered to the address of the request whose amount it paid: posting it with any other address is refused (403), and a txid already in the pending file, put there by the explorer or by hand, is never given another address (409). Signatures can't do this on their own: an EIP-191 signature only proves who controls a BSC address (a thief signs for their own), and `signmessage` doesn't work for the bech32 (`firc1q…`) addresses wallets pay from.
 
 A payment is registered only when all of this holds:
 
 - it pays the custodian address and is in a block;
-- what it pays the custodian address is exactly a request's amount, and that request has no payment yet;
-- its block is newer than the request, and no later than 2 hours after the request expired;
+- what it pays the custodian address is exactly the amount of a request the explorer still has (requests are kept 30 days);
+- that request's payment isn't already another transaction in the block chain;
+- its block is no more than 2 hours older than the request (block times can be off by that much);
 - it is not a block reward, and does not spend the custodian address's own coins (a payout and its change).
+
+A payment made after the 24 hours is still registered: the page then says that the request has expired, and that a late payment is still registered by itself. If the block of a registered payment is replaced (a chain reorganization) and the payment doesn't come back, the next payment of the same amount is registered to the same address, but only once the explorer has caught up with fiercoind; the log then says `… in place of <txid>, which isn't in the block chain any more`. The old txid stays in the pending file, where it does nothing: the bridge mints only deposits that are in the block chain with `CONFIRM_MIN` confirmations.
 
 Everything else is left for you (see *Deposits the explorer leaves alone*).
 
-The explorer hands out deposit details only while it can register the payment: the pending file's folder is writable, its lock can be taken and the file reads as a JSON object, the explorer has caught up with fiercoind, and its list of requests could be read. Otherwise it answers 503 and the page asks the user to try later, so nobody pays into a wrap that would sit unminted.
+The explorer hands out deposit details only while it can register the payment: the pending file's folder is writable, its lock can be taken and the file reads as a JSON object, its list of requests could be read, fiercoind is in step with the network (done with its initial download, has every block it has a header for, and has at least one peer), and the explorer has caught up with fiercoind. Otherwise it answers 503 and the page asks the user to try later, so nobody pays into a wrap that would sit unminted.
+
+The wrap page has the custodian address written in it (`CUSTODIAN`) and shows no other: if a server gives another one, the page shows nothing to pay and says so. If the custodian address is ever moved, change `CUSTODIAN` in the page. The page loads its QR code library from cdnjs with an integrity hash, so a changed copy is refused (the page then shows the amount and the address without a QR code). Unless `/api/wrap/custodian` says `"website_wraps": true`, the page says wrapping is paused.
 
 | Endpoint | Description |
 |----------|-------------|
-| `POST /api/wrap/request` | `{evm_address, amount}` starts a wrap. Answers with the request: `id`, the exact `amount` to send, `fiercoin_address`, a `fiercoin:` `payment_uri`, `expires` and `status`. 400: a BSC address with a typing mistake (EIP-55 checksum) or the contract's own address, or less than 1 FIRC. 429: more than 10 requests in a day from one connection. 503: see above |
-| `GET /api/wrap/request?id=` | A request: `waiting`, `registered` (with `txid` and `confirmations`) or `expired` |
-| `POST /api/wrap/pending` | `{txid, evm_address}` registers a payment at once. 403: the payment is for another address's request. 409: already registered, not in a block yet, a request's second payment, older than its request, or after it expired. 400 or 404: not a deposit to the custodian address, or no request asked for that amount |
+| `POST /api/wrap/request` | `{evm_address, amount}` starts a wrap. Answers with the request: `id`, the exact `amount` to send, `fiercoin_address`, a `fiercoin:` `payment_uri`, `expires` and `status`. 400: a BSC address with a typing mistake (EIP-55 checksum) or the contract's own address, or less than 1 FIRC. 403: sent from a page on another website. 429: more than 10 requests in a day from one connection. 503: see above, or too many requests waiting (`WRAP_MAX_WAITING`) |
+| `GET /api/wrap/request?id=` | A request: `waiting`; `registered`, with `txid`, and `confirmations` while the payment is in a block the explorer has (not for a few minutes after the explorer restarts, nor after a reorganization took the payment's block); or `expired` (24 hours without a payment) |
+| `POST /api/wrap/pending` | `{txid, evm_address}` registers a payment at once. 403: the payment is for another address's request, or the post came from another website's page. 409: already registered, not in a block yet, a second payment for a request, or older than its request. 400 or 404: not a deposit to the custodian address, or no request asked for that amount. 429: more than 60 posts in an hour from one connection |
 | `GET /api/wrap/custodian` | Custodian FIRC address, contract address, and `website_wraps` (whether wraps can be started on the website) |
 | `GET /api/wrap/supply` | WFIRC total supply (cached 60 s) |
+
+Browsers may use the two `POST` endpoints only from the website (`WRAP_ORIGINS`) and the explorer's own pages: a page on any other website gets 403, its CORS preflight too. Programs that send no `Origin` header, such as `curl`, are not affected. The `GET` endpoints are open to every website.
 
 The wrap page is `fiercoin-site/wrap.html`; `explorer/web/wrap.html` is the same file and must stay identical.
 
@@ -367,23 +374,43 @@ systemctl daemon-reload
 systemctl restart fiercoin-explorer
 ```
 
-`PENDING_FILE` must be a full path, the same for both. At start-up the explorer's log (`journalctl -u fiercoin-explorer`) says `Wraps from the website: deposits to firc1q… are registered in /var/lib/fiercoin-wrap/wrap-pending.json`; otherwise it says what is missing. `BSC_RPC_URL` is optional (for the supply only).
+`PENDING_FILE` must be a full path, the same for both. At start-up the explorer's log (`journalctl -u fiercoin-explorer`) says `Wraps from the website: deposits to firc1q… are registered in /var/lib/fiercoin-wrap/wrap-pending.json`, and which websites may start them; otherwise it says what is missing.
+
+Optional settings, as more `Environment=` lines in the same file:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `WRAP_ORIGINS` | `https://nest4fier.github.io` | Websites whose pages may start and register wraps, comma separated, each as `https://host` (no path). The explorer's own pages always may |
+| `WRAP_MAX_WAITING` | `1000` | Most requests waiting for their payment at one time |
+| `BSC_RPC_URL` | — | BSC JSON-RPC endpoint, for `/api/wrap/supply` only |
 
 The explorer keeps its requests in `wrap-requests.json` in its data folder (`/var/lib/fiercoin/wrap-requests.json` on the server), mode 600. Back it up with the bridge's state file. A request is kept 30 days, paid or not, so its amount is not handed out again. If the file cannot be read, website wraps pause and the log says why: fix the file by hand, then restart the explorer. Don't delete it: the payments of requests still waiting could then not be matched.
 
-Limits, set in `wrap.go`: at least 1 FIRC a wrap; 10 requests a day from one connection; at most 1,000 requests waiting at once (then new ones get 503 until some are paid or expire; someone with many connections can fill them, so watch for that). Behind Caddy, a connection is told apart by the last address in `X-Forwarded-For`.
+Limits: at least 1 FIRC a wrap; 10 requests a day and 60 registrations by txid an hour from one connection; at most `WRAP_MAX_WAITING` requests waiting at one time (then new ones get 503 until some are paid or expire, and the log says `Wrap requests refused: … are waiting for their payments`; someone with many connections can fill them, so watch for that). A connection is an IPv4 address or an IPv6 /64; behind Caddy, it is told apart by the last address in `X-Forwarded-For`. A request the explorer turns down because of its own state (fiercoind out of step, say) does not count against the 10.
 
 ### Deposits the explorer leaves alone
 
-A deposit that does not match a waiting request exactly is not registered, so nothing is minted for it: a different amount (a wallet that took the fee out of it, or paid it in two transactions), a payment after its request expired, a second payment for one request, a deposit made without a request. The explorer logs each one once (`Wrap: deposit … not registered: …`). Deposits made with the old wrap page, before this version, were never registered either.
+A deposit that does not match a request exactly is not registered, so nothing is minted for it: a different amount (a wallet that took the fee out of it, or paid it in two transactions), a second payment for one request, a payment more than 30 days after its request, a deposit made without a request. Deposits made with the old wrap page, before this version, were never registered either. After each start, the explorer logs each one once, with the reason:
 
-Before you register one by hand, make sure it is the depositor's (anyone can see the deposit on the explorer), for example by asking for a small payment of an amount you pick, from the address the deposit came from. Or send the FIRC back. Edit the pending file as `fiercoin`, holding its lock, so the explorer does not write it at the same moment and the file stays readable to it:
+```
+Wrap: deposit <txid> (12.50731942 FIRC, block 51234) is not registered: <reason>. If you know whose it is, register it by hand (see the wrapped-token README).
+```
+
+List them with `journalctl -u fiercoin-explorer | grep 'is not registered'`. The list also has the custodian address's deposits from before the pending file that the bridge has dealt with: the deposits it minted and the FIRC you added (all in `processed_txids` in the bridge's state file). Leave those alone; registering one would change nothing, as the bridge never mints a txid twice. `bridge.py --dry-run` lists only registered deposits, so it doesn't show these.
+
+Before you register one by hand, make sure it is the depositor's (anyone can see the deposit on the explorer), for example by asking for a small payment of an amount you pick, from the address the deposit came from. Or send the FIRC back. Register it with the explorer's own program, as `fiercoin`:
+
+```bash
+sudo -u fiercoin env PENDING_FILE=/var/lib/fiercoin-wrap/wrap-pending.json WFIRC_CONTRACT_ADDRESS=0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0 /opt/fiercoin/fiercoin-explorer -wrap-register <txid> <0x address>
+```
+
+It checks the txid (64 hex digits) and the address (its EIP-55 checksum, as MetaMask and BscScan show it, and not the contract's own), takes the pending file's lock, and adds the line. It answers `Registered: …` (exit status 0); `Not changed: deposit … is already registered, to 0x…` (1: a registration is never changed); or what is wrong with what you typed (2). It does not look at the deposit itself: the bridge mints only deposits to the custodian address with `CONFIRM_MIN` confirmations, and only what they paid it.
+
+The explorer and `-wrap-register` take the lock (`wrap-pending.json.lock`) for each change, and give up after 5 seconds if someone else holds it; the explorer tries again in its next round. Don't edit the file by hand. If you must, hold the lock while you do, so the explorer doesn't write it at the same moment (the website can't start wraps meanwhile), only add lines, and never change the address of a txid that is already there:
 
 ```bash
 sudo -u fiercoin flock /var/lib/fiercoin-wrap/wrap-pending.json.lock -c 'nano /var/lib/fiercoin-wrap/wrap-pending.json'
 ```
-
-Only add lines (`"<txid>": "0x<address>",`), and never change the address of a txid that is already there.
 
 ---
 

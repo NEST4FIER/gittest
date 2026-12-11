@@ -7,23 +7,32 @@ package main
 // added by the explorer or by hand) is never given another address. Every change is written to a
 // temporary file in the same folder and renamed over the old one, so the bridge reads either the
 // old file or the new one, never half of one. While it reads and writes, the explorer holds a lock
-// on <PENDING_FILE>.lock, which the operator can hold too when editing by hand (as the user the
-// explorer runs as, so the file stays readable to it):
+// on <PENDING_FILE>.lock; anyone else who writes the file should take it too. The operator
+// registers a deposit by hand with the explorer itself, which takes the lock and checks what was
+// typed (wrapRegisterByHand):
 //
-//	sudo -u fiercoin flock /path/to/wrap-pending.json.lock -c 'nano /path/to/wrap-pending.json'
+//	sudo -u fiercoin env PENDING_FILE=/path/to/wrap-pending.json fiercoin-explorer -wrap-register <txid> <0x address>
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 var errAlreadyRegistered = errors.New("already registered")
+
+// errLockBusy: someone else held the lock for longer than lockWait. Requests and registrations
+// give up instead of hanging, and the explorer registers the payment by itself later.
+var errLockBusy = errors.New("someone else holds the lock (an edit by hand?)")
+
+var lockWait = 5 * time.Second
 
 var pendingMu sync.Mutex // one writer at a time in this process; the file lock covers other processes
 
@@ -139,4 +148,47 @@ func pendingUsable(path string) error {
 	defer unlock()
 	_, err = readPending(path)
 	return err
+}
+
+// wrapRegisterByHand is the operator's way to register a deposit the explorer couldn't:
+//
+//	fiercoin-explorer -wrap-register <deposit txid> <0x BSC address>
+//
+// with PENDING_FILE (and WFIRC_CONTRACT_ADDRESS) set as for the explorer. It checks the txid and the
+// address, which must have its checksum (as MetaMask and BscScan show it), so that a typo can't send
+// the wFIERC to an address nobody has; it never changes a registration. It returns the exit status.
+func wrapRegisterByHand(pendingFile, contract string, args []string, out io.Writer) int {
+	if len(args) != 2 {
+		fmt.Fprintln(out, "Usage: fiercoin-explorer -wrap-register <deposit txid> <0x BSC address>  (with PENDING_FILE set, as for the explorer)")
+		return 2
+	}
+	if pendingFile == "" || !filepath.IsAbs(pendingFile) {
+		fmt.Fprintln(out, "Set PENDING_FILE to the full path of the bridge's pending file, as for the explorer.")
+		return 2
+	}
+	txid := strings.ToLower(strings.TrimSpace(args[0]))
+	if !reHex64.MatchString(txid) {
+		fmt.Fprintf(out, "%q isn't a FierCoin transaction ID: it has 64 letters and digits (0-9 and a-f).\n", args[0])
+		return 2
+	}
+	evm, err := parseEVMAddress(args[1])
+	if err != nil {
+		fmt.Fprintf(out, "%q: %v\n", args[1], err)
+		return 2
+	}
+	if contract != "" && strings.EqualFold(evm, contract) {
+		fmt.Fprintln(out, "That is the wFIERC contract's own address: wFIERC minted to it can't be moved. Give the depositor's wallet address.")
+		return 2
+	}
+	owner, err := pendingAdd(pendingFile, txid, evm)
+	switch {
+	case errors.Is(err, errAlreadyRegistered):
+		fmt.Fprintf(out, "Not changed: deposit %s is already registered, to %s. A registration is never changed.\n", txid, owner)
+		return 1
+	case err != nil:
+		fmt.Fprintf(out, "Not registered: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(out, "Registered: deposit %s is minted to %s once it has enough confirmations.\n", txid, evm)
+	return 0
 }

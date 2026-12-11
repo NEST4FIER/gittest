@@ -22,15 +22,24 @@ package main
 // who owns a BSC address (a thief signs for their own), and signmessage doesn't work for the
 // bech32 (firc1q...) addresses wallets pay from.
 //
+// The page offers a request's deposit details for 24 hours, but the explorer keeps the request, and
+// its amount, for 30 days, so a late payment is still registered. If a registered payment drops out
+// of the chain (a reorg) and another payment of the same amount is mined instead (a fee bump, or the
+// depositor paying again), that one is registered to the same address. Every deposit the explorer
+// can't register is logged, so the operator can register it by hand: fiercoin-explorer
+// -wrap-register <txid> <0x address> (wrapfile.go).
+//
 //	GET  /api/wrap/request?id=  a request: waiting, registered (with confirmations) or expired
 //	GET  /api/wrap/custodian    the custodian address and the contract (public information)
 //	GET  /api/wrap/supply       WFIRC total supply on BSC (kept for a minute)
 //
 // Settings come from the environment: WFIRC_CONTRACT_ADDRESS, CUSTODIAN_FIRC_ADDR, PENDING_FILE
-// (a full path: the same file the bridge reads) and BSC_RPC_URL. Requests are kept in
-// <datadir>/wrap-requests.json. Without PENDING_FILE, or whenever something that registering the
-// payment will need isn't working, no deposit details are handed out (503): a deposit the explorer
-// couldn't register would sit unminted.
+// (a full path: the same file the bridge reads), BSC_RPC_URL, WRAP_ORIGINS (websites whose pages
+// may post here, besides the explorer's own; https://nest4fier.github.io if unset) and
+// WRAP_MAX_WAITING (requests waiting for their payment at one time; 1000 if unset). Requests are
+// kept in <datadir>/wrap-requests.json. Without PENDING_FILE, or whenever something that
+// registering the payment will need isn't working, no deposit details are handed out (503): a
+// deposit the explorer couldn't register would sit unminted.
 
 import (
 	"bytes"
@@ -40,47 +49,62 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math"
 	"math/big"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	wrapTagSpan    = 1_000_000           // the tag is the last six decimals: 0.00000001 to 0.00999999 FIRC
-	wrapMinSats    = satsPerFIRC         // the smallest wrap, 1 FIRC (every mint costs the bridge BSC gas)
-	wrapOpenFor    = 24 * time.Hour      // how long a request waits for its payment
-	wrapGrace      = 2 * time.Hour       // block times can be this far off, so a block this late still counts
-	wrapKeepFor    = 30 * 24 * time.Hour // requests are kept this long, paid or not, so no amount is handed out twice
-	wrapPerIP      = 10                  // requests one connection can make in a day
-	wrapMaxOpen    = 1000                // requests waiting for their payment at one time
-	wrapTries      = 64                  // tags tried before giving up on an amount
-	wrapMaxMempool = 20000               // a bigger mempool than this is not searched: requests wait
+	wrapTagSpan    = 1_000_000                     // the tag is the last six decimals: 0.00000001 to 0.00999999 FIRC
+	wrapMinSats    = satsPerFIRC                   // the smallest wrap, 1 FIRC (every mint costs the bridge BSC gas)
+	wrapOpenFor    = 24 * time.Hour                // how long the page offers a request's deposit details
+	wrapGrace      = 2 * time.Hour                 // how far off block times can be
+	wrapKeepFor    = 30 * 24 * time.Hour           // requests are kept this long, paid or not: no amount is handed out twice
+	wrapPerIP      = 10                            // requests one connection can make in a day
+	wrapRegPerHour = 60                            // registrations by txid one connection can ask for in an hour
+	wrapMaxOpen    = 1000                          // requests waiting for their payment at one time (WRAP_MAX_WAITING)
+	wrapTries      = 64                            // tags tried before giving up on an amount
+	wrapMaxMempool = 20000                         // a bigger mempool than this is not searched: requests wait
+	wrapWebsite    = "https://nest4fier.github.io" // the website whose wrap page may post here (WRAP_ORIGINS)
 )
 
 var wrapHTTP = &http.Client{Timeout: 15 * time.Second}
 
 type wrapSettings struct {
-	Contract    string // WFIRC_CONTRACT_ADDRESS
-	Custodian   string // CUSTODIAN_FIRC_ADDR: where deposits are sent
-	BSCRPC      string // BSC_RPC_URL, for the supply
-	PendingFile string // PENDING_FILE: the bridge's list of deposits and where to mint them
-	RequestFile string // where wrap requests are kept
+	Contract    string   // WFIRC_CONTRACT_ADDRESS
+	Custodian   string   // CUSTODIAN_FIRC_ADDR: where deposits are sent
+	BSCRPC      string   // BSC_RPC_URL, for the supply
+	PendingFile string   // PENDING_FILE: the bridge's list of deposits and where to mint them
+	RequestFile string   // where wrap requests are kept
+	Origins     []string // WRAP_ORIGINS: websites whose pages may post here (besides the explorer's own)
+	MaxWaiting  int      // WRAP_MAX_WAITING (0: wrapMaxOpen)
 }
 
 func wrapSettingsFromEnv(datadir string) wrapSettings {
-	return wrapSettings{
+	set := wrapSettings{
 		Contract:    strings.TrimSpace(os.Getenv("WFIRC_CONTRACT_ADDRESS")),
 		Custodian:   strings.TrimSpace(os.Getenv("CUSTODIAN_FIRC_ADDR")),
 		BSCRPC:      getEnvOrDefault("BSC_RPC_URL", "https://bsc-dataseed.binance.org/"),
 		PendingFile: strings.TrimSpace(os.Getenv("PENDING_FILE")),
 		RequestFile: filepath.Join(datadir, "wrap-requests.json"),
 	}
+	for _, o := range strings.Split(getEnvOrDefault("WRAP_ORIGINS", wrapWebsite), ",") {
+		if o = strings.TrimRight(strings.TrimSpace(o), "/"); o != "" {
+			set.Origins = append(set.Origins, o)
+		}
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("WRAP_MAX_WAITING"))); err == nil && n > 0 {
+		set.MaxWaiting = n
+	}
+	return set
 }
 
 func getEnvOrDefault(key, def string) string {
@@ -96,8 +120,7 @@ type wrapRequest struct {
 	EVM     string `json:"evm"`
 	Sats    int64  `json:"sats"`
 	Created int64  `json:"created"`
-	Expires int64  `json:"expires"`
-	Height  int    `json:"height"`         // the last block searched when it was made: its payment is in a later one
+	Expires int64  `json:"expires"`        // the page offers the deposit details until then
 	Txid    string `json:"txid,omitempty"` // the payment registered for it
 }
 
@@ -113,16 +136,24 @@ type wrapAPI struct {
 	supplyCache   int64
 	supplyCacheAt time.Time
 
-	reqMu    sync.Mutex              // everything below; registrations happen one at a time
-	requests map[string]*wrapRequest // by id
-	byIP     map[string][]time.Time  // when each connection asked, over the last day (not saved)
-	loadErr  error                   // the requests file couldn't be read: no requests until it's fixed
-	noted    map[string]string       // why autoRegister left a deposit alone, so it's logged once
+	reqMu      sync.Mutex              // everything below; registrations happen one at a time
+	requests   map[string]*wrapRequest // by id
+	bySats     map[int64]*wrapRequest  // by amount: no two requests have the same one
+	asked      map[string][]time.Time  // when each connection asked for a wrap, over the last day (not saved)
+	posted     map[string][]time.Time  // when each connection registered a txid, over the last hour (not saved)
+	loadErr    error                   // the requests file couldn't be read: no requests until it's fixed
+	noted      map[string]string       // deposits autoRegister couldn't register, and why: each is logged once
+	pendingErr string                  // why autoRegister couldn't read the pending file, logged once
+	fullAt     time.Time               // when "too many waiting" was last logged
 }
 
 func newWrapAPI(s *server, set wrapSettings) *wrapAPI {
 	w := &wrapAPI{s: s, set: set, now: time.Now, randTag: wrapRandomTag, perIP: wrapPerIP, maxOpen: wrapMaxOpen,
-		requests: map[string]*wrapRequest{}, byIP: map[string][]time.Time{}, noted: map[string]string{}}
+		requests: map[string]*wrapRequest{}, bySats: map[int64]*wrapRequest{}, asked: map[string][]time.Time{},
+		posted: map[string][]time.Time{}, noted: map[string]string{}}
+	if set.MaxWaiting > 0 {
+		w.maxOpen = set.MaxWaiting
+	}
 	if set.RequestFile != "" {
 		w.loadErr = w.load()
 	}
@@ -144,17 +175,26 @@ func (w *wrapAPI) load() error {
 	if err := json.Unmarshal(b, &list); err != nil {
 		return fmt.Errorf("%s isn't a list of wrap requests (%v).%s", w.set.RequestFile, err, fixIt)
 	}
-	amounts := map[int64]bool{}
 	for _, r := range list {
-		if r == nil || r.ID == "" || r.Sats <= 0 || !reEVMAddr.MatchString(r.EVM) || w.requests[r.ID] != nil || amounts[r.Sats] {
+		if r == nil || r.ID == "" || r.Sats <= 0 || !reEVMAddr.MatchString(r.EVM) || w.requests[r.ID] != nil || w.bySats[r.Sats] != nil {
+			w.requests, w.bySats = map[string]*wrapRequest{}, map[int64]*wrapRequest{}
 			return fmt.Errorf("%s has an entry without an id, an amount or an address, or one that repeats another's.%s", w.set.RequestFile, fixIt)
 		}
 		r.EVM = evmChecksum(r.EVM[2:])
 		r.Txid = strings.ToLower(r.Txid)
-		w.requests[r.ID] = r
-		amounts[r.Sats] = true
+		w.addLocked(r)
 	}
 	return nil
+}
+
+func (w *wrapAPI) addLocked(q *wrapRequest) {
+	w.requests[q.ID] = q
+	w.bySats[q.Sats] = q
+}
+
+func (w *wrapAPI) removeLocked(q *wrapRequest) {
+	delete(w.requests, q.ID)
+	delete(w.bySats, q.Sats)
 }
 
 // save writes the requests file. The caller holds reqMu.
@@ -192,8 +232,8 @@ func (w *wrapAPI) off() string {
 func (w *wrapAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/wrap/supply", corsJSON(w.supply))
 	mux.HandleFunc("/api/wrap/custodian", corsJSON(w.custodian))
-	mux.HandleFunc("/api/wrap/request", corsJSON(w.request))
-	mux.HandleFunc("/api/wrap/pending", corsJSON(w.register))
+	mux.HandleFunc("/api/wrap/request", w.cors(w.request))
+	mux.HandleFunc("/api/wrap/pending", w.cors(w.register))
 }
 
 // addWrapAPI serves /api/wrap/* and, when wraps from the website are on, registers their payments
@@ -214,10 +254,14 @@ func (s *server) addWrapAPI(mux *http.ServeMux, datadir string) {
 		log.Printf("Wraps from the website are OFF: PENDING_FILE must be a full path (it is %q).", w.set.PendingFile)
 		return
 	}
+	if v := os.Getenv("WRAP_MAX_WAITING"); v != "" && w.set.MaxWaiting == 0 {
+		log.Printf("Wraps from the website: WRAP_MAX_WAITING=%q isn't a number above 0, so %d requests may wait at one time.", v, w.maxOpen)
+	}
 	if err := pendingUsable(w.set.PendingFile); err != nil {
 		log.Printf("Wraps from the website: the bridge's pending file can't be used yet (%v); requests are refused until it can.", err)
 	}
-	log.Printf("Wraps from the website: deposits to %s are registered in %s", w.set.Custodian, w.set.PendingFile)
+	log.Printf("Wraps from the website: deposits to %s are registered in %s (pages of %s may ask for wraps)",
+		w.set.Custodian, w.set.PendingFile, strings.Join(w.set.Origins, ", "))
 	go func() {
 		for {
 			time.Sleep(15 * time.Second)
@@ -225,6 +269,71 @@ func (s *server) addWrapAPI(mux *http.ServeMux, datadir string) {
 			w.autoRegister()
 		}
 	}()
+}
+
+// cors lets anyone read what GET answers, and lets browsers post only from the website's wrap page
+// (WRAP_ORIGINS) and the explorer's own copy of it: otherwise a page on another site could make its
+// visitors' browsers ask for wraps, each visitor a connection of its own. Programs that aren't
+// browsers send no Origin; the limits on each connection still hold for them.
+func (w *wrapAPI) cors(next http.HandlerFunc) http.HandlerFunc {
+	return func(rw http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			rw.Header().Set("Access-Control-Allow-Origin", "*")
+			next(rw, r)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			if !w.originAllowed(origin, r.Host) {
+				writeErr(rw, http.StatusForbidden, "Wraps are asked for on the FierCoin website's wrap page.")
+				return
+			}
+			rw.Header().Set("Access-Control-Allow-Origin", origin)
+			rw.Header().Add("Vary", "Origin")
+		}
+		if r.Method == http.MethodOptions {
+			rw.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			rw.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			rw.Header().Set("Access-Control-Max-Age", "600")
+			rw.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next(rw, r)
+	}
+}
+
+// originAllowed: the page posting is on one of the WRAP_ORIGINS websites, or the explorer's own.
+func (w *wrapAPI) originAllowed(origin, host string) bool {
+	for _, o := range w.set.Origins {
+		if strings.EqualFold(origin, o) {
+			return true
+		}
+	}
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.Path == "" && strings.EqualFold(u.Host, host)
+}
+
+// limitKey is what the limits on each connection count: an IPv4 address, or an IPv6 /64 (a home or a
+// phone gets a whole /64).
+func limitKey(ip string) string {
+	p := net.ParseIP(ip)
+	switch {
+	case p == nil:
+		return ip
+	case p.To4() != nil:
+		return p.To4().String()
+	}
+	return p.Mask(net.CIDRMask(64, 128)).String() + "/64"
+}
+
+// within keeps the times less than window before now.
+func within(times []time.Time, now time.Time, window time.Duration) []time.Time {
+	var kept []time.Time
+	for _, t := range times {
+		if now.Sub(t) < window {
+			kept = append(kept, t)
+		}
+	}
+	return kept
 }
 
 // ---------- asking for a wrap ----------
@@ -272,37 +381,49 @@ func (w *wrapAPI) newRequest(rw http.ResponseWriter, r *http.Request) {
 		writeErr(rw, http.StatusBadRequest, "The smallest wrap is 1 FIRC.")
 		return
 	}
-	ip := clientIP(r)
+
+	// The request counts against the connection before the node is asked anything; if it can't be
+	// made after all, it doesn't count.
+	key, now := limitKey(clientIP(r)), w.now()
 	w.reqMu.Lock()
-	code, msg := w.limitLocked(ip)
+	code, msg := w.limitLocked(key, now)
+	if code == 0 {
+		w.asked[key] = append(w.asked[key], now)
+	}
 	w.reqMu.Unlock()
 	if code != 0 {
 		writeErr(rw, code, msg)
 		return
 	}
+	st, code, msg := w.makeRequest(evm, base, now)
+	if code != 0 {
+		w.reqMu.Lock()
+		w.unaskLocked(key, now)
+		w.reqMu.Unlock()
+		writeErr(rw, code, msg)
+		return
+	}
+	writeJSON(rw, st)
+}
 
+// makeRequest picks the request's amount and saves the request, or says why it couldn't (an HTTP
+// status and a message).
+func (w *wrapAPI) makeRequest(evm string, base int64, now time.Time) (wrapStatus, int, string) {
 	// Everything that registering the payment needs must work now, before anyone pays.
 	if err := pendingUsable(w.set.PendingFile); err != nil {
 		log.Printf("Wrap request refused: the bridge's pending file can't be used: %v", err)
-		writeErr(rw, http.StatusServiceUnavailable, "Wrapping from the website is paused: the server can't record deposits for the bridge right now. Please try again later.")
-		return
+		return wrapStatus{}, http.StatusServiceUnavailable, "Wrapping from the website is paused: the server can't record deposits for the bridge right now. Please try again later."
 	}
-	paid, height, err := w.paidAmounts()
+	paid, err := w.paidAmounts()
 	if err != nil {
 		log.Printf("Wrap request refused: %v", err)
-		writeErr(rw, http.StatusServiceUnavailable, "The explorer isn't up to date with the FierCoin network right now. Please try again in a minute.")
-		return
+		return wrapStatus{}, http.StatusServiceUnavailable, "The explorer isn't up to date with the FierCoin network right now. Please try again in a minute."
 	}
 
 	w.reqMu.Lock()
 	defer w.reqMu.Unlock()
-	if code, msg := w.limitLocked(ip); code != 0 {
-		writeErr(rw, code, msg)
-		return
-	}
-	held := map[int64]bool{}
-	for _, q := range w.requests {
-		held[q.Sats] = true
+	if code, msg := w.fullLocked(now); code != 0 {
+		return wrapStatus{}, code, msg
 	}
 	var amount int64
 	for i := 0; i < wrapTries && amount == 0; i++ {
@@ -310,102 +431,118 @@ func (w *wrapAPI) newRequest(rw http.ResponseWriter, r *http.Request) {
 		if tag <= 0 || tag >= wrapTagSpan || tag%10 == 0 { // a rounded amount ends in 0: never a request's
 			continue
 		}
-		if a := base + tag; !paid[a] && !held[a] {
+		if a := base + tag; !paid[a] && w.bySats[a] == nil {
 			amount = a
 		}
 	}
 	if amount == 0 {
-		writeErr(rw, http.StatusServiceUnavailable, "No free amount was found near "+formatFIRC(base)+" FIRC. Please try a slightly different amount.")
-		return
+		return wrapStatus{}, http.StatusServiceUnavailable, "No free amount was found near " + formatFIRC(base) + " FIRC. Please try a slightly different amount."
 	}
-	now := w.now()
-	req := &wrapRequest{ID: randomID(), EVM: evm, Sats: amount, Created: now.Unix(), Expires: now.Add(wrapOpenFor).Unix(), Height: height}
+	req := &wrapRequest{ID: randomID(), EVM: evm, Sats: amount, Created: now.Unix(), Expires: now.Add(wrapOpenFor).Unix()}
 	w.pruneLocked(now)
-	w.requests[req.ID] = req
+	w.addLocked(req)
 	if err := w.save(); err != nil {
-		delete(w.requests, req.ID)
+		w.removeLocked(req)
 		log.Printf("Wrap request not saved: %v", err)
-		writeErr(rw, http.StatusServiceUnavailable, "The server couldn't save your wrap request. Please try again later.")
-		return
+		return wrapStatus{}, http.StatusServiceUnavailable, "The server couldn't save your wrap request. Please try again later."
 	}
-	w.byIP[ip] = append(w.byIP[ip], now)
 	log.Printf("Wrap request %s: %s FIRC to %s", req.ID[:8], formatFIRC(amount), evm)
-	writeJSON(rw, w.statusOf(req))
+	return w.statusOf(req), 0, ""
 }
 
 // limitLocked checks how many requests one connection, and everyone, may have. The caller holds reqMu.
-func (w *wrapAPI) limitLocked(ip string) (int, string) {
-	now := w.now()
-	var recent []time.Time
-	for _, t := range w.byIP[ip] {
-		if now.Sub(t) < 24*time.Hour {
-			recent = append(recent, t)
-		}
+func (w *wrapAPI) limitLocked(key string, now time.Time) (int, string) {
+	if w.asked[key] = within(w.asked[key], now, 24*time.Hour); len(w.asked[key]) == 0 {
+		delete(w.asked, key)
 	}
-	if len(recent) == 0 {
-		delete(w.byIP, ip)
-	} else {
-		w.byIP[ip] = recent
+	if n := len(w.asked[key]); n >= w.perIP {
+		return http.StatusTooManyRequests, fmt.Sprintf("You have asked for %d wraps today. Please pay one of them, or try again tomorrow.", n)
 	}
-	if len(recent) >= w.perIP {
-		return http.StatusTooManyRequests, fmt.Sprintf("You have asked for %d wraps today. Please pay one of them, or try again tomorrow.", len(recent))
-	}
+	return w.fullLocked(now)
+}
+
+// fullLocked: as many requests as may wait for their payments at one time are waiting.
+func (w *wrapAPI) fullLocked(now time.Time) (int, string) {
 	open := 0
 	for _, q := range w.requests {
 		if q.Txid == "" && now.Unix() <= q.Expires {
 			open++
 		}
 	}
-	if open >= w.maxOpen {
-		return http.StatusServiceUnavailable, "Too many wraps are waiting for their deposits right now. Please try again later."
+	if open < w.maxOpen {
+		return 0, ""
 	}
-	return 0, ""
+	if now.Sub(w.fullAt) >= 10*time.Minute {
+		w.fullAt = now
+		log.Printf("Wrap requests refused: %d are waiting for their payments, the most allowed (WRAP_MAX_WAITING). See \"Limits\" in the wrapped-token README if they aren't real.", open)
+	}
+	return http.StatusServiceUnavailable, "Too many wraps are waiting for their deposits right now. Please try again later."
 }
 
-// pruneLocked forgets requests older than wrapKeepFor, and connections that haven't asked for a day.
-func (w *wrapAPI) pruneLocked(now time.Time) {
-	for id, q := range w.requests {
+// unaskLocked takes back a request counted against a connection.
+func (w *wrapAPI) unaskLocked(key string, at time.Time) {
+	list := w.asked[key]
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i].Equal(at) {
+			w.asked[key] = append(list[:i:i], list[i+1:]...)
+			break
+		}
+	}
+	if len(w.asked[key]) == 0 {
+		delete(w.asked, key)
+	}
+}
+
+// pruneLocked forgets requests older than wrapKeepFor, and connections that haven't asked for
+// anything lately. It reports whether requests were forgotten (the file then needs saving).
+func (w *wrapAPI) pruneLocked(now time.Time) bool {
+	pruned := false
+	for _, q := range w.requests {
 		if now.Sub(time.Unix(q.Created, 0)) > wrapKeepFor {
-			delete(w.requests, id)
+			w.removeLocked(q)
+			pruned = true
 		}
 	}
-	for ip, times := range w.byIP {
-		if len(times) == 0 || now.Sub(times[len(times)-1]) >= 24*time.Hour {
-			delete(w.byIP, ip)
+	for key, times := range w.asked {
+		if len(within(times, now, 24*time.Hour)) == 0 {
+			delete(w.asked, key)
 		}
 	}
+	for key, times := range w.posted {
+		if len(within(times, now, time.Hour)) == 0 {
+			delete(w.posted, key)
+		}
+	}
+	return pruned
 }
 
 // paidAmounts returns every amount a transaction has paid to the custodian address (all its outputs
-// to the address together, as the bridge counts a deposit), in blocks and in the mempool, and the
-// height of the last block searched. It fails unless the explorer has read the node's newest block.
-func (w *wrapAPI) paidAmounts() (map[int64]bool, int, error) {
+// to the address together, as the bridge counts a deposit), in blocks and in the mempool. It fails
+// unless the node is in step with the network and the explorer has read the node's newest block.
+func (w *wrapAPI) paidAmounts() (map[int64]bool, error) {
+	if err := w.nodeInStep(); err != nil {
+		return nil, err
+	}
 	for try := 0; try < 3; try++ {
 		w.s.fresh()
 		var best string
 		if err := w.s.rpc.into(&best, "getbestblockhash"); err != nil {
-			return nil, 0, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
+			return nil, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
 		}
 		paid := map[int64]bool{}
-		ix := w.s.ix
-		ix.mu.RLock()
-		n := len(ix.blocks)
-		synced := n > 0 && ix.blocks[n-1].Hash == best
-		if synced {
-			for _, d := range w.custodyTxs(-1) {
-				paid[d.Sats] = true
-			}
-		}
-		ix.mu.RUnlock()
+		deps, synced := w.chain(best)
 		if !synced {
 			continue
 		}
+		for _, d := range deps {
+			paid[d.Sats] = true
+		}
 		var ids []string
 		if err := w.s.rpc.into(&ids, "getrawmempool"); err != nil {
-			return nil, 0, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
+			return nil, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
 		}
 		if len(ids) > wrapMaxMempool {
-			return nil, 0, fmt.Errorf("the mempool has %d transactions, too many to search", len(ids))
+			return nil, fmt.Errorf("the mempool has %d transactions, too many to search", len(ids))
 		}
 		for _, id := range ids {
 			var t tx
@@ -414,7 +551,7 @@ func (w *wrapAPI) paidAmounts() (map[int64]bool, int, error) {
 				if errors.As(err, &rerr) {
 					continue // it left the mempool: a new block (checked below) or replaced
 				}
-				return nil, 0, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
+				return nil, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
 			}
 			var sum int64
 			for _, o := range t.Vout {
@@ -428,13 +565,38 @@ func (w *wrapAPI) paidAmounts() (map[int64]bool, int, error) {
 		}
 		var after string
 		if err := w.s.rpc.into(&after, "getbestblockhash"); err != nil {
-			return nil, 0, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
+			return nil, fmt.Errorf("the FierCoin node doesn't answer: %v", err)
 		}
 		if after == best { // no block came in while the mempool was searched
-			return paid, n - 1, nil
+			return paid, nil
 		}
 	}
-	return nil, 0, errors.New("the explorer hasn't read the node's newest block yet")
+	return nil, errors.New("the explorer hasn't read the node's newest block yet")
+}
+
+// nodeInStep checks, as the bridge does, that the node is in step with the FierCoin network: a node
+// still downloading the chain, or with no other node to hear from, may not have seen a payment the
+// network has, and its amount could then be handed out.
+func (w *wrapAPI) nodeInStep() error {
+	var chain struct {
+		Blocks  int  `json:"blocks"`
+		Headers int  `json:"headers"`
+		IBD     bool `json:"initialblockdownload"`
+	}
+	if err := w.s.rpc.into(&chain, "getblockchaininfo"); err != nil {
+		return fmt.Errorf("the FierCoin node doesn't answer: %v", err)
+	}
+	if chain.IBD || chain.Headers > chain.Blocks {
+		return fmt.Errorf("the FierCoin node is still catching up with the network (it has %d of %d blocks)", chain.Blocks, chain.Headers)
+	}
+	var peers int
+	if err := w.s.rpc.into(&peers, "getconnectioncount"); err != nil {
+		return fmt.Errorf("the FierCoin node doesn't answer: %v", err)
+	}
+	if peers < 1 {
+		return errors.New("the FierCoin node isn't connected to any other FierCoin node")
+	}
+	return nil
 }
 
 // wrapStatus is what the website is told about a request.
@@ -450,7 +612,7 @@ type wrapStatus struct {
 	Expires       int64  `json:"expires"`
 	Status        string `json:"status"` // waiting, registered or expired
 	Txid          string `json:"txid,omitempty"`
-	Confirmations int    `json:"confirmations,omitempty"`
+	Confirmations int    `json:"confirmations,omitempty"` // 0 (left out) when the index has no block with the payment (left the chain, or still indexing)
 }
 
 // statusOf describes a request. The caller holds reqMu.
@@ -501,14 +663,19 @@ type wrapDeposit struct {
 	Payout   bool // it spends the custodian address's own coins: a payout or a move, not a deposit
 }
 
-// custodyTxs lists the transactions in blocks above minHeight that pay the custodian address, by
-// txid. The caller holds ix.mu for reading.
-func (w *wrapAPI) custodyTxs(minHeight int) map[string]*wrapDeposit {
+// chain reads, from the explorer's index, every transaction in a block that pays the custodian
+// address, by txid. synced says whether the index has the node's newest block (best; "" if the node
+// didn't say): only then is a transaction missing from it known not to be in the chain.
+func (w *wrapAPI) chain(best string) (map[string]*wrapDeposit, bool) {
 	ix := w.s.ix
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
+	n := len(ix.blocks)
+	synced := best != "" && n > 0 && ix.blocks[n-1].Hash == best
 	out := map[string]*wrapDeposit{}
 	info := ix.addrs[w.set.Custodian]
 	if info == nil {
-		return out
+		return out, synced
 	}
 	spenders := map[string]bool{}
 	for _, key := range info.Outs {
@@ -519,14 +686,11 @@ func (w *wrapAPI) custodyTxs(minHeight int) map[string]*wrapDeposit {
 		if o.Spent != "" {
 			spenders[o.Spent] = true
 		}
-		if o.Height <= minHeight {
-			continue
-		}
 		id := key[:strings.IndexByte(key, ':')]
 		d := out[id]
 		if d == nil {
 			d = &wrapDeposit{Txid: id, Height: o.Height, Coinbase: o.Coinbase}
-			if o.Height < len(ix.blocks) {
+			if o.Height < n {
 				d.Time = ix.blocks[o.Height].Time
 			}
 			out[id] = d
@@ -538,17 +702,16 @@ func (w *wrapAPI) custodyTxs(minHeight int) map[string]*wrapDeposit {
 			d.Payout = true
 		}
 	}
-	return out
+	return out, synced
 }
 
-// requestFor returns the request with exactly this amount. Amounts are never shared. The caller holds reqMu.
-func (w *wrapAPI) requestFor(sats int64) *wrapRequest {
-	for _, q := range w.requests {
-		if q.Sats == sats {
-			return q
-		}
+// bestBlock is the hash of the node's newest block, or "" if the node doesn't answer.
+func (w *wrapAPI) bestBlock() string {
+	var best string
+	if err := w.s.rpc.into(&best, "getbestblockhash"); err != nil {
+		return ""
 	}
-	return nil
+	return best
 }
 
 // register: POST {"txid", "evm_address"} registers a payment now instead of at the next run. It is
@@ -560,6 +723,19 @@ func (w *wrapAPI) register(rw http.ResponseWriter, r *http.Request) {
 	}
 	if why := w.off(); why != "" {
 		writeErr(rw, http.StatusServiceUnavailable, why)
+		return
+	}
+	key, now := limitKey(clientIP(r)), w.now()
+	w.reqMu.Lock()
+	recent := within(w.posted[key], now, time.Hour)
+	limited := len(recent) >= wrapRegPerHour
+	if !limited {
+		recent = append(recent, now)
+	}
+	w.posted[key] = recent
+	w.reqMu.Unlock()
+	if limited {
+		writeErr(rw, http.StatusTooManyRequests, "Too many registrations from your connection in the last hour. The bridge's server registers your payment by itself once it is in a block; please wait.")
 		return
 	}
 	var body struct {
@@ -581,8 +757,10 @@ func (w *wrapAPI) register(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.s.fresh() // a payment that has just been put in a block
+	best := w.bestBlock()
 	w.reqMu.Lock()
-	code, msg, q := w.registerLocked(txid, evm)
+	deps, synced := w.chain(best)
+	code, msg, q := w.registerLocked(txid, evm, deps, synced)
 	w.reqMu.Unlock()
 	if code == http.StatusNotFound && msg == "" { // not in a block: is it on its way?
 		_, err := w.s.rpc.call("getmempoolentry", txid)
@@ -604,18 +782,15 @@ func (w *wrapAPI) register(rw http.ResponseWriter, r *http.Request) {
 }
 
 // registerLocked writes a deposit to the bridge's pending file, to the address of the request it
-// pays. evm is the address the caller says it is for ("" when the explorer registers it itself).
-// It returns an HTTP status and a message; 404 with no message means the transaction isn't in a
-// block. The caller holds reqMu.
-func (w *wrapAPI) registerLocked(txid, evm string) (int, string, *wrapRequest) {
-	ix := w.s.ix
-	ix.mu.RLock()
-	dep := w.custodyTxs(-1)[txid]
-	_, known := ix.outs[txid+":0"]
-	ix.mu.RUnlock()
+// pays. evm is the address the caller says it is for ("" when the explorer registers it itself);
+// deps and synced are what chain says. It returns an HTTP status and a message; 404 with no message
+// means the transaction isn't in a block. The caller holds reqMu.
+func (w *wrapAPI) registerLocked(txid, evm string, deps map[string]*wrapDeposit, synced bool) (int, string, *wrapRequest) {
+	dep := deps[txid]
 	var q *wrapRequest
+	var why string
 	if dep != nil {
-		q = w.requestFor(dep.Sats)
+		q, why = w.payee(dep, deps, synced)
 	}
 
 	// The first registration of a txid stands, whoever made it (this explorer, or the operator by hand).
@@ -637,9 +812,14 @@ func (w *wrapAPI) registerLocked(txid, evm string) (int, string, *wrapRequest) {
 		return http.StatusConflict, "This deposit is already registered to another address. A registration is never changed.", nil
 	}
 	switch {
-	case dep == nil && known:
-		return http.StatusBadRequest, "This transaction doesn't pay the bridge's address " + w.set.Custodian + ".", nil
 	case dep == nil:
+		ix := w.s.ix
+		ix.mu.RLock()
+		_, known := ix.outs[txid+":0"]
+		ix.mu.RUnlock()
+		if known {
+			return http.StatusBadRequest, "This transaction doesn't pay the bridge's address " + w.set.Custodian + ".", nil
+		}
 		return http.StatusNotFound, "", nil
 	case dep.Coinbase:
 		return http.StatusBadRequest, "This is a block reward, not a deposit.", nil
@@ -649,12 +829,8 @@ func (w *wrapAPI) registerLocked(txid, evm string) (int, string, *wrapRequest) {
 		return http.StatusNotFound, "No wrap request asked for exactly " + formatFIRC(dep.Sats) + " FIRC. A deposit is matched to its request by its exact amount; please contact the bridge operator about this one.", nil
 	case evm != "" && !strings.EqualFold(evm, q.EVM):
 		return http.StatusForbidden, "This deposit paid a wrap request for another address. It can only be registered to the address given when the wrap was asked for.", nil
-	case q.Txid != "":
-		return http.StatusConflict, "The wrap request for " + formatFIRC(q.Sats) + " FIRC was already paid, by transaction " + q.Txid + ". Please contact the bridge operator about this second payment.", nil
-	case dep.Height <= q.Height:
-		return http.StatusConflict, "This payment is older than the wrap request for its amount, so it isn't for it. Please contact the bridge operator.", nil
-	case dep.Time > q.Expires+int64(wrapGrace/time.Second):
-		return http.StatusConflict, "This payment came after its wrap request had expired. Please contact the bridge operator.", nil
+	case why != "":
+		return http.StatusConflict, "This deposit can't be registered: " + why + ". Please contact the bridge operator about it.", nil
 	}
 	if _, err := pendingAdd(w.set.PendingFile, txid, q.EVM); err != nil {
 		if errors.Is(err, errAlreadyRegistered) {
@@ -663,54 +839,103 @@ func (w *wrapAPI) registerLocked(txid, evm string) (int, string, *wrapRequest) {
 		log.Printf("Wrap: deposit %s not written to the bridge's pending file: %v", txid, err)
 		return http.StatusServiceUnavailable, "The server couldn't record this deposit for the bridge right now. It is tried again by itself; your deposit is safe.", nil
 	}
+	before := q.Txid
 	q.Txid = txid
 	if err := w.save(); err != nil {
 		log.Printf("Wrap: request %s not saved as paid (the pending file has it, so the next run does it): %v", q.ID[:8], err)
 	}
-	log.Printf("Wrap: deposit %s (%s FIRC) registered to %s", txid, formatFIRC(dep.Sats), q.EVM)
+	if before != "" && before != txid {
+		log.Printf("Wrap: deposit %s (%s FIRC) registered to %s in place of %s, which isn't in the block chain any more", txid, formatFIRC(dep.Sats), q.EVM, before)
+	} else {
+		log.Printf("Wrap: deposit %s (%s FIRC) registered to %s", txid, formatFIRC(dep.Sats), q.EVM)
+	}
 	return http.StatusOK, "", q
 }
 
-// autoRegister registers the payments of requests that are in blocks, so nobody has to paste a txid.
-// The explorer runs it every 15 seconds.
+// payee finds the request a deposit pays: the one that asked for its exact amount. why says, when it
+// isn't "", why the deposit can't be registered to it (or that there is no such request). A payment
+// in a block from before the request was made isn't its payment: the explorer never hands out an
+// amount already paid, so it is someone else's payment that the explorer missed. And a request is
+// paid once: while its registered payment is in the chain (or might be: the index isn't up to
+// date), another payment of the amount isn't registered. When the registered payment has left the
+// chain, the next one is (a fee bump that replaced it, or the depositor paying again).
+func (w *wrapAPI) payee(dep *wrapDeposit, deps map[string]*wrapDeposit, synced bool) (*wrapRequest, string) {
+	q := w.bySats[dep.Sats]
+	switch {
+	case q == nil:
+		return nil, "no wrap request asked for exactly " + formatFIRC(dep.Sats) + " FIRC"
+	case dep.Time < q.Created-int64(wrapGrace/time.Second):
+		return q, "its block is from before the wrap request for " + formatFIRC(dep.Sats) + " FIRC was made"
+	case q.Txid != "" && q.Txid != dep.Txid && (deps[q.Txid] != nil || !synced):
+		return q, "the wrap request for " + formatFIRC(dep.Sats) + " FIRC was already paid, by " + q.Txid
+	}
+	return q, ""
+}
+
+// autoRegister registers the payments of requests that are in blocks, so nobody has to paste a txid,
+// and logs every deposit it can't register (once each time the explorer starts, and once when it
+// comes in), so the operator can register it by hand. The explorer runs it every 15 seconds.
 func (w *wrapAPI) autoRegister() {
 	if w.off() != "" {
 		return
 	}
+	best := w.bestBlock()
 	w.reqMu.Lock()
 	defer w.reqMu.Unlock()
-	low := math.MaxInt
-	for _, q := range w.requests {
-		if q.Txid == "" && q.Height < low {
-			low = q.Height
+	if w.pruneLocked(w.now()) {
+		if err := w.save(); err != nil {
+			log.Printf("Wrap: requests file not saved: %v", err)
 		}
 	}
-	if low == math.MaxInt {
+	registered, err := readPending(w.set.PendingFile)
+	if err != nil {
+		if w.pendingErr != err.Error() {
+			w.pendingErr = err.Error()
+			log.Printf("Wrap: the bridge's pending file can't be read, so no deposit is registered until it can: %v", err)
+		}
 		return
 	}
-	w.s.ix.mu.RLock()
-	found := w.custodyTxs(low)
-	w.s.ix.mu.RUnlock()
-	deps := make([]*wrapDeposit, 0, len(found))
-	for _, d := range found {
-		deps = append(deps, d)
+	w.pendingErr = ""
+	owners := make(map[string]string, len(registered))
+	for k, v := range registered {
+		owners[strings.ToLower(k)] = v
 	}
-	sort.Slice(deps, func(i, j int) bool { // the first payment of a request is the one registered
-		if deps[i].Height != deps[j].Height {
-			return deps[i].Height < deps[j].Height
-		}
-		return deps[i].Txid < deps[j].Txid
-	})
+	deps, synced := w.chain(best)
+	list := make([]*wrapDeposit, 0, len(deps))
 	for _, d := range deps {
-		q := w.requestFor(d.Sats)
-		if q == nil || q.Txid != "" || d.Coinbase || d.Payout {
+		if !d.Coinbase && !d.Payout {
+			list = append(list, d)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { // the first payment of a request is the one registered
+		if list[i].Height != list[j].Height {
+			return list[i].Height < list[j].Height
+		}
+		return list[i].Txid < list[j].Txid
+	})
+	noted := map[string]string{}
+	for _, d := range list {
+		if owner := owners[d.Txid]; owner != "" {
+			if q := w.bySats[d.Sats]; q != nil && q.Txid == "" && strings.EqualFold(owner, q.EVM) {
+				w.registerLocked(d.Txid, "", deps, synced) // marks the request paid
+			}
 			continue
 		}
-		if _, msg, _ := w.registerLocked(d.Txid, ""); q.Txid == "" && w.noted[d.Txid] != msg {
-			w.noted[d.Txid] = msg
-			log.Printf("Wrap: deposit %s (%s FIRC) not registered: %s", d.Txid, formatFIRC(d.Sats), msg)
+		_, why := w.payee(d, deps, synced)
+		if why == "" {
+			code, msg, _ := w.registerLocked(d.Txid, "", deps, synced)
+			if code == http.StatusOK {
+				continue
+			}
+			why = msg
+		}
+		noted[d.Txid] = why
+		if w.noted[d.Txid] != why {
+			log.Printf("Wrap: deposit %s (%s FIRC, block %d) is not registered: %s. If you know whose it is, register it by hand (see the wrapped-token README).",
+				d.Txid, formatFIRC(d.Sats), d.Height, why)
 		}
 	}
+	w.noted = noted
 }
 
 // ---------- small helpers ----------
