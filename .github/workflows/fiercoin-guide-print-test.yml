@@ -1,0 +1,39 @@
+# Checks the printable FierCoin guide (FierCoin-Guide.pdf): every page must still read clearly
+# when it is printed in black and white, and the PDF must hold every line of FierCoin-Guide.txt.
+# After a change to the text guide, rebuild the PDF with:
+#   python3 fiercoin-release/printable-guide/build_guide.py
+# No secrets, no outside input.
+name: Test printable FierCoin guide
+
+on:
+  pull_request:
+    paths:
+      - "fiercoin-release/FierCoin-Guide.txt"
+      - "fiercoin-release/FierCoin-Guide.pdf"
+      - "fiercoin-release/printable-guide/**"
+      - "fiercoin-site/download/FierCoin-Guide.*"
+      - "fiercoin-site/download/SHA256SUMS.txt"
+      - ".github/workflows/fiercoin-guide-print-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  print:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install poppler, reportlab and Pillow
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq poppler-utils python3-reportlab python3-pil >/dev/null
+      - name: Tests (pale colours fail, the guide's pages pass)
+        run: python3 -m unittest discover -v -s fiercoin-release/printable-guide
+      - name: The committed PDF reads clearly in black and white and matches the text guide
+        run: python3 fiercoin-release/printable-guide/check_print.py
