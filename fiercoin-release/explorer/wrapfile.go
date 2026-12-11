@@ -98,7 +98,7 @@ func pendingOwner(m map[string]string, txid string) (string, bool) {
 }
 
 // writeFileAtomic replaces path with data: a temporary file in the same folder, flushed to disk,
-// then renamed over path.
+// then renamed over path. The file keeps its owner (see keepOwner).
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
@@ -109,6 +109,9 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	defer os.Remove(tmp) // nothing to remove once it has been renamed
 	if _, err = f.Write(data); err == nil {
 		err = f.Chmod(perm)
+	}
+	if err == nil {
+		err = keepOwner(f, path)
 	}
 	if err == nil {
 		err = f.Sync()

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -434,6 +435,79 @@ func TestWrapRequestTagsTheAmount(t *testing.T) {
 	}
 }
 
+// Amounts handed out are at least 0.001 FIRC apart. A payment that misses its amount by a little (a
+// wallet that took the fee out of it, a wrong digit among the last five) then never lands on someone
+// else's request: it isn't registered, and the operator sees it in the log. And nobody can hold more
+// than a few amounts near any one amount, however many requests they make.
+func TestWrapAmountsAreFarApart(t *testing.T) {
+	const apart = 100_000 // 0.001 FIRC
+	wt := newWrapTest(t)
+	logs := captureLog(t)
+	wt.tags = []int64{717842, 731942}
+	other := wt.mustAsk("203.0.113.66", attackerEVM, "12.5")
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	if d := r.Sats - other.Sats; d < apart && d > -apart {
+		t.Fatalf("%s and %s FIRC are only %d sats apart", r.Amount, other.Amount, d)
+	}
+	short := txid(0x5f)
+	wt.chain.mine(payment(short, r.Sats-14_100)) // the depositor's wallet took a 0.000141 FIRC fee out of it
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 0 {
+		t.Fatalf("a payment short by its fee was registered: %v", m)
+	}
+	if !regexp.MustCompile(`deposit ` + short + ` \(.*\) is not registered`).MatchString(logs.String()) {
+		t.Errorf("not logged for the operator:\n%s", logs)
+	}
+
+	// Many requests for one amount: all far apart, at most 0.1 FIRC above the amount asked for.
+	wt.w.perIP, wt.w.maxOpen = 100, 1000
+	amounts := []int64{}
+	for i := 0; i < 30; i++ {
+		amounts = append(amounts, wt.mustAsk(fmt.Sprintf("198.51.100.%d", 10+i), victimEVM, "100").Sats)
+	}
+	sort.Slice(amounts, func(i, j int) bool { return amounts[i] < amounts[j] })
+	for i, a := range amounts {
+		if a < 100*satsPerFIRC || a >= 100*satsPerFIRC+10*wrapTagSpan {
+			t.Errorf("asked for 100 FIRC, got %s", formatFIRC(a))
+		}
+		if i > 0 && a-amounts[i-1] < apart {
+			t.Errorf("%s and %s FIRC are only %d sats apart", formatFIRC(amounts[i-1]), formatFIRC(a), a-amounts[i-1])
+		}
+	}
+}
+
+// Only requests still waiting for their payments keep new amounts away from theirs: otherwise a day's
+// worth of requests could block an amount for the whole month the explorer keeps them. Their exact
+// amounts are still never handed out again.
+func TestWrapOldRequestsDoNotCrowdAnAmount(t *testing.T) {
+	wt := newWrapTest(t)
+	logs := captureLog(t)
+	wt.w.perIP = 1000
+	old := map[int64]bool{}
+	for b := 0; b < wrapNextBases; b++ { // 100.00 to 100.09: every amount tried for "100"
+		for k := int64(0); k < 10; k++ {
+			wt.tags = []int64{1 + k*wrapApart}
+			old[wt.mustAsk("203.0.113.66", attackerEVM, fmt.Sprintf("100.0%d", b)).Sats] = true
+		}
+	}
+	if code, r := wt.ask("198.51.100.1", victimEVM, "100"); code != 503 || r.Amount != "" {
+		t.Fatalf("every amount near 100 FIRC has a request waiting for its payment: %d %+v", code, r)
+	}
+	if !strings.Contains(logs.String(), "Wrap request refused: no free amount near 100.00000000 FIRC") {
+		t.Errorf("not logged:\n%s", logs)
+	}
+
+	wt.clock = wt.clock.Add(wrapOpenFor + time.Second) // they were never paid, and are past their day
+	wt.tags = []int64{1, 400_001 + 1410}               // 100.00000001 is one of theirs; the next is 0.0000141 above one
+	r := wt.mustAsk("198.51.100.1", victimEVM, "100")
+	if r.Sats != 100*satsPerFIRC+401_411 {
+		t.Errorf("got %s FIRC, want 100.00401411", r.Amount)
+	}
+	if old[r.Sats] {
+		t.Errorf("%s FIRC was handed out again", r.Amount)
+	}
+}
+
 // A request is never given an amount that a transaction has already paid to the custodian address,
 // in a block or waiting in the mempool: a deposit made without a request can't be claimed with one.
 func TestWrapRequestNeverGetsAnAmountAlreadyPaid(t *testing.T) {
@@ -689,6 +763,27 @@ func TestWrapRequestIsRefusedWhenItCouldNotBeRegistered(t *testing.T) {
 	}
 	if code, _ := wt.call("GET", "/api/wrap/custodian", "198.51.100.1", nil); code != 200 {
 		t.Errorf("the custodian address is still shown: %d", code)
+	}
+}
+
+// A refused request is logged at most once a minute, with how many more were refused since: while
+// fiercoind is out of step, every request anyone makes would otherwise add a line to the log.
+func TestWrapRefusalsAreLoggedOnceAMinute(t *testing.T) {
+	wt := newWrapTest(t)
+	logs := captureLog(t)
+	wt.chain.peers = 0
+	for i := 0; i < 50; i++ {
+		if code, _ := wt.ask(fmt.Sprintf("198.51.100.%d", i), victimEVM, "5"); code != 503 {
+			t.Fatalf("request %d: %d, want 503", i, code)
+		}
+	}
+	if n := strings.Count(logs.String(), "Wrap request refused"); n != 1 {
+		t.Fatalf("50 refused requests were logged %d times:\n%s", n, logs)
+	}
+	wt.clock = wt.clock.Add(time.Minute)
+	wt.ask("198.51.100.99", victimEVM, "5")
+	if n := strings.Count(logs.String(), "Wrap request refused"); n != 2 || !strings.Contains(logs.String(), "49 more") {
+		t.Errorf("a minute later:\n%s", logs)
 	}
 }
 
@@ -1106,6 +1201,97 @@ func TestWrapFinishesARegistrationInterruptedByACrash(t *testing.T) {
 	}
 }
 
+// The same when the interrupted registration was a replacement for a payment that left the chain: the
+// request takes the replacement as its payment, so a third payment of the amount isn't registered.
+func TestWrapFinishesAReplacementInterruptedByACrash(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	first, second, third := txid(0xf1), txid(0xf2), txid(0xf3)
+	h := wt.chain.mine(payment(first, r.Sats))
+	wt.w.autoRegister()
+	wt.chain.reorg(h, nil, nil)
+	wt.chain.mine(payment(second, r.Sats))
+	if _, err := pendingAdd(wt.set.PendingFile, second, victimEVM); err != nil { // then the explorer stopped
+		t.Fatal(err)
+	}
+	wt.restart()
+	wt.w.autoRegister()
+	if _, s := wt.status(r.ID); s.Status != "registered" || s.Txid != second || s.Confirmations != 1 {
+		t.Fatalf("status %+v", s)
+	}
+	wt.chain.mine(payment(third, r.Sats))
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 2 || m[third] != "" {
+		t.Fatalf("a second payment of the request was registered: %v", m)
+	}
+}
+
+// The operator may take a registration out of the pending file by hand, before the bridge mints it
+// (it went to the wrong address). The explorer doesn't put it back, and says so in its log.
+func TestWrapDoesNotPutBackARegistrationTakenOutByHand(t *testing.T) {
+	wt := newWrapTest(t)
+	logs := captureLog(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	pay := txid(0xd1)
+	wt.chain.mine(payment(pay, r.Sats))
+	wt.w.autoRegister()
+	if m := wt.pending(); m[pay] != victimEVM {
+		t.Fatalf("pending file = %v", m)
+	}
+	if err := os.WriteFile(wt.set.PendingFile, []byte("{}\n"), 0o600); err != nil { // the operator's edit
+		t.Fatal(err)
+	}
+	wt.w.autoRegister()
+	wt.w.autoRegister()
+	if code, _ := wt.register("198.51.100.1", pay, victimEVM); code != 409 {
+		t.Fatalf("registration by txid of a deposit taken out by hand: %d", code)
+	}
+	if m := wt.pending(); len(m) != 0 {
+		t.Fatalf("put back: %v", m)
+	}
+	if n := strings.Count(logs.String(), "taken out of the pending file"); n != 1 {
+		t.Errorf("logged %d times:\n%s", n, logs)
+	}
+	wt.restart() // still not put back after a restart
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 0 {
+		t.Fatalf("put back after a restart: %v", m)
+	}
+}
+
+// While someone holds the pending file's lock, a run of autoRegister waits for it once, not once for
+// each payment to register: everything else that needs the requests waits meanwhile.
+func TestWrapAutoRegisterWaitsForTheLockOnce(t *testing.T) {
+	if !fileLocking {
+		t.Skip("no file locks on " + runtime.GOOS)
+	}
+	defer func(d time.Duration) { lockWait = d }(lockWait)
+	lockWait = 200 * time.Millisecond
+	wt := newWrapTest(t)
+	var pays []tx
+	for i := 0; i < 5; i++ {
+		r := wt.mustAsk(fmt.Sprintf("198.51.100.%d", i+1), victimEVM, strconv.Itoa(2+i))
+		pays = append(pays, payment(txid(0xd0+i), r.Sats))
+	}
+	wt.chain.mine(pays...)
+	unlock, err := lockFile(wt.set.PendingFile + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	wt.w.autoRegister()
+	if took := time.Since(start); took > 3*lockWait {
+		t.Errorf("autoRegister took %v while the lock was held", took)
+	}
+	unlock()
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 5 {
+		t.Fatalf("pending file = %v", m)
+	}
+}
+
 // Requests and registrations are on disk: after a restart a registered deposit is still refused a
 // second time, an open request still holds its amount, and its payment is still registered.
 func TestWrapKeepsEverythingAcrossARestart(t *testing.T) {
@@ -1164,6 +1350,53 @@ func TestWrapRequestsFileBroken(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(wt.set.RequestFile); string(b) != "[{" {
 		t.Fatalf("the broken file was replaced: %s", b)
+	}
+}
+
+// While the requests file can't be read, the explorer doesn't know its requests, but they still exist:
+// asking about one is answered 503 (try again later), never 404 (gone), which would make the page
+// forget it.
+func TestWrapStatusWhileTheRequestsFileIsBroken(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	good, _ := os.ReadFile(wt.set.RequestFile)
+	os.WriteFile(wt.set.RequestFile, append(append([]byte{}, good...), 'x'), 0o600)
+	wt.restart()
+	if code, s := wt.status(r.ID); code != 503 || s.Error == "" {
+		t.Fatalf("status while the requests file is broken: %d %+v", code, s)
+	}
+	os.WriteFile(wt.set.RequestFile, good, 0o600) // the operator fixes it and restarts the explorer
+	wt.restart()
+	if code, s := wt.status(r.ID); code != 200 || s.Status != "waiting" || s.Sats != r.Sats {
+		t.Fatalf("status after the fix: %d %+v", code, s)
+	}
+}
+
+// While wraps from the website are off (PENDING_FILE unset, say), nothing registers a payment, so a
+// waiting request says "paused" instead: the page then doesn't offer its deposit details.
+func TestWrapRequestIsPausedWhileWrapsAreOff(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	on := wt.set.PendingFile
+	wt.set.PendingFile = ""
+	wt.restart()
+	if code, s := wt.status(r.ID); code != 200 || s.Status != "paused" {
+		t.Fatalf("status while wraps are off: %d %+v", code, s)
+	}
+	wt.set.PendingFile = on
+	wt.restart()
+	if _, s := wt.status(r.ID); s.Status != "waiting" {
+		t.Fatalf("status once wraps are on again: %+v", s)
+	}
+	pay := txid(0xd1)
+	wt.chain.mine(payment(pay, r.Sats))
+	wt.w.autoRegister()
+	wt.set.PendingFile = ""
+	wt.restart()
+	if _, s := wt.status(r.ID); s.Status != "registered" || s.Txid != pay { // a registration stands, wraps off or on
+		t.Fatalf("status of a registered request while wraps are off: %+v", s)
 	}
 }
 

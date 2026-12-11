@@ -245,7 +245,8 @@ async function loadInfo() {
       showMsg("wrap-msg", "err", "The bridge's server gave a deposit address this page doesn't know. Don't send FIRC from this page; please tell the bridge operator.");
       document.getElementById("ask-btn").disabled = true;
     } else if (d.website_wraps !== true && !wrapReq) {
-      showMsg("wrap-msg", "err", "Wrapping from this page is paused right now. Please come back later.");
+      showMsg("wrap-msg", "err", "Wrapping from this page is paused right now. Please come back later." +
+        (remembered() ? " The wrap you asked for earlier is kept, and shows here again then." : ""));
       document.getElementById("ask-btn").disabled = true;
     }
     document.getElementById("stat-contract").textContent =
@@ -326,13 +327,14 @@ function showRequest(d) {
 }
 
 // The deposit details are shown only while the request waits for its payment: once it is paid, or
-// has expired, paying them again would be a second payment that nothing matches.
+// has expired, paying them again would be a second payment that nothing matches; while wrapping is
+// paused, nothing would register a payment. A state this page doesn't know shows no details either.
 function showStatus(d) {
   const waiting = d.status === "waiting";
   for (const id of ["pay-details", "pay-rules", "paid-box", "other-wrap"]) {
     document.getElementById(id).style.display = waiting ? "" : "none";
   }
-  document.getElementById("next-wrap").style.display = waiting ? "none" : "";
+  document.getElementById("next-wrap").style.display = waiting || d.status === "paused" ? "none" : "";
   document.getElementById("pay-expires").textContent = waiting
     ? "Pay by " + new Date(d.expires * 1000).toLocaleString() + " (24 hours after you asked)." : "";
   const el = document.getElementById("wrap-status");
@@ -362,13 +364,20 @@ function showStatus(d) {
     t.style.display = "block";
     t.textContent = "Deposit: " + d.txid;
     el.append(t);
+  } else if (d.status === "paused") {
+    el.className = "msg err";
+    el.append("Wrapping is paused on the bridge's server right now, so don't pay this wrap now. " +
+      "This page shows its deposit details again once wrapping is back on. If you have already paid it, your payment is registered then.");
   } else if (d.status === "expired") {
     el.className = "msg err";
     el.append("This wrap request has expired: no payment for it came in within 24 hours, so this page no longer shows its deposit details. " +
       "If you paid it anyway, keep this page: a late payment is still registered by itself for 30 days. Otherwise, start a new wrap.");
-  } else {
+  } else if (waiting) {
     el.className = "msg info";
     el.append("Waiting for your payment. Once it is in a block (about 2.5 minutes) it is registered by itself; you can close this page and come back later.");
+  } else {
+    el.className = "msg err";
+    el.append("This page can't show this wrap's state right now, so don't pay it for now. Please come back later.");
   }
 }
 
