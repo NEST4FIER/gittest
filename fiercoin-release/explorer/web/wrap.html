@@ -116,7 +116,7 @@ details.paid .field { margin:10px 0 10px; }
         <p id="qr-caption" style="font-size:13px;color:var(--muted);text-align:center;margin:8px 0 12px;">Scan with a FierCoin wallet: it fills in the address and the amount.</p>
         <p style="text-align:center;margin:0 0 16px;"><a class="btn alt" id="webwallet-link" href="#" target="_blank" rel="noopener">Pay with the FierCoin web wallet</a></p>
        </div>
-        <div class="info-box">
+        <div class="info-box" id="pay-to">
           <div class="lbl">Your wFIERC goes to</div>
           <span id="pay-evm" class="mono"></span>
           <small id="pay-expires"></small>
@@ -272,8 +272,11 @@ async function loadInfo() {
 const REQ_KEY = "wfierc.wrap.request";
 let wrapReq   = null;
 let pollTimer = null;
+let shown     = null; // the wrap's state as the page shows it (showStatus)
+let kept      = true; // whether this browser keeps the wrap for a later visit
+let asked     = 0;    // asks about the wrap's state so far: only the latest one's answer counts
 
-function remember(id) { try { localStorage.setItem(REQ_KEY, id); } catch (_) {} }
+function remember(id) { try { localStorage.setItem(REQ_KEY, id); kept = localStorage.getItem(REQ_KEY) === id; } catch (_) { kept = false; } }
 function remembered() { try { return localStorage.getItem(REQ_KEY); } catch (_) { return null; } }
 function forget()     { try { localStorage.removeItem(REQ_KEY); } catch (_) {} wrapReq = null; clearInterval(pollTimer); }
 
@@ -294,8 +297,11 @@ async function askForWrap() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ evm_address: evm, amount: amount })
     });
-    const d = await r.json().catch(() => ({}));
+    const d = (await r.json().catch(() => null)) || {};
     if (!r.ok) return showMsg("wrap-msg", "err", d.error || ("The bridge's server said " + r.status + ". Please try again later."));
+    if (typeof d.id !== "string" || !d.id) {
+      return showMsg("wrap-msg", "err", "The bridge's server gave an answer this page doesn't understand. Please try again later.");
+    }
     remember(d.id);
     showRequest(d);
   } catch (e) {
@@ -306,40 +312,46 @@ async function askForWrap() {
 }
 
 function showRequest(d) {
-  if (d.fiercoin_address !== CUSTODIAN || !/^[0-9]{1,8}\.[0-9]{8}$/.test(d.amount || "")) {
-    forget();
-    document.getElementById("wrap-result").style.display = "none";
-    document.getElementById("wrap-ask").style.display    = "block";
-    return showMsg("wrap-msg", "err", "The bridge's server gave deposit details this page doesn't trust. Don't send anything; please tell the bridge operator.");
-  }
   wrapReq = d;
-  const uri = "fiercoin:" + CUSTODIAN + "?amount=" + d.amount;
   document.getElementById("wrap-ask").style.display    = "none";
   document.getElementById("wrap-result").style.display = "block";
-  document.getElementById("pay-amount").textContent     = d.amount;
-  document.getElementById("custodian-addr").textContent = CUSTODIAN;
-  document.getElementById("pay-evm").textContent        = d.evm_address;
-  document.getElementById("webwallet-link").href = API + "/wallet/#pay=" + encodeURIComponent(uri);
-  drawQR(document.getElementById("qr-canvas"), uri);
   showStatus(d);
   clearInterval(pollTimer);
   if (!(d.status === "registered" && d.confirmations >= 12)) pollTimer = setInterval(refreshRequest, 20000);
 }
 
-// The deposit details are shown only while the request waits for its payment: once it is paid, or
-// has expired, paying them again would be a second payment that nothing matches; while wrapping is
-// paused, nothing would register a payment. A state this page doesn't know shows no details either.
+// The deposit details are shown only while the request waits for its payment, and only as this page
+// expects them: an exact amount, to the bridge's address it knows. Once the request is paid, stopped
+// or expired, paying them again would be a second payment that nothing matches; while wrapping is
+// paused, or the server can't say the request's state, nothing may register a payment. A state this
+// page doesn't know shows no details either. The wrap itself is kept, and shown again as it changes.
 function showStatus(d) {
-  const waiting = d.status === "waiting";
+  const foreign = (d.fiercoin_address && d.fiercoin_address !== CUSTODIAN) || (d.status === "waiting" &&
+    (d.fiercoin_address !== CUSTODIAN || !/^[0-9]{1,8}\.[0-9]{8}$/.test(d.amount || "")));
+  const waiting = d.status === "waiting" && !foreign;
+  shown = foreign ? "foreign" : ["waiting", "paused", "registered", "stopped", "expired"].includes(d.status) ? d.status : "unknown";
+  if (shown === "stopped" || shown === "foreign") clearMsg("wrap-msg"); // "Registered: ..." no longer holds
   for (const id of ["pay-details", "pay-rules", "paid-box", "other-wrap"]) {
     document.getElementById(id).style.display = waiting ? "" : "none";
   }
+  if (waiting) {
+    const uri = "fiercoin:" + CUSTODIAN + "?amount=" + d.amount;
+    document.getElementById("pay-amount").textContent     = d.amount;
+    document.getElementById("custodian-addr").textContent = CUSTODIAN;
+    document.getElementById("webwallet-link").href = API + "/wallet/#pay=" + encodeURIComponent(uri);
+    drawQR(document.getElementById("qr-canvas"), uri);
+  }
+  document.getElementById("pay-to").style.display = !foreign && shown !== "stopped" && d.evm_address ? "" : "none";
+  document.getElementById("pay-evm").textContent  = d.evm_address || "";
   document.getElementById("next-wrap").style.display = waiting || d.status === "paused" ? "none" : "";
   document.getElementById("pay-expires").textContent = waiting
     ? "Pay by " + new Date(d.expires * 1000).toLocaleString() + " (24 hours after you asked)." : "";
   const el = document.getElementById("wrap-status");
   el.textContent = "";
-  if (d.status === "registered" && !d.confirmations) {
+  if (foreign) {
+    el.className = "msg err";
+    el.append("The bridge's server gave deposit details this page doesn't trust. Don't send anything; please tell the bridge operator.");
+  } else if (d.status === "registered" && !d.confirmations) {
     el.className = "msg info";
     el.append("Your payment is registered, but the bridge's server doesn't see it in a block right now. " +
       "That happens for a few minutes after the server restarts, or when the FierCoin network replaces a block: " +
@@ -364,6 +376,13 @@ function showStatus(d) {
     t.style.display = "block";
     t.textContent = "Deposit: " + d.txid;
     el.append(t);
+  } else if (d.status === "stopped") {
+    el.className = "msg err";
+    el.append("The bridge operator stopped or changed this wrap's registration by hand. Please contact the bridge operator about it.");
+    const t = document.createElement("small");
+    t.style.display = "block";
+    t.textContent = "Deposit: " + d.txid;
+    el.append(t);
   } else if (d.status === "paused") {
     el.className = "msg err";
     el.append("Wrapping is paused on the bridge's server right now, so don't pay this wrap now. " +
@@ -374,30 +393,38 @@ function showStatus(d) {
       "If you paid it anyway, keep this page: a late payment is still registered by itself for 30 days. Otherwise, start a new wrap.");
   } else if (waiting) {
     el.className = "msg info";
-    el.append("Waiting for your payment. Once it is in a block (about 2.5 minutes) it is registered by itself; you can close this page and come back later.");
+    el.append(kept
+      ? "Waiting for your payment. Once it is in a block (about 2.5 minutes) it is registered by itself; you can close this page and come back later."
+      : "Waiting for your payment. Once it is in a block (about 2.5 minutes) it is registered by itself. Keep this page open: this browser doesn't let it remember your wrap, so it can't show it again later.");
   } else {
     el.className = "msg err";
     el.append("This page can't show this wrap's state right now, so don't pay it for now. Please come back later.");
   }
 }
 
+// Asks the server for the wrap's state again. When it can't say (it can't be reached, or answers
+// something else), the page says so and hides the deposit details until it can.
 async function refreshRequest() {
   if (!wrapReq) return;
+  const id = wrapReq.id, ask = ++asked;
+  let d = null, gone = false;
   try {
-    const r = await fetch(API + "/api/wrap/request?id=" + encodeURIComponent(wrapReq.id));
-    if (r.status === 404) {
-      forget();
-      document.getElementById("wrap-result").style.display = "none";
-      document.getElementById("wrap-ask").style.display    = "block";
-      return showMsg("wrap-msg", "err", "The bridge's server no longer knows this wrap request (they are kept for 30 days).");
-    }
-    if (!r.ok) return;
-    const d = await r.json();
-    if (d.fiercoin_address !== CUSTODIAN) return;
-    wrapReq = d;
-    showStatus(d);
-    if (d.status === "registered" && d.confirmations >= 12) clearInterval(pollTimer);
+    const r = await fetch(API + "/api/wrap/request?id=" + encodeURIComponent(id));
+    gone = r.status === 404;
+    if (r.ok) d = await r.json().catch(() => null);
   } catch (_) {}
+  if (!wrapReq || wrapReq.id !== id) return; // another wrap was started meanwhile
+  if (ask !== asked) return; // a later ask was made: its answer counts, not this older one
+  if (gone) {
+    forget();
+    document.getElementById("wrap-result").style.display = "none";
+    document.getElementById("wrap-ask").style.display    = "block";
+    return showMsg("wrap-msg", "err", "The bridge's server no longer knows this wrap request (they are kept for 30 days).");
+  }
+  if (!d || d.id !== id) return showStatus(Object.assign({}, wrapReq, { status: "unknown" })); // the server can't say now
+  wrapReq = d;
+  showStatus(d);
+  if (d.status === "registered" && d.confirmations >= 12) clearInterval(pollTimer);
 }
 
 async function registerTxid() {
@@ -413,8 +440,10 @@ async function registerTxid() {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ txid: txid, evm_address: wrapReq.evm_address })
     });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok) showMsg("wrap-msg", "ok", "Registered: " + d.amount + " FIRC is minted to " + d.evm_address + " once the deposit has 6 confirmations.");
+    const d = (await r.json().catch(() => null)) || {};
+    if (r.ok) showMsg("wrap-msg", "ok", d.amount && d.evm_address
+      ? "Registered: " + d.amount + " FIRC is minted to " + d.evm_address + " once the deposit has 6 confirmations."
+      : "Registered: the deposit is minted once it has 6 confirmations.");
     else showMsg("wrap-msg", r.status === 409 ? "info" : "err", d.error || ("The bridge's server said " + r.status + "."));
     refreshRequest();
   } catch (e) {
@@ -424,9 +453,10 @@ async function registerTxid() {
   }
 }
 
+// Starting another wrap forgets this one: unless it is paid, stopped or over, the page asks first.
 function newWrap() {
-  if (wrapReq && wrapReq.status === "waiting" &&
-      !confirm("Start a different wrap? Only do this if you have NOT paid the one shown: this page won't show it again.")) return;
+  if (wrapReq && !["registered", "stopped", "expired"].includes(shown) &&
+      !confirm("Start a different wrap? Only do this if you have NOT paid the wrap you asked for before: this page won't show it again.")) return;
   forget();
   clearMsg("wrap-msg");
   document.getElementById("wrap-result").style.display = "none";
@@ -439,15 +469,20 @@ function copyText(id, btn) {
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
 }
 
-// Back on the page: show the wrap asked for earlier, if the server still has it.
+// Back on the page: show the wrap asked for earlier, if the server still has it. While the server
+// can't say, the page shows that, and asks again.
 async function resumeWrap() {
   const id = remembered();
   if (!id) return;
+  let d = {}, gone = false;
   try {
     const r = await fetch(API + "/api/wrap/request?id=" + encodeURIComponent(id));
-    if (r.status === 404) return forget();
-    if (r.ok) showRequest(await r.json());
+    gone = r.status === 404;
+    if (r.ok) d = (await r.json().catch(() => null)) || {};
   } catch (_) {}
+  if (wrapReq || remembered() !== id) return; // another wrap was started meanwhile
+  if (gone) return forget();
+  showRequest(d.id === id ? d : { id: id, status: "unknown" });
 }
 
 /* ── Unwrap ─────────────────────────────────────────────────────── */
@@ -554,7 +589,7 @@ document.getElementById("stat-contract").textContent =
   contractAddress.slice(0,6) + "…" + contractAddress.slice(-4);
 document.getElementById("how-contract").textContent = contractAddress;
 
-resumeWrap().then(loadInfo); // a wrap asked for earlier first, so a pause notice doesn't hide it
+resumeWrap().catch(() => {}).then(loadInfo); // a wrap asked for earlier first, so a pause notice doesn't hide it
 </script>
 </body>
 </html>

@@ -10,5 +10,5 @@ const fileLocking = false
 
 func lockFile(path string) (func(), error) { return func() {}, nil }
 
-// keepOwner: files keep no owner here.
-func keepOwner(f *os.File, path string) error { return nil }
+// fileOwner: there are no file owners to check here (nor a root: os.Geteuid is -1).
+func fileOwner(fi os.FileInfo) (uid, gid int) { return -1, -1 }

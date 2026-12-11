@@ -1227,37 +1227,276 @@ func TestWrapFinishesAReplacementInterruptedByACrash(t *testing.T) {
 	}
 }
 
-// The operator may take a registration out of the pending file by hand, before the bridge mints it
-// (it went to the wrong address). The explorer doesn't put it back, and says so in its log.
-func TestWrapDoesNotPutBackARegistrationTakenOutByHand(t *testing.T) {
+// The pending file can be lost, put back from an older backup, or PENDING_FILE pointed at another
+// file. The explorer writes again each registration it made that the file doesn't have (a line for a
+// deposit the bridge has minted changes nothing: the bridge mints each deposit once).
+func TestWrapRebuildsALostPendingFile(t *testing.T) {
+	wt := newWrapTest(t)
+	logs := captureLog(t)
+	wt.tags = []int64{731942, 400_017}
+	r1 := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	r2 := wt.mustAsk("198.51.100.2", victim2EVM, "3")
+	pay1, pay2 := txid(0xd1), txid(0xd2)
+	wt.chain.mine(payment(pay1, r1.Sats), payment(pay2, r2.Sats))
+	if code, rep := wt.register("198.51.100.1", pay1, victimEVM); code != 200 { // from the page
+		t.Fatalf("register: %d %s", code, rep.Error)
+	}
+	wt.w.autoRegister() // the other one, by the explorer itself
+	want := fmt.Sprint(map[string]string{pay1: victimEVM, pay2: victim2EVM})
+	if m := wt.pending(); fmt.Sprint(m) != want {
+		t.Fatalf("pending file = %v", m)
+	}
+	if err := os.Remove(wt.set.PendingFile); err != nil { // lost
+		t.Fatal(err)
+	}
+	wt.restart()
+	wt.w.autoRegister()
+	if m := wt.pending(); fmt.Sprint(m) != want {
+		t.Fatalf("pending file after it was lost = %v, want %v", m, want)
+	}
+	if n := strings.Count(logs.String(), "is back in the pending file"); n != 2 {
+		t.Errorf("logged %d times:\n%s", n, logs)
+	}
+	for _, r := range []wrapReply{r1, r2} {
+		if _, s := wt.status(r.ID); s.Status != "registered" {
+			t.Errorf("status %+v", s)
+		}
+	}
+}
+
+// To stop a registration before the bridge mints it, the bridge operator puts "stopped" in place of
+// its address (the bridge skips a deposit whose address isn't one). The explorer leaves that line as
+// it is, through restarts. It registers neither that deposit again nor a payment that takes its place,
+// not even when the pending file is lost, and the wrap's state says it was stopped, so the page tells
+// the depositor to ask the operator. Putting the address back starts it again.
+func TestWrapLeavesAStoppedRegistration(t *testing.T) {
 	wt := newWrapTest(t)
 	logs := captureLog(t)
 	wt.tags = []int64{731942}
 	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
-	pay := txid(0xd1)
-	wt.chain.mine(payment(pay, r.Sats))
+	first, second := txid(0xf1), txid(0xf2)
+	h := wt.chain.mine(payment(first, r.Sats))
 	wt.w.autoRegister()
-	if m := wt.pending(); m[pay] != victimEVM {
+	if m := wt.pending(); m[first] != victimEVM {
 		t.Fatalf("pending file = %v", m)
 	}
-	if err := os.WriteFile(wt.set.PendingFile, []byte("{}\n"), 0o600); err != nil { // the operator's edit
+	edit := func(value string) { // the operator's edit
+		t.Helper()
+		body := "{}\n"
+		if value != "" {
+			body = `{"` + first + `": "` + value + `"}` + "\n"
+		}
+		if err := os.WriteFile(wt.set.PendingFile, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when, tx, inFile string) {
+		t.Helper()
+		if m := wt.pending(); m[first] != inFile || len(m) > 1 {
+			t.Fatalf("%s: pending file = %v", when, m)
+		}
+		if _, s := wt.status(r.ID); s.Status != "stopped" || s.Txid != first {
+			t.Fatalf("%s: status %+v", when, s)
+		}
+		if code, rep := wt.register("198.51.100.1", tx, victimEVM); code != 409 || !strings.Contains(rep.Error, "stopped") {
+			t.Fatalf("%s: registering %s: %d %q", when, tx, code, rep.Error)
+		}
+	}
+	edit("stopped")
+	wt.w.autoRegister()
+	check("after the operator's edit", first, "stopped")
+	if !strings.Contains(logs.String(), "Wrap: deposit "+first+" (12.50731942 FIRC) was stopped or changed by hand: the pending file has \"stopped\" for it") {
+		t.Errorf("the explorer doesn't say it saw the stop:\n%s", logs)
+	}
+	wt.restart()
+	check("after a restart", first, "stopped")
+	wt.w.autoRegister()
+	check("after a restart and a round", first, "stopped")
+	edit("") // the pending file lost (or emptied by hand): the stop stays
+	wt.restart()
+	wt.w.autoRegister()
+	check("after the pending file was lost", first, "")
+	edit("stopped")
+	wt.chain.reorg(h, []tx{payment(second, r.Sats)}) // the stopped payment leaves the chain, another takes its place
+	wt.w.autoRegister()
+	check("after a payment took its place", second, "stopped")
+
+	wt.chain.reorg(h, []tx{payment(first, r.Sats)})
+	edit(victimEVM) // the operator puts the address back
+	wt.w.autoRegister()
+	if _, s := wt.status(r.ID); s.Status != "registered" || s.Txid != first {
+		t.Fatalf("after the address was put back: status %+v", s)
+	}
+	if !strings.Contains(logs.String(), "Wrap: deposit "+first+" (12.50731942 FIRC) is registered again, to "+victimEVM+". If an older copy of the pending file was put back") {
+		t.Errorf("the explorer doesn't say it saw the address put back, and what to do if that was a mistake:\n%s", logs)
+	}
+}
+
+// writePendingByHand replaces the pending file with body, as the bridge operator edits it by hand.
+func writePendingByHand(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(body+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wt.w.autoRegister()
-	wt.w.autoRegister()
-	if code, _ := wt.register("198.51.100.1", pay, victimEVM); code != 409 {
-		t.Fatalf("registration by txid of a deposit taken out by hand: %d", code)
+}
+
+// A stop stays when an older copy of the requests file is put back, one from before the payment was
+// registered (or the explorer stopped before it saved the payment): a payment of a request's amount
+// that the pending file has is that request's payment, so the request is still stopped, and another
+// payment of its amount isn't registered.
+func TestWrapKeepsAStopWhenAnOlderRequestsFileIsPutBack(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	older, err := os.ReadFile(wt.set.RequestFile) // a backup from before the payment
+	if err != nil {
+		t.Fatal(err)
 	}
-	if m := wt.pending(); len(m) != 0 {
-		t.Fatalf("put back: %v", m)
-	}
-	if n := strings.Count(logs.String(), "taken out of the pending file"); n != 1 {
-		t.Errorf("logged %d times:\n%s", n, logs)
-	}
-	wt.restart() // still not put back after a restart
+	first, second := txid(0xf1), txid(0xf2)
+	h := wt.chain.mine(payment(first, r.Sats))
 	wt.w.autoRegister()
-	if m := wt.pending(); len(m) != 0 {
-		t.Fatalf("put back after a restart: %v", m)
+	writePendingByHand(t, wt.set.PendingFile, `{"`+first+`": "stopped"}`)
+	wt.w.autoRegister()
+	if err := os.WriteFile(wt.set.RequestFile, older, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wt.restart()
+	wt.w.autoRegister()
+	if _, s := wt.status(r.ID); s.Status != "stopped" || s.Txid != first {
+		t.Fatalf("after the older requests file was put back: status %+v", s)
+	}
+	wt.chain.reorg(h, []tx{payment(second, r.Sats)}) // another payment of the amount takes the stopped one's place
+	if code, rep := wt.register("198.51.100.1", second, victimEVM); code != 409 || !strings.Contains(rep.Error, "by hand") {
+		t.Errorf("registering the payment that took its place: %d %q", code, rep.Error)
+	}
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 1 || m[first] != "stopped" {
+		t.Fatalf("pending file = %v", m)
+	}
+}
+
+// The page's "I paid" button sees a stop at once, not only at the explorer's next round (up to 15
+// seconds later): a payment that took a stopped one's place isn't registered meanwhile.
+func TestWrapSeesAStopBeforeRegisteringFromThePage(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942}
+	r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	first, second := txid(0xf1), txid(0xf2)
+	h := wt.chain.mine(payment(first, r.Sats))
+	if code, rep := wt.register("198.51.100.1", first, victimEVM); code != 200 {
+		t.Fatalf("register: %d %s", code, rep.Error)
+	}
+	writePendingByHand(t, wt.set.PendingFile, `{"`+first+`": "stopped"}`)
+	wt.chain.reorg(h, []tx{payment(second, r.Sats)})
+	if code, rep := wt.register("198.51.100.1", second, victimEVM); code != 409 || !strings.Contains(rep.Error, "by hand") {
+		t.Fatalf("registering the payment that took the stopped one's place: %d %q", code, rep.Error)
+	}
+	if m := wt.pending(); len(m) != 1 || m[first] != "stopped" {
+		t.Fatalf("pending file = %v", m)
+	}
+	if _, s := wt.status(r.ID); s.Status != "stopped" || s.Txid != first {
+		t.Fatalf("status %+v", s)
+	}
+}
+
+// The bridge skips a deposit whose line has no address at all: an empty one, or null. For the
+// explorer that is a stop too, not a line the file has lost (which it would write again).
+func TestWrapTakesAnEmptyLineForAStop(t *testing.T) {
+	for _, value := range []string{`""`, `null`} {
+		t.Run(value, func(t *testing.T) {
+			wt := newWrapTest(t)
+			wt.tags = []int64{731942}
+			r := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+			first := txid(0xf1)
+			wt.chain.mine(payment(first, r.Sats))
+			wt.w.autoRegister()
+			writePendingByHand(t, wt.set.PendingFile, `{"`+first+`": `+value+`}`)
+			wt.w.autoRegister()
+			if _, s := wt.status(r.ID); s.Status != "stopped" || s.Txid != first {
+				t.Fatalf("status %+v", s)
+			}
+			if b, _ := os.ReadFile(wt.set.PendingFile); !strings.Contains(string(b), `": `+value) {
+				t.Fatalf("the line was changed: %s", b)
+			}
+			if code, rep := wt.register("198.51.100.1", first, victimEVM); code != 409 || !strings.Contains(rep.Error, "by hand") {
+				t.Fatalf("the page registering it: %d %q", code, rep.Error)
+			}
+			// A deposit no request asked for, registered by hand and then stopped: the page is told
+			// the same, not that no request asked for its amount.
+			stray := txid(0xf2)
+			wt.chain.mine(payment(stray, 300_000_000))
+			writePendingByHand(t, wt.set.PendingFile, `{"`+first+`": `+value+`, "`+stray+`": `+value+`}`)
+			if code, rep := wt.register("198.51.100.1", stray, victimEVM); code != 409 || !strings.Contains(rep.Error, "by hand") {
+				t.Fatalf("the page registering a stopped deposit of no request: %d %q", code, rep.Error)
+			}
+		})
+	}
+}
+
+// To mint a stopped deposit after all, the operator registers it by hand: -wrap-register puts an
+// address in place of the stop. To the request's own address, that starts the request again. To
+// another address (the depositor asked the operator for it), the request stays stopped: the bridge
+// mints the deposit there, but no other payment is registered for the request, and its page sends
+// the depositor to the operator.
+func TestWrapAfterAStoppedDepositIsRegisteredByHand(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942, 400_017}
+	r1 := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	r2 := wt.mustAsk("198.51.100.2", victimEVM, "3")
+	pay1, pay2 := txid(0xd1), txid(0xd2)
+	wt.chain.mine(payment(pay1, r1.Sats), payment(pay2, r2.Sats))
+	wt.w.autoRegister()
+	writePendingByHand(t, wt.set.PendingFile, `{"`+pay1+`": "stopped", "`+pay2+`": "stopped"}`)
+	wt.w.autoRegister()
+	var out bytes.Buffer
+	for _, c := range []struct{ tx, to string }{{pay1, victimEVM}, {pay2, victim2EVM}} {
+		out.Reset()
+		if code := wrapRegisterByHand(wt.set.PendingFile, testContract, []string{c.tx, c.to}, &out); code != 0 {
+			t.Fatalf("-wrap-register %s %s: exit %d\n%s", c.tx, c.to, code, &out)
+		}
+	}
+	wt.w.autoRegister()
+	if m := wt.pending(); len(m) != 2 || m[pay1] != victimEVM || m[pay2] != victim2EVM {
+		t.Fatalf("pending file = %v", m)
+	}
+	if _, s := wt.status(r1.ID); s.Status != "registered" || s.Txid != pay1 {
+		t.Errorf("registered by hand to its own address: status %+v", s)
+	}
+	if _, s := wt.status(r2.ID); s.Status != "stopped" || s.Txid != pay2 {
+		t.Errorf("registered by hand to another address: status %+v", s)
+	}
+	if code, rep := wt.register("198.51.100.2", pay2, victimEVM); code != 409 || !strings.Contains(rep.Error, "by hand") {
+		t.Errorf("the page registering it: %d %q", code, rep.Error)
+	}
+}
+
+// A payment the operator registered by hand is taken for a request's payment only as payee would take
+// it: not while the request's own payment is in the chain (the depositor paid twice, and the operator
+// minted the second payment back to them by hand), nor when its block is older than the request
+// (someone else's payment of the amount, which the explorer had missed).
+func TestWrapTakesOnlyItsOwnPaymentFromThePendingFile(t *testing.T) {
+	wt := newWrapTest(t)
+	wt.tags = []int64{731942, 400_017}
+	r1 := wt.mustAsk("198.51.100.1", victimEVM, "12.5")
+	r2 := wt.mustAsk("198.51.100.2", victimEVM, "3")
+	early, first, second := txid(0xe0), txid(0xf1), txid(0xf2)
+	wt.chain.times[wt.chain.height()+1] = wt.clock.Add(-wrapGrace - time.Second).Unix()
+	wt.chain.mine(payment(early, r1.Sats)) // from before r1 was asked for
+	wt.chain.mine(payment(first, r2.Sats))
+	wt.w.autoRegister()
+	wt.chain.mine(payment(second, r2.Sats)) // r2 paid again
+	wt.w.autoRegister()
+	for _, tx := range []string{early, second} {
+		if _, err := pendingAdd(wt.set.PendingFile, tx, victim2EVM); err != nil { // the operator, by hand
+			t.Fatal(err)
+		}
+	}
+	wt.w.autoRegister()
+	if _, s := wt.status(r1.ID); s.Status != "waiting" || s.Txid != "" {
+		t.Errorf("the request an older payment paid the amount of: status %+v", s)
+	}
+	if _, s := wt.status(r2.ID); s.Status != "registered" || s.Txid != first {
+		t.Errorf("the request paid twice: status %+v", s)
 	}
 }
 

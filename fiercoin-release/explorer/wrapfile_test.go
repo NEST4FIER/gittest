@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -108,21 +109,25 @@ func TestPendingAddNeverOverwrites(t *testing.T) {
 	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
 		t.Fatalf("the file changed:\n%s\n->\n%s", before, after)
 	}
-	if owner, err := pendingGet(path, strings.ToUpper(tx)); err != nil || owner != victimEVM {
-		t.Fatalf("pendingGet = %q, %v", owner, err)
-	}
-	if owner, err := pendingGet(path, strings.Repeat("99", 32)); err != nil || owner != "" {
-		t.Fatalf("pendingGet of an unknown txid = %q, %v", owner, err)
+	owners, err := readOwners(path) // by txid in small letters, as the bridge reads them
+	if err != nil || len(owners) != 2 || owners[tx] != victimEVM || owners[strings.ToLower(manualTx)] != "0xde709f2102306220921060314715629080e2fb77" {
+		t.Fatalf("readOwners = %v, %v", owners, err)
 	}
 }
 
 // A pending file the explorer can't read is left alone, never replaced by one with only the new entry.
+// That includes a file with a deposit twice, in small and in capital letters: which of its lines the
+// bridge goes by depends on their order, which a rewrite could change.
 func TestPendingAddRefusesABrokenFile(t *testing.T) {
-	for _, content := range []string{`{"aa": "0x1",`, `["not", "an", "object"]`, `{"aa": 5}`} {
+	twice := `{"` + strings.Repeat("AB", 32) + `": "` + victimEVM + `", "` + strings.Repeat("ab", 32) + `": "` + attackerEVM + `"}`
+	for _, content := range []string{`{"aa": "0x1",`, `["not", "an", "object"]`, `{"aa": 5}`, twice} {
 		path := filepath.Join(t.TempDir(), "wrap-pending.json")
 		os.WriteFile(path, []byte(content), 0o600)
 		if _, err := pendingAdd(path, strings.Repeat("ab", 32), victimEVM); err == nil || errors.Is(err, errAlreadyRegistered) {
 			t.Errorf("%s: err %v, want a read error", content, err)
+		}
+		if _, err := pendingAdd(path, strings.Repeat("cd", 32), victimEVM); err == nil || errors.Is(err, errAlreadyRegistered) {
+			t.Errorf("%s: adding another deposit: err %v, want a read error", content, err)
 		}
 		if b, _ := os.ReadFile(path); string(b) != content {
 			t.Errorf("%s: the file was changed to %s", content, b)
@@ -321,6 +326,62 @@ func TestWrapRegisterByHand(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
 			t.Fatalf("mode %v", st.Mode())
+		}
+	}
+}
+
+// A stopped deposit is minted after all once the operator registers it by hand: -wrap-register puts
+// the address in place of a stop, which is anything the bridge doesn't take for an address ("stopped",
+// an empty line, null). It never replaces an address: neither one the explorer wrote, nor one the
+// bridge takes as it is (without 0x, in capital letters). The explorer itself never replaces a stop.
+func TestWrapRegisterByHandReplacesAStop(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wrap-pending.json")
+	stopped, empty, null, addr, bare, upper := txid(1), txid(2), txid(3), txid(4), txid(5), txid(6)
+	bareAddr, upperAddr := strings.ToLower(attackerEVM[2:]), "0X"+strings.ToUpper(attackerEVM[2:])
+	os.WriteFile(path, []byte(fmt.Sprintf(`{"%s": "stopped", "%s": "", "%s": null, "%s": "%s", "%s": "%s", "%s": "%s"}`,
+		stopped, empty, null, addr, attackerEVM, bare, bareAddr, upper, upperAddr)), 0o600)
+	if owner, err := pendingAdd(path, stopped, victimEVM); !errors.Is(err, errAlreadyRegistered) || owner != "stopped" {
+		t.Errorf("the explorer's own registration over a stop: %q, %v", owner, err)
+	}
+	var out bytes.Buffer
+	for _, tx := range []string{stopped, empty, null} {
+		out.Reset()
+		if code := wrapRegisterByHand(path, testContract, []string{tx, victimEVM}, &out); code != 0 || !strings.Contains(out.String(), "in place of") {
+			t.Errorf("-wrap-register over a stop (%s): exit %d\n%s", tx, code, &out)
+		}
+	}
+	for _, tx := range []string{addr, bare, upper} {
+		out.Reset()
+		if code := wrapRegisterByHand(path, testContract, []string{tx, victimEVM}, &out); code != 1 || !strings.Contains(out.String(), "Not changed") {
+			t.Errorf("-wrap-register over an address (%s): exit %d\n%s", tx, code, &out)
+		}
+	}
+	want := map[string]string{stopped: victimEVM, empty: victimEVM, null: victimEVM, addr: attackerEVM, bare: bareAddr, upper: upperAddr}
+	if m := readPendingFile(t, path); fmt.Sprint(m) != fmt.Sprint(want) {
+		t.Fatalf("pending file = %v\nwant %v", m, want)
+	}
+}
+
+// The command -wrap-register prints for root to run instead must survive a shell as it is: a path
+// with a space, a user known only by number (sudo's "#uid", which a shell takes for a comment), a quote.
+func TestShellQuote(t *testing.T) {
+	for in, want := range map[string]string{
+		"/var/lib/fiercoin-wrap/wrap-pending.json": "/var/lib/fiercoin-wrap/wrap-pending.json",
+		"fiercoin":        "fiercoin",
+		"/srv/my wraps/x": "'/srv/my wraps/x'",
+		"#4242":           "'#4242'",
+		"it's":            `'it'\''s'`,
+		"$(reboot)":       "'$(reboot)'",
+		"":                "''",
+	} {
+		if got := shellQuote(in); got != want {
+			t.Errorf("shellQuote(%q) = %s, want %s", in, got, want)
+		}
+		if _, err := exec.LookPath("sh"); err != nil {
+			continue // no shell here to try it on (Windows)
+		}
+		if out, err := exec.Command("sh", "-c", "printf %s "+shellQuote(in)).Output(); err != nil || string(out) != in {
+			t.Errorf("sh gets %q back for %q (%v)", out, in, err)
 		}
 	}
 }
