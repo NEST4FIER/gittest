@@ -763,7 +763,7 @@ func main() {
 		}()
 	}
 	s.addWalletAPI(mux)
-	s.addWrapAPI(mux)
+	s.addWrapAPI(mux, *datadir)
 	hrp := "firc"
 	if *regtest {
 		hrp = "rfirc"
