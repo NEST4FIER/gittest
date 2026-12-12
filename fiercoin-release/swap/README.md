@@ -65,7 +65,7 @@ FierCoin downloads are for Linux (x86_64 and ARM64) for now.
 |---|---|
 | BasicSwap's standard coin test, FierCoin → Bitcoin (the same test their CI runs) | ✅ 5 passed (2 skipped: they need an Ethereum-type coin) |
 | The same test the other way, Bitcoin → FierCoin | ✅ 5 passed (the same 2 skipped) |
-| FierCoin's extra test, `test_firc.py` (swaps with Particl and Bitcoin, including refunds) | ⏳ Running |
+| FierCoin's extra test, `test_firc.py` (swaps with Particl and Bitcoin, including refunds) | ✅ 10 passed |
 | BasicSwap's own unit tests | ✅ 126 passed |
 | Download and signature check (`basicswap-prepare`) | ✅ Passed |
 | Code style checks (black, flake8, codespell) | ✅ Clean |

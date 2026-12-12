@@ -29,7 +29,7 @@ Regtest: blocks can't be mined past MWEB's regtest activation height (432) witho
 Testing, on Linux x86_64:
 - `test_coins.py` the way the CI job runs it (`TEST_COINS_LIST=fiercoin,bitcoin`, `TEST_COIN_A=fiercoin`): 5 passed, 2 skipped (`test_07` and `test_08` need an EVM coin).
 - The same with the coins the other way round (`TEST_COIN_A=bitcoin`, `TEST_COIN_B=fiercoin`): 5 passed, 2 skipped (the same two).
-- `extended/test_firc.py`, secret-hash swaps with PART (success, bad PTX, ITX refund) and adaptor-sig swaps with PART and BTC: (running)
+- `extended/test_firc.py`, secret-hash swaps with PART (success, bad PTX, ITX refund) and adaptor-sig swaps with PART and BTC: 10 passed.
 - `test_other.py`: 126 passed.
 - `basicswap-prepare --withcoins=fiercoin --preparebinonly` downloads the release, finds its hash in the signed text and verifies the signature with the bundled key.
 - black, flake8 and codespell are clean.
