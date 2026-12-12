@@ -1,6 +1,6 @@
-From 054db99ca4b4f465830117bdaa4f04263a0225f9 Mon Sep 17 00:00:00 2001
+From 9e20172433cf261014ed5ae9b161cfe74cfd6ed0 Mon Sep 17 00:00:00 2001
 From: NEST4FIER <21012730+NEST4FIER@users.noreply.github.com>
-Date: Sat, 12 Dec 2026 19:53:39 +0000
+Date: Sat, 12 Dec 2026 20:19:51 +0000
 Subject: [PATCH] feat: add FierCoin (FIRC)
 
 FierCoin is a fork of Litecoin Core v0.21.4 with its own chain: Scrypt
@@ -41,12 +41,12 @@ Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
  basicswap/static/js/modules/coin-manager.js   |  11 +
  .../static/js/modules/notification-manager.js |   6 +-
  .../static/js/pages/offers-pricechart.js      |   5 +-
- tests/basicswap/extended/test_firc.py         | 294 ++++++++++++++++++
+ tests/basicswap/extended/test_firc.py         | 299 ++++++++++++++++++
  .../extended/test_wallet_encryption.py        |   1 +
  tests/basicswap/test_other.py                 |  62 ++++
  tests/basicswap/test_persistent.py            |  23 ++
  tests/basicswap/util/harness.py               |  44 +++
- 21 files changed, 765 insertions(+), 5 deletions(-)
+ 21 files changed, 770 insertions(+), 5 deletions(-)
  create mode 100644 basicswap/interface/firc/__init__.py
  create mode 100644 basicswap/interface/firc/chainparams.py
  create mode 100644 basicswap/interface/firc/core.py
@@ -867,10 +867,10 @@ index e1b2995e..c35bd2ed 100644
  
 diff --git a/tests/basicswap/extended/test_firc.py b/tests/basicswap/extended/test_firc.py
 new file mode 100644
-index 00000000..8628dbda
+index 00000000..a9a9da62
 --- /dev/null
 +++ b/tests/basicswap/extended/test_firc.py
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,299 @@
 +#!/usr/bin/env python3
 +# -*- coding: utf-8 -*-
 +
@@ -1036,6 +1036,11 @@ index 00000000..8628dbda
 +            "blocks_confirmed": 1,
 +            "core_version_group": 20,
 +            "wallet_name": "bsx_wallet",
++            # The test nodes' wallets pay fallbackfee (0.01).  After the wallet
++            # tests estimatesmartfee can briefly return that rate on node 0.
++            # It is cached, and the other nodes then refuse to bid on node 0's
++            # offers (fee rate too high).
++            "override_feerate": 0.00001,
 +        }
 +
 +    @classmethod
