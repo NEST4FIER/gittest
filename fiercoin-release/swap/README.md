@@ -57,3 +57,31 @@ Then point it at a running FierCoin node (the home-node kit works) in `basicswap
 | Confirmations before a swap moves on | 6 (about 15 minutes) |
 | Swap types | Secret-hash (HTLC) and adaptor-signature |
 | MWEB | Off (never active on FierCoin) |
+
+## Test results (2026-12-12)
+
+Run on a private test network with the real `fiercoind` (v0.21.4.3), BasicSwap `ba9db2e`, Particl 27.2.7.2 and Bitcoin Core 29.0.
+
+| Swap | Kind | Result |
+|---|---|---|
+| Particl → FierCoin | secret-hash | ✅ passed |
+| FierCoin → Particl | secret-hash | ✅ passed |
+| Particl → FierCoin, wrong payment sent | secret-hash refund | ✅ passed (both got coins back) |
+| FierCoin → Particl, wrong payment sent | secret-hash refund | ✅ passed (both got coins back) |
+| Particl → FierCoin, other side refunds | secret-hash refund | ✅ passed |
+| FierCoin → Particl, other side refunds | secret-hash refund | ✅ passed |
+| FierCoin → Bitcoin | adaptor-signature | ✅ passed |
+| Bitcoin → FierCoin | adaptor-signature | ✅ passed |
+| FierCoin → Particl | adaptor-signature | ✅ passed |
+| Particl → FierCoin | adaptor-signature | ✅ passed |
+| Bitcoin → FierCoin | secret-hash | ⚠️ swap finished and both sides were paid the right amounts, but the test's strict "steps in order" check failed: two status notes ("PTX Confirmed", "Bid Participating") were skipped because the test network mines blocks very fast |
+| FierCoin → Bitcoin | secret-hash | ⚠️ same as above |
+
+The same "skipped status note" also showed up once, then passed on a re-run, for FierCoin → Particl, so it depends on timing, not on FierCoin.
+Monero swaps were not tested (Monero was not installed for this run).
+
+To run the tests: apply the patch, put `fiercoind` in `~/.basicswap/bin/fiercoin/`, then
+
+```
+pytest tests/basicswap/extended/test_firc.py -k "sh_ or full_swap_coin_btc or full_swap_btc_coin or full_swap_to_part or full_swap_from_part"
+```
