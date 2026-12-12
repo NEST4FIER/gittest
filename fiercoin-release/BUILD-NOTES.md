@@ -1,6 +1,6 @@
 # How to rebuild FierCoin from source
 
-FierCoin is Litecoin Core v0.21.4 plus five patches, applied in this order:
+FierCoin is Litecoin Core v0.21.4 plus six patches, applied in this order:
 
 1. `fiercoin-changes.patch` makes the coin itself: name, genesis block, addresses, consensus rules and the built-in miner.
 2. `fiercoin-network.patch` builds in the seed node, so every app finds the network by itself. It only applies on top of the first patch.
@@ -35,7 +35,7 @@ cd depends && make HOST=x86_64-w64-mingw32 NO_ZMQ=1 -j4 && cd ..
 ./autogen.sh
 CONFIG_SITE=$PWD/depends/x86_64-w64-mingw32/share/config.site ./configure --prefix=/ \
   --disable-tests --disable-bench --disable-zmq --with-miniupnpc --enable-upnp-default
-make -j4 && make deploy   # produces fiercoin-0.21.4.2-win64-setup.exe
+make -j4 && make deploy   # produces fiercoin-0.21.4.3-win64-setup.exe
 ```
 
 UPnP is built in and on by default, like in the shipped wallet. That's how the wallet opens port 29333 on the user's router by itself, so other computers can connect to it without any port forwarding.
@@ -135,9 +135,9 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
   - SegWit and Taproot are active from the start, and MWEB is disabled.
 - **Miner.** Built-in CPU miner: the `setgenerate` / `getgenerate` RPCs and the `-gen`, `-genaddress` and `-genproclimit` options.
 - **Build fixes for GCC 13.** Missing `<limits>` includes (in `fs.cpp` and Qt) and the mingw TOUCHINPUT clash in Qt.
-- **Checkpoints** (`fiercoin-checkpoints.patch`, version 0.21.4.1):
-  - **Pinned blocks.** Blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned in `src/chainparams.cpp`.
-  - **Minimum chain work.** `nMinimumChainWork` is the work of the chain up to block 5,000. A new node won't download blocks from a chain with less work.
+- **Checkpoints** (`fiercoin-checkpoints.patch`, version 0.21.4.1; `fiercoin-pin5500.patch` adds block 5,500 in version 0.21.4.3):
+  - **Pinned blocks.** Blocks 1,000, 2,000, 3,000, 4,000, 5,000 and 5,500 are pinned in `src/chainparams.cpp`.
+  - **Minimum chain work.** `nMinimumChainWork` is the work of the chain up to the newest pinned block, 5,500. A new node won't download blocks from a chain with less work.
   - **The block at a checkpoint must be the pinned one.** Litecoin on its own only refuses forks from below the last checkpoint once the node already has it, so it doesn't protect a new node from peers that offer a different history. A small check in `ContextualCheckBlockHeader` (`src/validation.cpp`) refuses any other block at a checkpoint height ("checkpoint-mismatch").
   - **Unchanged.** `defaultAssumeValid` stays empty, so every signature is still checked: the chain is small.
   - **Turning them off.** `-checkpoints=0` turns both checks off, as before.
@@ -173,5 +173,6 @@ fiercoin-cli getchaintxstats 4000 $(fiercoin-cli getblockhash 6000)  # time, txc
 5. **Test before release:**
    - **Fresh sync.** A fresh node with the new values syncs the real chain from a node that has it. Watch for `"initialblockdownload": false` at the end.
    - **A fake block.** A different block at the new height is refused with "checkpoint-mismatch". Mine one locally on a copy of the chain: `invalidateblock`, then `generatetoaddress`. Then hand its header to the new node with `submitheader`.
+   - **The patch file.** Make it with `git diff`, never by hand, and check that all the patches apply to a fresh Litecoin v0.21.4 checkout with `git apply`, in the order at the top. A hand-edited patch can have wrong line counts: `git apply` then refuses it, and `patch` applies only part of it without an error.
    - **A fake side branch.** Run `tests/side-branch/run-all.sh` (its README says how). It checks that a node fed a heavier fake branch before it had a pinned block leaves it, in every order the blocks can arrive, and after a crash.
-6. **Tag the release.** Commit the release changes, then tag that commit with an annotated tag (`git tag -a v0.21.4.2 -m ...`). Building from that clean, tagged commit makes the version read exactly that, instead of `-unk`, `-dirty` or a commit hash.
+6. **Tag the release.** Commit the release changes, then tag that commit with an annotated tag for the new version (for example `git tag -a v0.21.4.4 -m ...`). Building from that clean, tagged commit makes the version read exactly that, instead of `-unk`, `-dirty` or a commit hash.
