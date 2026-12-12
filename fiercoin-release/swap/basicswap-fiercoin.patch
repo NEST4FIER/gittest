@@ -1,6 +1,6 @@
-From 9e20172433cf261014ed5ae9b161cfe74cfd6ed0 Mon Sep 17 00:00:00 2001
+From 63b238a9a5886391d4ae2d5802702360eff7a3fa Mon Sep 17 00:00:00 2001
 From: NEST4FIER <21012730+NEST4FIER@users.noreply.github.com>
-Date: Sat, 12 Dec 2026 20:19:51 +0000
+Date: Sat, 12 Dec 2026 20:24:28 +0000
 Subject: [PATCH] feat: add FierCoin (FIRC)
 
 FierCoin is a fork of Litecoin Core v0.21.4 with its own chain: Scrypt
@@ -33,7 +33,7 @@ Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
  basicswap/chainparams.py                      |   3 +
  basicswap/interface/firc/__init__.py          |   0
  basicswap/interface/firc/chainparams.py       |  64 ++++
- basicswap/interface/firc/core.py              | 152 +++++++++
+ basicswap/interface/firc/core.py              | 156 +++++++++
  basicswap/interface/firc/firc.py              |  20 ++
  basicswap/pgp/keys/fiercoin_nest4fier.pgp     |  53 ++++
  basicswap/static/images/coins/FierCoin-20.png | Bin 0 -> 1293 bytes
@@ -46,7 +46,7 @@ Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
  tests/basicswap/test_other.py                 |  62 ++++
  tests/basicswap/test_persistent.py            |  23 ++
  tests/basicswap/util/harness.py               |  44 +++
- 21 files changed, 770 insertions(+), 5 deletions(-)
+ 21 files changed, 774 insertions(+), 5 deletions(-)
  create mode 100644 basicswap/interface/firc/__init__.py
  create mode 100644 basicswap/interface/firc/chainparams.py
  create mode 100644 basicswap/interface/firc/core.py
@@ -302,10 +302,10 @@ index 00000000..16a05047
 +}
 diff --git a/basicswap/interface/firc/core.py b/basicswap/interface/firc/core.py
 new file mode 100644
-index 00000000..69930efa
+index 00000000..c4701149
 --- /dev/null
 +++ b/basicswap/interface/firc/core.py
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,156 @@
 +# -*- coding: utf-8 -*-
 +
 +# Copyright (c) 2026 The Basicswap developers
@@ -361,6 +361,10 @@ index 00000000..69930efa
 +            "core_version_no": self.version + self.version_tag,
 +            "core_version_group": 20,
 +            "min_relay_fee": 0.00001,
++            # FierCoin has little traffic, estimatesmartfee only has data on
++            # some nodes and they would then reject the other nodes' fee rates.
++            # Use one fixed rate, the wallet's default mintxfee.
++            "override_feerate": 0.0001,
 +        }
 +
 +        if self.rpc_user != "":
@@ -867,7 +871,7 @@ index e1b2995e..c35bd2ed 100644
  
 diff --git a/tests/basicswap/extended/test_firc.py b/tests/basicswap/extended/test_firc.py
 new file mode 100644
-index 00000000..a9a9da62
+index 00000000..3bbe6c68
 --- /dev/null
 +++ b/tests/basicswap/extended/test_firc.py
 @@ -0,0 +1,299 @@
@@ -1036,11 +1040,11 @@ index 00000000..a9a9da62
 +            "blocks_confirmed": 1,
 +            "core_version_group": 20,
 +            "wallet_name": "bsx_wallet",
-+            # The test nodes' wallets pay fallbackfee (0.01).  After the wallet
-+            # tests estimatesmartfee can briefly return that rate on node 0.
-+            # It is cached, and the other nodes then refuse to bid on node 0's
-+            # offers (fee rate too high).
-+            "override_feerate": 0.00001,
++            # Fixed fee rate, as in the default config.  Without it
++            # estimatesmartfee can briefly return the test nodes' fallbackfee
++            # (0.01) on node 0 after the wallet tests.  It is cached, and the
++            # other nodes then refuse to bid on node 0's offers.
++            "override_feerate": 0.0001,
 +        }
 +
 +    @classmethod
