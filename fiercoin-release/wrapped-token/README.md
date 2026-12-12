@@ -337,7 +337,7 @@ The wrap page has the custodian address written in it (`CUSTODIAN`) and shows no
 
 Browsers may use the two `POST` endpoints only from the website (`WRAP_ORIGINS`) and the explorer's own pages: a page on any other website gets 403, its CORS preflight too. Programs that send no `Origin` header, such as `curl`, are not affected. The `GET` endpoints are open to every website.
 
-The wrap page is `fiercoin-site/wrap.html`; `explorer/web/wrap.html` is the same file and must stay identical.
+The wrap page is `fiercoin-site/wrap.html`, published at `https://nest4fier.github.io/gittest/fiercoin/wrap.html`. The explorer's own `/wrap.html` (`explorer/web/wrap.html`, on the server and in Explorer for PC) is only a short page with a link to it, so there is one wrap page to keep right. If the website ever moves, change the link there, and `WRAP_ORIGINS`.
 
 **Unwrapping on the page.** The *Unwrap* tab connects MetaMask, switches it to BNB Smart Chain (adding the network, with BNB as its coin, if MetaMask doesn't have it), and shows the wallet's WFIRC. *Burn* calls `burn(amount, fiercoinAddr)` on the WFIRC contract written in the page (`WFIRC_CONTRACT`), never on one a server names: if `/api/wrap/custodian` names another contract, the tab refuses to burn and asks the user to tell you. Before MetaMask is asked, the page checks, and refuses with a reason:
 
