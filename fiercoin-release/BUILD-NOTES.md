@@ -1,6 +1,6 @@
 # How to rebuild FierCoin from source
 
-FierCoin is Litecoin Core v0.21.4 plus five patches, applied in this order:
+FierCoin is Litecoin Core v0.21.4 plus eight patches, applied in this order:
 
 1. `fiercoin-changes.patch` makes the coin itself: name, genesis block, addresses, consensus rules and the built-in miner.
 2. `fiercoin-network.patch` builds in the seed node, so every app finds the network by itself. It only applies on top of the first patch.
@@ -8,6 +8,10 @@ FierCoin is Litecoin Core v0.21.4 plus five patches, applied in this order:
 4. `fiercoin-checkpoints.patch` pins blocks 1,000 to 5,000 (checkpoints) and sets the chain's minimum work. A synced node refuses any fork from before block 5,000, and a new node refuses any other block at those five heights. (It made version 0.21.4.1.)
 5. `fiercoin-enforce-checkpoints.patch` applies the checkpoints to side branches a node already holds when a pinned block arrives, so a fake branch fed to a new node before it had the pin can't keep it. It also makes this version 0.21.4.2.
 6. `fiercoin-pin5500.patch` pins block 5,500 (the last confirmed block far enough back at release time). It updates the minimum chain work and transaction stats for block 5,500, and makes this version 0.21.4.3.
+7. `fiercoin-attribution.patch` changes no rules, only what the programs say about themselves, and makes this version 0.21.4.4.
+   - **Credit.** The copyright line now names the Litecoin Core developers next to FierCoin's, and 34 Litecoin source files get their original copyright line back (the renaming in the first patch had changed them).
+   - **Links.** The website, bug report and source code links now point to the project's real pages. Before, they pointed to `fiercoin.org` and `github.com/fiercoin-project`, which the project doesn't own.
+8. `fiercoin-regtest-ports.patch` gives the private test network (regtest) its own port numbers: 29444 (P2P), 29443 (RPC) and 29445 (incoming Tor). Before, they were Litecoin's (19444, 19443 and 19444), so a FierCoin test network and a Litecoin test network on one computer could block each other. The real network is not changed. It is also part of version 0.21.4.4.
 
 ```sh
 git clone --depth 1 --branch v0.21.4 https://github.com/litecoin-project/litecoin fiercoin
@@ -18,11 +22,16 @@ git apply /path/to/fiercoin-tipage.patch
 git apply /path/to/fiercoin-checkpoints.patch
 git apply /path/to/fiercoin-enforce-checkpoints.patch
 git apply /path/to/fiercoin-pin5500.patch
-git add -A && git -c user.name=build -c user.email=build@localhost commit -qm "FierCoin 0.21.4.3"
-git tag -a v0.21.4.3 -m "FierCoin 0.21.4.3"
+git apply /path/to/fiercoin-attribution.patch
+git apply /path/to/fiercoin-regtest-ports.patch
+git add -A && git write-tree   # must print ada00e6302ffcd774ec8f253c1d166a8f5779076
+git -c user.name=build -c user.email=build@localhost commit -qm "FierCoin 0.21.4.4"
+git tag -a v0.21.4.4 -m "FierCoin 0.21.4.4"
 ```
 
-The commit and the annotated tag make every build report exactly `v0.21.4.3`. Without them, the version gets a commit hash, `-dirty` or `-unk` added.
+`git write-tree` prints a fingerprint of the patched source. If it matches the one above, your source is exactly the released one.
+
+The commit and the annotated tag make every build report exactly `v0.21.4.4`. Without them, the version gets a commit hash, `-dirty` or `-unk` added.
 
 ## Windows installer (cross-compiled on Ubuntu 24.04)
 
@@ -35,7 +44,7 @@ cd depends && make HOST=x86_64-w64-mingw32 NO_ZMQ=1 -j4 && cd ..
 ./autogen.sh
 CONFIG_SITE=$PWD/depends/x86_64-w64-mingw32/share/config.site ./configure --prefix=/ \
   --disable-tests --disable-bench --disable-zmq --with-miniupnpc --enable-upnp-default
-make -j4 && make deploy   # produces fiercoin-0.21.4.2-win64-setup.exe
+make -j4 && make deploy   # produces fiercoin-0.21.4.4-win64-setup.exe
 ```
 
 UPnP is built in and on by default, like in the shipped wallet. That's how the wallet opens port 29333 on the user's router by itself, so other computers can connect to it without any port forwarding.
@@ -96,6 +105,8 @@ Then strip them (`strip`, `aarch64-linux-gnu-strip`), copy them into `home-node/
 cd home-node/bin && sha256sum x86_64/* aarch64/* > SHA256SUMS
 ```
 
+The programs in `home-node/bin` today are version 0.21.4.3. They were built this way from the first six patches, before the last two existed.
+
 To check the result before release:
 
 - **glibc version:** `objdump -T fiercoind | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1` must say 2.31 or lower.
@@ -107,6 +118,34 @@ Two things to know:
 - **Boost on Ubuntu 24.04.** Boost 1.70 from `depends` doesn't compile for Linux on Ubuntu 24.04 itself: newer glibc made `PTHREAD_STACK_MIN` a function. That's one more reason to build inside Debian 11. The Windows build isn't affected.
 - **The libfmt download.** If it fails, a failed download leaves an empty `depends/sources/download-stamps/.stamp_fetched-libfmt-7.1.3.tar.gz.hash`. That empty file makes `depends` delete a good `7.1.3.tar.gz` before checking it. So after making the archive from git (see above), delete that empty stamp.
 
+## The BasicSwap download (`swap/release/v0.21.4.4`)
+
+BasicSwap downloads FierCoin as one archive per kind of computer. They are the same portable builds as the home-node kit, made from the 0.21.4.4 source (all eight patches), and packed the way BasicSwap expects:
+
+- `fiercoin-0.21.4.4/bin/fiercoind` and `fiercoin-0.21.4.4/bin/fiercoin-cli`
+- `fiercoin-0.21.4.4/COPYING` (the license) and `fiercoin-0.21.4.4/README.md`
+
+After the build above, on the same Ubuntu 24.04, as root, from this folder (with the patched source in `fiercoin/`):
+
+```sh
+V=0.21.4.4
+chroot /srv/bullseye strip /out/x86_64-pc-linux-gnu/fiercoind /out/x86_64-pc-linux-gnu/fiercoin-cli
+chroot /srv/bullseye aarch64-linux-gnu-strip /out/aarch64-linux-gnu/fiercoind /out/aarch64-linux-gnu/fiercoin-cli
+for pair in x86_64-pc-linux-gnu:x86_64-linux-gnu aarch64-linux-gnu:aarch64-linux-gnu; do
+  rm -rf pack && mkdir -p pack/fiercoin-$V/bin
+  install -m 755 /srv/bullseye/out/${pair%:*}/fiercoind /srv/bullseye/out/${pair%:*}/fiercoin-cli pack/fiercoin-$V/bin/
+  install -m 644 fiercoin/COPYING swap/release/v$V/README.md pack/fiercoin-$V/
+  tar --sort=name --mtime='2026-12-12 00:00:00Z' --owner=0 --group=0 --numeric-owner -C pack -cf - fiercoin-$V \
+    | gzip -9n > swap/release/v$V/fiercoin-$V-${pair#*:}.tar.gz
+done
+rm -rf pack
+(cd swap/release/v$V && sha256sum fiercoin-$V-*.tar.gz > SHA256SUMS)
+```
+
+- **Same archive every time.** The fixed date and owner mean that packing the same programs again gives the same archive, byte for byte.
+- **Signing.** `SHA256SUMS` is then signed with the FierCoin Releases key and saved next to it as `SHA256SUMS.asc` (`swap/README.md` says how). BasicSwap only installs an archive whose hash is in that signed list.
+- **Check before release.** Both programs must print exactly `v0.21.4.4` for `--version`, pass the glibc check above, and the ARM64 one must start under `qemu-aarch64-static`.
+
 ## What the patches change
 
 Everything here comes from `fiercoin-changes.patch`, except where it says otherwise.
@@ -115,7 +154,7 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
 - **Network.**
   - New genesis block: "FierCoin 13/Nov/2026 Regaining our democracy in the USA".
   - New network magic bytes.
-  - Ports: P2P 29333, RPC 29332.
+  - Ports: P2P 29333, RPC 29332. The private test network (regtest) uses 29444 and 29443 (`fiercoin-regtest-ports.patch`).
   - No DNS seeds.
   - A built-in seed node instead: `68.183.155.121:29333` (New York), plus its IPv6 address. Every app connects to it by itself, then learns about other computers on its own. (`fiercoin-network.patch`: the list is in `src/chainparamsseeds.h`, and `src/chainparams.cpp` turns it on.)
   - Quick fallback to the seed node. With no DNS seeds, a new app tries the seed node after 2 seconds instead of 60, and again whenever it has had no outbound connection for a minute. (`fiercoin-network.patch`, in `src/net.cpp`.)
@@ -174,4 +213,4 @@ fiercoin-cli getchaintxstats 4000 $(fiercoin-cli getblockhash 6000)  # time, txc
    - **Fresh sync.** A fresh node with the new values syncs the real chain from a node that has it. Watch for `"initialblockdownload": false` at the end.
    - **A fake block.** A different block at the new height is refused with "checkpoint-mismatch". Mine one locally on a copy of the chain: `invalidateblock`, then `generatetoaddress`. Then hand its header to the new node with `submitheader`.
    - **A fake side branch.** Run `tests/side-branch/run-all.sh` (its README says how). It checks that a node fed a heavier fake branch before it had a pinned block leaves it, in every order the blocks can arrive, and after a crash.
-6. **Tag the release.** Commit the release changes, then tag that commit with an annotated tag (`git tag -a v0.21.4.2 -m ...`). Building from that clean, tagged commit makes the version read exactly that, instead of `-unk`, `-dirty` or a commit hash.
+6. **Tag the release.** Commit the release changes, then tag that commit with an annotated tag (for example `git tag -a v0.21.4.5 -m ...`). Building from that clean, tagged commit makes the version read exactly that, instead of `-unk`, `-dirty` or a commit hash.

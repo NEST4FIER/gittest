@@ -1,0 +1,400 @@
+diff --git a/COPYING b/COPYING
+index ab9d22f..f94a9d1 100644
+--- a/COPYING
++++ b/COPYING
+@@ -3,6 +3,7 @@ The MIT License (MIT)
+ Copyright (c) 2009-2021 The Bitcoin Core developers
+ Copyright (c) 2009-2021 Bitcoin Developers
+ Copyright (c) 2011-2021 The Litecoin Core developers
++Copyright (c) 2026 The FierCoin Core developers
+ 
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+diff --git a/configure.ac b/configure.ac
+index 520791c..0dbf4a8 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2,13 +2,13 @@ AC_PREREQ([2.69])
+ define(_CLIENT_VERSION_MAJOR, 0)
+ define(_CLIENT_VERSION_MINOR, 21)
+ define(_CLIENT_VERSION_REVISION, 4)
+-define(_CLIENT_VERSION_BUILD, 3)
++define(_CLIENT_VERSION_BUILD, 4)
+ define(_CLIENT_VERSION_RC, 0)
+ define(_CLIENT_VERSION_IS_RELEASE, true)
+-define(_COPYRIGHT_YEAR, 2024)
++define(_COPYRIGHT_YEAR, 2026)
+ define(_COPYRIGHT_HOLDERS,[The %s developers])
+-define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[[FierCoin Core]])
+-AC_INIT([FierCoin Core],m4_join([.], _CLIENT_VERSION_MAJOR, _CLIENT_VERSION_MINOR, _CLIENT_VERSION_REVISION, m4_if(_CLIENT_VERSION_BUILD, [0], [], _CLIENT_VERSION_BUILD))m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[https://github.com/fiercoin-project/fiercoin/issues],[fiercoin],[https://fiercoin.org/])
++define(_COPYRIGHT_HOLDERS_SUBSTITUTION,[[FierCoin Core and Litecoin Core]])
++AC_INIT([FierCoin Core],m4_join([.], _CLIENT_VERSION_MAJOR, _CLIENT_VERSION_MINOR, _CLIENT_VERSION_REVISION, m4_if(_CLIENT_VERSION_BUILD, [0], [], _CLIENT_VERSION_BUILD))m4_if(_CLIENT_VERSION_RC, [0], [], [rc]_CLIENT_VERSION_RC),[https://github.com/NEST4FIER/gittest/issues],[fiercoin],[https://nest4fier.github.io/gittest/fiercoin/])
+ AC_CONFIG_SRCDIR([src/validation.cpp])
+ AC_CONFIG_HEADERS([src/config/bitcoin-config.h])
+ AC_CONFIG_AUX_DIR([build-aux])
+diff --git a/src/init.cpp b/src/init.cpp
+index 6c89633..9a30e1e 100644
+--- a/src/init.cpp
++++ b/src/init.cpp
+@@ -603,7 +603,7 @@ void SetupServerArgs(NodeContext& node)
+ 
+ std::string LicenseInfo()
+ {
+-    const std::string URL_SOURCE_CODE = "<https://github.com/fiercoin-project/fiercoin>";
++    const std::string URL_SOURCE_CODE = "<https://github.com/NEST4FIER/gittest/tree/HEAD/fiercoin-release>";
+ 
+     return CopyrightHolders(strprintf(_("Copyright (C) %i-%i").translated, 2011, COPYRIGHT_YEAR) + " ") + "\n" +
+            "\n" +
+diff --git a/src/libmw/test/tests/consensus/Test_Aggregation.cpp b/src/libmw/test/tests/consensus/Test_Aggregation.cpp
+index 8a7b8bf..39c6663 100644
+--- a/src/libmw/test/tests/consensus/Test_Aggregation.cpp
++++ b/src/libmw/test/tests/consensus/Test_Aggregation.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/consensus/Test_KernelSumValidator.cpp b/src/libmw/test/tests/consensus/Test_KernelSumValidator.cpp
+index 7172aad..a3b0d24 100644
+--- a/src/libmw/test/tests/consensus/Test_KernelSumValidator.cpp
++++ b/src/libmw/test/tests/consensus/Test_KernelSumValidator.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/consensus/Test_StealthSumValidator.cpp b/src/libmw/test/tests/consensus/Test_StealthSumValidator.cpp
+index 5fa9f1c..3d2f6d3 100644
+--- a/src/libmw/test/tests/consensus/Test_StealthSumValidator.cpp
++++ b/src/libmw/test/tests/consensus/Test_StealthSumValidator.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/consensus/Test_Weight.cpp b/src/libmw/test/tests/consensus/Test_Weight.cpp
+index 0617007..ec89448 100644
+--- a/src/libmw/test/tests/consensus/Test_Weight.cpp
++++ b/src/libmw/test/tests/consensus/Test_Weight.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/crypto/Test_AddCommitments.cpp b/src/libmw/test/tests/crypto/Test_AddCommitments.cpp
+index 7b3b6cc..36f61fd 100644
+--- a/src/libmw/test/tests/crypto/Test_AddCommitments.cpp
++++ b/src/libmw/test/tests/crypto/Test_AddCommitments.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/crypto/Test_AggSig.cpp b/src/libmw/test/tests/crypto/Test_AggSig.cpp
+index d45464d..6023512 100644
+--- a/src/libmw/test/tests/crypto/Test_AggSig.cpp
++++ b/src/libmw/test/tests/crypto/Test_AggSig.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/crypto/Test_Keys.cpp b/src/libmw/test/tests/crypto/Test_Keys.cpp
+index 3f54c3c..8816b4b 100644
+--- a/src/libmw/test/tests/crypto/Test_Keys.cpp
++++ b/src/libmw/test/tests/crypto/Test_Keys.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/crypto/Test_RangeProofs.cpp b/src/libmw/test/tests/crypto/Test_RangeProofs.cpp
+index e57e2e8..04e8674 100644
+--- a/src/libmw/test/tests/crypto/Test_RangeProofs.cpp
++++ b/src/libmw/test/tests/crypto/Test_RangeProofs.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/db/Test_LeafDB.cpp b/src/libmw/test/tests/db/Test_LeafDB.cpp
+index 04c93c5..b489d7d 100644
+--- a/src/libmw/test/tests/db/Test_LeafDB.cpp
++++ b/src/libmw/test/tests/db/Test_LeafDB.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_Index.cpp b/src/libmw/test/tests/mmr/Test_Index.cpp
+index 250ff9f..2e984f6 100644
+--- a/src/libmw/test/tests/mmr/Test_Index.cpp
++++ b/src/libmw/test/tests/mmr/Test_Index.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_LeafIndex.cpp b/src/libmw/test/tests/mmr/Test_LeafIndex.cpp
+index 1c02f81..eaa6c92 100644
+--- a/src/libmw/test/tests/mmr/Test_LeafIndex.cpp
++++ b/src/libmw/test/tests/mmr/Test_LeafIndex.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_LeafSet.cpp b/src/libmw/test/tests/mmr/Test_LeafSet.cpp
+index 6802017..56def31 100644
+--- a/src/libmw/test/tests/mmr/Test_LeafSet.cpp
++++ b/src/libmw/test/tests/mmr/Test_LeafSet.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_LeafSetCache.cpp b/src/libmw/test/tests/mmr/Test_LeafSetCache.cpp
+index e1dce4e..e5775c1 100644
+--- a/src/libmw/test/tests/mmr/Test_LeafSetCache.cpp
++++ b/src/libmw/test/tests/mmr/Test_LeafSetCache.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_MMR.cpp b/src/libmw/test/tests/mmr/Test_MMR.cpp
+index f0bcfd4..eabb84b 100644
+--- a/src/libmw/test/tests/mmr/Test_MMR.cpp
++++ b/src/libmw/test/tests/mmr/Test_MMR.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_MMRUtil.cpp b/src/libmw/test/tests/mmr/Test_MMRUtil.cpp
+index 6e3a9a4..d0e00f2 100644
+--- a/src/libmw/test/tests/mmr/Test_MMRUtil.cpp
++++ b/src/libmw/test/tests/mmr/Test_MMRUtil.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_PruneList.cpp b/src/libmw/test/tests/mmr/Test_PruneList.cpp
+index 862776e..70b299f 100644
+--- a/src/libmw/test/tests/mmr/Test_PruneList.cpp
++++ b/src/libmw/test/tests/mmr/Test_PruneList.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/mmr/Test_Segment.cpp b/src/libmw/test/tests/mmr/Test_Segment.cpp
+index d140afd..466b6af 100644
+--- a/src/libmw/test/tests/mmr/Test_Segment.cpp
++++ b/src/libmw/test/tests/mmr/Test_Segment.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2022 The FierCoin Core developers
++// Copyright (c) 2022 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/block/Test_Block.cpp b/src/libmw/test/tests/models/block/Test_Block.cpp
+index eaacee1..c185d73 100644
+--- a/src/libmw/test/tests/models/block/Test_Block.cpp
++++ b/src/libmw/test/tests/models/block/Test_Block.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/block/Test_Header.cpp b/src/libmw/test/tests/models/block/Test_Header.cpp
+index 88163ac..7aa762f 100644
+--- a/src/libmw/test/tests/models/block/Test_Header.cpp
++++ b/src/libmw/test/tests/models/block/Test_Header.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/crypto/Test_BigInteger.cpp b/src/libmw/test/tests/models/crypto/Test_BigInteger.cpp
+index f9f38b0..70753fe 100644
+--- a/src/libmw/test/tests/models/crypto/Test_BigInteger.cpp
++++ b/src/libmw/test/tests/models/crypto/Test_BigInteger.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_Input.cpp b/src/libmw/test/tests/models/tx/Test_Input.cpp
+index 84e34a8..5412e34 100644
+--- a/src/libmw/test/tests/models/tx/Test_Input.cpp
++++ b/src/libmw/test/tests/models/tx/Test_Input.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_Kernel.cpp b/src/libmw/test/tests/models/tx/Test_Kernel.cpp
+index 549795b..e391648 100644
+--- a/src/libmw/test/tests/models/tx/Test_Kernel.cpp
++++ b/src/libmw/test/tests/models/tx/Test_Kernel.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_Output.cpp b/src/libmw/test/tests/models/tx/Test_Output.cpp
+index 927cb7a..50f7495 100644
+--- a/src/libmw/test/tests/models/tx/Test_Output.cpp
++++ b/src/libmw/test/tests/models/tx/Test_Output.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_PegInCoin.cpp b/src/libmw/test/tests/models/tx/Test_PegInCoin.cpp
+index e865a1d..0ac0fec 100644
+--- a/src/libmw/test/tests/models/tx/Test_PegInCoin.cpp
++++ b/src/libmw/test/tests/models/tx/Test_PegInCoin.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_PegOutCoin.cpp b/src/libmw/test/tests/models/tx/Test_PegOutCoin.cpp
+index 5a1e478..203f6c3 100644
+--- a/src/libmw/test/tests/models/tx/Test_PegOutCoin.cpp
++++ b/src/libmw/test/tests/models/tx/Test_PegOutCoin.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_Transaction.cpp b/src/libmw/test/tests/models/tx/Test_Transaction.cpp
+index 0a81b37..2efe33f 100644
+--- a/src/libmw/test/tests/models/tx/Test_Transaction.cpp
++++ b/src/libmw/test/tests/models/tx/Test_Transaction.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_TxBody.cpp b/src/libmw/test/tests/models/tx/Test_TxBody.cpp
+index a63ce6f..fde7ab0 100644
+--- a/src/libmw/test/tests/models/tx/Test_TxBody.cpp
++++ b/src/libmw/test/tests/models/tx/Test_TxBody.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/models/tx/Test_UTXO.cpp b/src/libmw/test/tests/models/tx/Test_UTXO.cpp
+index 668c7c3..a937e23 100644
+--- a/src/libmw/test/tests/models/tx/Test_UTXO.cpp
++++ b/src/libmw/test/tests/models/tx/Test_UTXO.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/node/Test_BlockBuilder.cpp b/src/libmw/test/tests/node/Test_BlockBuilder.cpp
+index 4f78066..683c174 100644
+--- a/src/libmw/test/tests/node/Test_BlockBuilder.cpp
++++ b/src/libmw/test/tests/node/Test_BlockBuilder.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/node/Test_BlockValidator.cpp b/src/libmw/test/tests/node/Test_BlockValidator.cpp
+index f2698b5..1597957 100644
+--- a/src/libmw/test/tests/node/Test_BlockValidator.cpp
++++ b/src/libmw/test/tests/node/Test_BlockValidator.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/node/Test_MineChain.cpp b/src/libmw/test/tests/node/Test_MineChain.cpp
+index 530eb83..5a61448 100644
+--- a/src/libmw/test/tests/node/Test_MineChain.cpp
++++ b/src/libmw/test/tests/node/Test_MineChain.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/node/Test_Reorg.cpp b/src/libmw/test/tests/node/Test_Reorg.cpp
+index 1c2f11f..2e21633 100644
+--- a/src/libmw/test/tests/node/Test_Reorg.cpp
++++ b/src/libmw/test/tests/node/Test_Reorg.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/libmw/test/tests/wallet/Test_Keychain.cpp b/src/libmw/test/tests/wallet/Test_Keychain.cpp
+index e74b937..5ccc8dd 100644
+--- a/src/libmw/test/tests/wallet/Test_Keychain.cpp
++++ b/src/libmw/test/tests/wallet/Test_Keychain.cpp
+@@ -1,4 +1,4 @@
+-// Copyright (c) 2021 The FierCoin Core developers
++// Copyright (c) 2021 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/mweb/mweb_models.h b/src/mweb/mweb_models.h
+index e9e846d..2e5f8a5 100644
+--- a/src/mweb/mweb_models.h
++++ b/src/mweb/mweb_models.h
+@@ -1,4 +1,4 @@
+-// Copyright(C) 2011 - 2020 The FierCoin Core developers
++// Copyright(C) 2011 - 2020 The Litecoin Core developers
+ // Distributed under the MIT software license, see the accompanying
+ // file COPYING or http://www.opensource.org/licenses/mit-license.php.
+ 
+diff --git a/src/qt/guiconstants.h b/src/qt/guiconstants.h
+index 6d6bc21..b613dd6 100644
+--- a/src/qt/guiconstants.h
++++ b/src/qt/guiconstants.h
+@@ -43,7 +43,7 @@ static const int TOOLTIP_WRAP_THRESHOLD = 80;
+ #define SPINNER_FRAMES 36
+ 
+ #define QAPP_ORG_NAME "FierCoin"
+-#define QAPP_ORG_DOMAIN "fiercoin.org"
++#define QAPP_ORG_DOMAIN "nest4fier.github.io"
+ #define QAPP_APP_NAME_DEFAULT "FierCoin-Qt"
+ #define QAPP_APP_NAME_TESTNET "Liteocin-Qt-testnet"
+ #define QAPP_APP_NAME_SIGNET "FierCoin-Qt-signet"

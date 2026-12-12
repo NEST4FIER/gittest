@@ -1,43 +1,52 @@
-From ab4a072abd5b07a97f83359dbdebadf81677b2a5 Mon Sep 17 00:00:00 2001
+From 054db99ca4b4f465830117bdaa4f04263a0225f9 Mon Sep 17 00:00:00 2001
 From: NEST4FIER <21012730+NEST4FIER@users.noreply.github.com>
-Date: Sat, 12 Dec 2026 11:36:35 +0000
+Date: Sat, 12 Dec 2026 19:53:39 +0000
 Subject: [PATCH] feat: add FierCoin (FIRC)
 
-FierCoin is Litecoin Core v0.21.4 with its own chain and MWEB never
-active, so it uses the plain BTCInterface, without taproot.
+FierCoin is a fork of Litecoin Core v0.21.4 with its own chain: Scrypt
+proof of work, 2.5 minute blocks and an 84,000,000 FIRC max supply.
+SegWit and Taproot are active from the first block and MWEB is never
+active, so the coin uses the plain BTCInterface.
 
-- interface/firc: chain params, interface and prepare module.  Releases
-  are verified against a clear-signed SHA256SUMS, like Bitcoin Cash.
-- pgp/keys/fiercoin_nest4fier.pgp: the release signing key.
-- UI: coin icons and FIRC entries.
-- tests: FierCoin in the test_coins harness, extended/test_firc.py,
-  test_firc_addresses, and firc entries in the ci and test_coins
-  workflows.
+- basicswap/interface/firc: chain params, interface and prepare module.
+- Coins.FIRC = 22, wired into chainparams, basicswap and prepare.
+- Leave coins without rate ids out of the background price fetch.  No
+  price source lists FIRC, without this every fallback source is tried
+  for it on each fetch and the fetch raises whenever one of them is rate
+  limited or fails.
+- UI: icons, coin-manager and notification entries.  The price chart
+  refresh skips coins marked hasPriceSource: false.
+- Tests: test_coins harness support, extended/test_firc.py, unit tests
+  in test_other.py and firc entries in the CI workflows.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Releases are built for Linux x86_64 and aarch64.  basicswap-prepare
+checks the archive hash against a clear-signed SHA256SUMS.asc.
+
+Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
 ---
  .github/workflows/ci.yml                      |   6 +
  .github/workflows/test_coins.yml              |   3 +-
  README.md                                     |   6 +
- basicswap/basicswap.py                        |   5 +
+ basicswap/basicswap.py                        |   9 +
  basicswap/bin/prepare.py                      |   8 +
  basicswap/chainparams.py                      |   3 +
  basicswap/interface/firc/__init__.py          |   0
- basicswap/interface/firc/chainparams.py       |  58 +++++
- basicswap/interface/firc/core.py              | 141 +++++++++++
- basicswap/interface/firc/firc.py              |  23 ++
+ basicswap/interface/firc/chainparams.py       |  64 ++++
+ basicswap/interface/firc/core.py              | 152 +++++++++
+ basicswap/interface/firc/firc.py              |  20 ++
  basicswap/pgp/keys/fiercoin_nest4fier.pgp     |  53 ++++
  basicswap/static/images/coins/FierCoin-20.png | Bin 0 -> 1293 bytes
  basicswap/static/images/coins/FierCoin.png    | Bin 0 -> 10779 bytes
- basicswap/static/js/modules/coin-manager.js   |   9 +
+ basicswap/static/js/modules/coin-manager.js   |  11 +
  .../static/js/modules/notification-manager.js |   6 +-
- basicswap/templates/offers.html               |   3 +-
- tests/basicswap/extended/test_firc.py         | 231 ++++++++++++++++++
- tests/basicswap/test_other.py                 |  24 ++
+ .../static/js/pages/offers-pricechart.js      |   5 +-
+ tests/basicswap/extended/test_firc.py         | 294 ++++++++++++++++++
+ .../extended/test_wallet_encryption.py        |   1 +
+ tests/basicswap/test_other.py                 |  62 ++++
  tests/basicswap/test_persistent.py            |  23 ++
- tests/basicswap/util/harness.py               |  43 ++++
- 20 files changed, 641 insertions(+), 4 deletions(-)
+ tests/basicswap/util/harness.py               |  44 +++
+ 21 files changed, 765 insertions(+), 5 deletions(-)
  create mode 100644 basicswap/interface/firc/__init__.py
  create mode 100644 basicswap/interface/firc/chainparams.py
  create mode 100644 basicswap/interface/firc/core.py
@@ -117,7 +126,7 @@ index d75ad4e5..193c19f2 100644
     <td>Ethereum
     </td>
 diff --git a/basicswap/basicswap.py b/basicswap/basicswap.py
-index 8790be82..71074d96 100644
+index 8790be82..3c9c7d03 100644
 --- a/basicswap/basicswap.py
 +++ b/basicswap/basicswap.py
 @@ -1444,6 +1444,10 @@ class BasicSwap(BaseApp, BSXNetwork, Onion, UIApp):
@@ -139,6 +148,17 @@ index 8790be82..71074d96 100644
                  "dash",
                  "firo",
                  "bitcoincash",
+@@ -19655,6 +19660,10 @@ class BasicSwap(BaseApp, BSXNetwork, Onion, UIApp):
+         wanted_coins = set(self.activeCoins()) | {
+             ticker_map[t.lower()] for t in self.getChartCoins()
+         }
++        # No source can price a coin without rate ids
++        wanted_coins = {
++            c for c in wanted_coins if chainparams[priceCoin(c)]["rate_ids"]
++        }
+         fetched = set()
+         retry_sources = []
+         for rate_source in rate_sources_ordered:
 diff --git a/basicswap/bin/prepare.py b/basicswap/bin/prepare.py
 index 010792cb..dd5f93d2 100755
 --- a/basicswap/bin/prepare.py
@@ -212,10 +232,10 @@ new file mode 100644
 index 00000000..e69de29b
 diff --git a/basicswap/interface/firc/chainparams.py b/basicswap/interface/firc/chainparams.py
 new file mode 100644
-index 00000000..fe28db5d
+index 00000000..16a05047
 --- /dev/null
 +++ b/basicswap/interface/firc/chainparams.py
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,64 @@
 +# -*- coding: utf-8 -*-
 +
 +# Copyright (c) 2026 The Basicswap developers
@@ -242,6 +262,8 @@ index 00000000..fe28db5d
 +        "script_address": 5,
 +        "script_address2": 95,
 +        "key_prefix": 163,
++        "ext_public_key_prefix": 0x0488B21E,
++        "ext_secret_key_prefix": 0x0488ADE4,
 +        "hrp": "firc",
 +        "bip44": 2026,
 +        "min_amount": COIN // 100,  # 0.01
@@ -254,6 +276,8 @@ index 00000000..fe28db5d
 +        "script_address": 196,
 +        "script_address2": 58,
 +        "key_prefix": 239,
++        "ext_public_key_prefix": 0x043587CF,
++        "ext_secret_key_prefix": 0x04358394,
 +        "hrp": "tfirc",
 +        "bip44": 1,
 +        "min_amount": COIN // 100,
@@ -262,11 +286,13 @@ index 00000000..fe28db5d
 +        "genesis_hash": "83b547e2b1b442882ef3a32e3ee8c721e0c11491088c29802ed51b70e3368f9f",
 +    },
 +    "regtest": {
-+        "rpcport": 19443,
++        "rpcport": 29443,
 +        "pubkey_address": 111,
 +        "script_address": 196,
 +        "script_address2": 58,
 +        "key_prefix": 239,
++        "ext_public_key_prefix": 0x043587CF,
++        "ext_secret_key_prefix": 0x04358394,
 +        "hrp": "rfirc",
 +        "bip44": 1,
 +        "min_amount": 100000,
@@ -276,10 +302,10 @@ index 00000000..fe28db5d
 +}
 diff --git a/basicswap/interface/firc/core.py b/basicswap/interface/firc/core.py
 new file mode 100644
-index 00000000..f5aef464
+index 00000000..69930efa
 --- /dev/null
 +++ b/basicswap/interface/firc/core.py
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,152 @@
 +# -*- coding: utf-8 -*-
 +
 +# Copyright (c) 2026 The Basicswap developers
@@ -296,14 +322,15 @@ index 00000000..f5aef464
 +    readClearsigned,
 +)
 +
-+FIERCOIN_VERSION = os.getenv("FIERCOIN_VERSION", "0.21.4.3")
++FIERCOIN_VERSION = os.getenv("FIERCOIN_VERSION", "0.21.4.4")
 +FIERCOIN_VERSION_TAG = os.getenv("FIERCOIN_VERSION_TAG", "")
 +# FierCoin Releases signing key
 +fiercoin_signers = {"nest4fier": ("A788AC66A0EBA187FF950AD79AA69F240069FD32",)}
 +
 +FIRC_RPC_HOST = os.getenv("FIRC_RPC_HOST", "127.0.0.1")
 +FIRC_RPC_PORT = int(os.getenv("FIRC_RPC_PORT", 19820))
-+FIRC_ONION_PORT = int(os.getenv("FIRC_ONION_PORT", 29335))
++FIRC_PORT = int(os.getenv("FIRC_PORT", 29333))
++FIRC_ONION_PORT = int(os.getenv("FIRC_ONION_PORT", 29333))
 +FIRC_RPC_USER = os.getenv("FIRC_RPC_USER", "")
 +FIRC_RPC_PWD = os.getenv("FIRC_RPC_PWD", "")
 +# Release files and their signed hashes, served from the default branch.
@@ -311,6 +338,7 @@ index 00000000..f5aef464
 +    "https://raw.githubusercontent.com/NEST4FIER/gittest/HEAD/fiercoin-release/swap"
 +)
 +FIRC_RELEASE_URL = os.getenv("FIRC_RELEASE_URL", FIRC_RELEASE_BASE_URL + "/release")
++FIRC_RELEASE_ARCHS = ("x86_64-linux-gnu", "aarch64-linux-gnu")
 +
 +
 +class FIRCPrepare(CoinPrepareModule):
@@ -325,6 +353,7 @@ index 00000000..f5aef464
 +                "FIRC_DATA_DIR", os.path.join(ctx.data_dir, self.name)
 +            ),
 +            "bindir": os.path.join(ctx.bin_dir, self.name),
++            "port": FIRC_PORT + ctx.port_offset,
 +            "use_segwit": True,
 +            "use_csv": True,
 +            "blocks_confirmed": 6,
@@ -346,6 +375,14 @@ index 00000000..f5aef464
 +    def getExtractBins(self) -> list:
 +        # BasicSwap only runs the daemon and cli
 +        return [self.name + "d", self.name + "-cli"]
++
++    def getReleaseFilename(self, ctx: PrepareContext, arch_name: str) -> str:
++        if arch_name not in FIRC_RELEASE_ARCHS:
++            raise ValueError(
++                f"No FierCoin release for {arch_name}, releases are built for "
++                + ", ".join(FIRC_RELEASE_ARCHS)
++            )
++        return super().getReleaseFilename(ctx, arch_name)
 +
 +    def getReleaseUrl(self, ctx: PrepareContext, release_filename: str) -> str:
 +        return (
@@ -423,10 +460,10 @@ index 00000000..f5aef464
 +)
 diff --git a/basicswap/interface/firc/firc.py b/basicswap/interface/firc/firc.py
 new file mode 100644
-index 00000000..d4a9f13c
+index 00000000..5dbee718
 --- /dev/null
 +++ b/basicswap/interface/firc/firc.py
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,20 @@
 +# -*- coding: utf-8 -*-
 +
 +# Copyright (c) 2026 The Basicswap developers
@@ -447,9 +484,6 @@ index 00000000..d4a9f13c
 +
 +    def max_money(self) -> int:
 +        return 84000000 * self.COIN()
-+
-+    def supportsTaproot(self) -> bool:
-+        return False
 diff --git a/basicswap/pgp/keys/fiercoin_nest4fier.pgp b/basicswap/pgp/keys/fiercoin_nest4fier.pgp
 new file mode 100644
 index 00000000..bfd0bcb2
@@ -762,10 +796,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/basicswap/static/js/modules/coin-manager.js b/basicswap/static/js/modules/coin-manager.js
-index 00326160..04aeb919 100644
+index 00326160..f3d922f0 100644
 --- a/basicswap/static/js/modules/coin-manager.js
 +++ b/basicswap/static/js/modules/coin-manager.js
-@@ -130,6 +130,15 @@ const CoinManager = (function() {
+@@ -130,6 +130,17 @@ const CoinManager = (function() {
              historicalDays: 30,
              icon: 'Namecoin.png'
          },
@@ -776,7 +810,9 @@ index 00326160..04aeb919 100644
 +            aliases: ['firc', 'fiercoin'],
 +            priceKey: 'fiercoin',
 +            historicalDays: 30,
-+            icon: 'FierCoin.png'
++            icon: 'FierCoin.png',
++            // Not listed by any of the price sources yet
++            hasPriceSource: false
 +        },
          {
              symbol: 'WOW',
@@ -805,30 +841,36 @@ index 5d113bfa..b7ba195f 100644
      };
  
      const divisor = divisors[coinId] || 100000000;
-diff --git a/basicswap/templates/offers.html b/basicswap/templates/offers.html
-index ba441ca7..7d4312c5 100644
---- a/basicswap/templates/offers.html
-+++ b/basicswap/templates/offers.html
-@@ -118,11 +118,12 @@
-     'DOGE': {'name': 'Dogecoin', 'symbol': 'DOGE', 'image': 'Dogecoin.png', 'show': true},
-     'DCR': {'name': 'Decred', 'symbol': 'DCR', 'image': 'Decred.png', 'show': true},
-     'NMC': {'name': 'Namecoin', 'symbol': 'NMC', 'image': 'Namecoin.png', 'show': true},
-+    'FIRC': {'name': 'FierCoin', 'symbol': 'FIRC', 'image': 'FierCoin.png', 'show': true},
-     'ZANO': {'name': 'Zano', 'symbol': 'ZANO', 'image': 'Zano.png', 'show': false},
-     'WOW': {'name': 'Wownero', 'symbol': 'WOW', 'image': 'Wownero.png', 'show': true}
-     }
-   %}
--  {% set custom_order = ['BTC', 'ETH', 'XMR', 'PART', 'LTC', 'BCH', 'USDT0_STABLE', 'USDC_ARC', 'FIRO', 'PIVX', 'DASH', 'DOGE', 'DCR', 'NMC', 'ZANO', 'WOW'] %}
-+  {% set custom_order = ['BTC', 'ETH', 'XMR', 'PART', 'LTC', 'BCH', 'USDT0_STABLE', 'USDC_ARC', 'FIRO', 'PIVX', 'DASH', 'DOGE', 'DCR', 'NMC', 'FIRC', 'ZANO', 'WOW'] %}
+diff --git a/basicswap/static/js/pages/offers-pricechart.js b/basicswap/static/js/pages/offers-pricechart.js
+index e1b2995e..c35bd2ed 100644
+--- a/basicswap/static/js/pages/offers-pricechart.js
++++ b/basicswap/static/js/pages/offers-pricechart.js
+@@ -1314,8 +1314,9 @@ refreshAllData: async function() {
+     } catch (volumeError) {}
  
-   {% if enabled_chart_coins is string %}
-     {% if enabled_chart_coins == "" %}
+     const failedCoins = [];
++    const pricedCoins = window.config.coins.filter(coin => coin.hasPriceSource !== false);
+ 
+-    for (const coin of window.config.coins) {
++    for (const coin of pricedCoins) {
+       const symbol = coin.symbol.toLowerCase();
+       const coinData = allCoinData[symbol];
+ 
+@@ -1374,7 +1375,7 @@ refreshAllData: async function() {
+     ui.updateLastRefreshedTime();
+ 
+     if (failedCoins.length > 0) {
+-      const failureMessage = failedCoins.length === window.config.coins.length
++      const failureMessage = failedCoins.length === pricedCoins.length
+           ? 'Failed to update any coin data'
+           : `Failed to update some coins: ${failedCoins.join(', ')}`;
+ 
 diff --git a/tests/basicswap/extended/test_firc.py b/tests/basicswap/extended/test_firc.py
 new file mode 100644
-index 00000000..deb10328
+index 00000000..8628dbda
 --- /dev/null
 +++ b/tests/basicswap/extended/test_firc.py
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,294 @@
 +#!/usr/bin/env python3
 +# -*- coding: utf-8 -*-
 +
@@ -846,6 +888,7 @@ index 00000000..deb10328
 +
 +import logging
 +import os
++import random
 +import sys
 +import unittest
 +
@@ -854,15 +897,14 @@ index 00000000..deb10328
 +    Coins,
 +)
 +from basicswap.bin.run import startDaemon
-+from basicswap.contrib.rpcauth import generate_salt, password_to_hmac
 +from tests.basicswap.util.common import (
++    prepareDataDir,
 +    stopDaemons,
 +    waitForRPC,
 +    make_rpc_func,
 +)
 +
 +from tests.basicswap.test_btc_xmr import BasicSwapTest, test_delay_event
-+from tests.basicswap.test_xmr import NUM_NODES
 +from tests.basicswap.extended.test_dcr import (
 +    run_test_success_path,
 +    run_test_bad_ptx,
@@ -884,63 +926,40 @@ index 00000000..deb10328
 +FIRC_BASE_RPC_PORT = 8246
 +
 +
-+def prepareFIRCDataDir(datadir, nodeId, conf_file="fiercoin.conf"):
-+    node_dir = os.path.join(datadir, "firc_" + str(nodeId))
-+    if not os.path.exists(node_dir):
-+        os.makedirs(node_dir)
-+    filePath = os.path.join(node_dir, conf_file)
-+
-+    with open(filePath, "w+") as fp:
-+        fp.write("regtest=1\n")
-+        fp.write("[regtest]\n")
-+
-+        fp.write("port=" + str(FIRC_BASE_PORT + nodeId) + "\n")
-+        fp.write("rpcport=" + str(FIRC_BASE_RPC_PORT + nodeId) + "\n")
-+        salt = generate_salt(16)
-+        fp.write(
-+            "rpcauth={}:{}${}\n".format(
-+                "test" + str(nodeId),
-+                salt,
-+                password_to_hmac(salt, "test_pass" + str(nodeId)),
-+            )
-+        )
-+
-+        fp.write("daemon=0\n")
-+        fp.write("printtoconsole=0\n")
-+        fp.write("server=1\n")
-+        fp.write("discover=0\n")
-+        fp.write("listenonion=0\n")
-+        fp.write("bind=127.0.0.1\n")
-+        fp.write("debug=1\n")
-+        fp.write("debugexclude=libevent\n")
-+        fp.write("upnp=0\n")
-+
-+        fp.write("fallbackfee=0.01\n")
-+        fp.write("acceptnonstdtxn=0\n")
-+        fp.write("changetype=bech32\n")
-+        # MWEB is never active on FierCoin mainnet, keep regtest the same.
-+        fp.write("vbparams=mweb:-2:0\n")
-+
-+        for i in range(0, NUM_NODES):
-+            if nodeId == i:
-+                continue
-+            fp.write("addnode=127.0.0.1:{}\n".format(FIRC_BASE_PORT + i))
-+
-+
 +class TestFIRC(BasicSwapTest):
 +    __test__ = True
 +    test_coin = Coins.FIRC
 +    test_coin_from = Coins.FIRC
 +    firc_daemons = []
 +    start_ltc_nodes = False
-+    start_xmr_nodes = False
++    start_xmr_nodes = True
 +    base_rpc_port = FIRC_BASE_RPC_PORT
 +    firc_addr = None
 +    max_fee: int = 200000
 +    test_fee_rate: int = 100000  # sats/kvB
 +
 +    def mineBlock(self, num_blocks: int = 1) -> None:
-+        self.callnoderpc("generatetoaddress", [num_blocks, self.firc_addr])
++        if self.firc_addr is None:
++            logging.info("FIRC mining paused")
++        else:
++            self.callnoderpc("generatetoaddress", [num_blocks, self.firc_addr])
++
++    def getMiningAddr(self):
++        return self.firc_addr
++
++    def pauseMining(self):
++        logging.info(f"Pausing FIRC mining to {self.firc_addr}")
++        self.old_firc_addr: str = self.__class__.firc_addr
++        self.__class__.firc_addr = None
++
++    def continueMining(self):
++        logging.info(f"Resuming FIRC mining to {self.old_firc_addr}")
++        self.__class__.firc_addr = self.old_firc_addr
++
++    def check_softfork_active(self, feature_name):
++        # Litecoin Core 0.21 has no getdeploymentinfo
++        chain_info = self.callnoderpc("getblockchaininfo")
++        assert chain_info["softforks"][feature_name]["active"] is True
 +
 +    @classmethod
 +    def tearDownClass(cls):
@@ -963,7 +982,20 @@ index 00000000..deb10328
 +    @classmethod
 +    def prepareExtraDataDir(cls, i: int) -> None:
 +        if not cls.restore_instance:
-+            prepareFIRCDataDir(cfg.TEST_DATADIRS, i)
++            prepareDataDir(
++                cfg.TEST_DATADIRS,
++                i,
++                "fiercoin.conf",
++                "firc_",
++                base_p2p_port=FIRC_BASE_PORT,
++                base_rpc_port=FIRC_BASE_RPC_PORT,
++                extra_opts=[
++                    "changetype=bech32",
++                    "upnp=0",
++                    # MWEB is never active on FierCoin mainnet, keep regtest the same.
++                    "vbparams=mweb:-2:0",
++                ],
++            )
 +
 +        cls.firc_daemons.append(
 +            startDaemon(
@@ -1009,21 +1041,94 @@ index 00000000..deb10328
 +    @classmethod
 +    def prepareExtraCoins(cls):
 +        ci0 = cls.swap_clients[0].ci(cls.test_coin)
++        # Send future block rewards to nowhere (a random address), so wallet amounts stay constant
++        void_addr: str = ci0.pubkey_to_segwit_address(cls.getRandomPubkey())
 +        if not cls.restore_instance:
 +            for sc in cls.swap_clients:
 +                ci = sc.ci(cls.test_coin)
 +                ci.initialiseWallet(ci.getNewRandomKey())
-+            cls.firc_addr = ci0.rpc_wallet("getnewaddress", ["mining_addr", "bech32"])
-+        else:
-+            addrs = ci0.rpc_wallet("getaddressesbylabel", ["mining_addr"])
-+            cls.firc_addr = list(addrs.keys())[0]
 +
-+        # Past CSV (432), BIP66 (1251) and CLTV (1351) on regtest
-+        num_blocks: int = 1400
-+        if ci0.rpc("getblockcount") < num_blocks:
-+            logging.info(f"Mining {num_blocks} FierCoin blocks to {cls.firc_addr}")
-+            ci0.rpc("generatetoaddress", [num_blocks, cls.firc_addr])
++            num_blocks: int = 400
++            mining_addr = ci0.rpc_wallet("getnewaddress", ["mining_addr", "bech32"])
++            logging.info(f"Mining {num_blocks} FierCoin blocks to {mining_addr}")
++            ci0.rpc("generatetoaddress", [num_blocks, mining_addr])
++
++            ci1 = cls.swap_clients[1].ci(cls.test_coin)
++            addr1 = ci1.rpc_wallet("getnewaddress", ["initial addr", "bech32"])
++            for i in range(5):
++                ci0.rpc_wallet("sendtoaddress", [addr1, 100])
++
++            # Past CSV (432), BIP66 (1251) and CLTV (1351) on regtest.
++            # Mined to the void address as the regtest reward halves every 150
++            # blocks and would fill the wallet with tiny outputs.
++            num_blocks = 1100
++            logging.info(f"Mining {num_blocks} FierCoin blocks to {void_addr}")
++            ci0.rpc("generatetoaddress", [num_blocks, void_addr])
++        cls.firc_addr = void_addr
 +        logging.info("FIRC blocks: {}".format(ci0.rpc("getblockcount")))
++
++    def test_001_nested_segwit(self):
++        # As for Litecoin
++        self.skipTest("Needs the newer decoderawtransaction format")
++
++    def test_002_native_segwit(self):
++        logging.info(f"---------- Test {self.test_coin_from.name} native segwit")
++
++        ci = self.swap_clients[0].ci(self.test_coin_from)
++        addr_segwit = ci.rpc_wallet("getnewaddress", ["segwit test", "bech32"])
++        addr_info = ci.rpc_wallet("getaddressinfo", [addr_segwit])
++        assert addr_info["iswitness"] is True
++
++        txid = ci.rpc_wallet("sendtoaddress", [addr_segwit, 1.0])
++        assert len(txid) == 64
++        tx_wallet = ci.rpc_wallet("gettransaction", [txid])["hex"]
++        tx = ci.rpc("decoderawtransaction", [tx_wallet])
++
++        self.mineBlock()
++        ro = ci.rpc("scantxoutset", ["start", ["addr({})".format(addr_segwit)]])
++        assert len(ro["unspents"]) == 1
++        assert ro["unspents"][0]["txid"] == txid
++
++        prevout_n = -1
++        for txo in tx["vout"]:
++            if addr_segwit in txo["scriptPubKey"]["addresses"]:
++                prevout_n = txo["n"]
++                break
++        assert prevout_n > -1
++
++        tx_funded = ci.rpc(
++            "createrawtransaction",
++            [[{"txid": txid, "vout": prevout_n}], {addr_segwit: 0.99}],
++        )
++        tx_signed = ci.rpc_wallet("signrawtransactionwithwallet", [tx_funded])["hex"]
++        tx_funded_decoded = ci.rpc("decoderawtransaction", [tx_funded])
++        tx_signed_decoded = ci.rpc("decoderawtransaction", [tx_signed])
++        assert tx_funded_decoded["txid"] == tx_signed_decoded["txid"]
++
++    def test_007_hdwallet(self):
++        logging.info(f"---------- Test {self.test_coin_from.name} hdwallet")
++
++        test_seed = "8e54a313e6df8918df6d758fafdbf127a115175fdd2238d0e908dd8093c9ac3b"
++        test_wif = (
++            self.swap_clients[0]
++            .ci(self.test_coin_from)
++            .encodeKey(bytes.fromhex(test_seed))
++        )
++        new_wallet_name = random.randbytes(10).hex()
++        self.callnoderpc("createwallet", [new_wallet_name])
++        self.callnoderpc("sethdseed", [True, test_wif], wallet=new_wallet_name)
++        addr = self.callnoderpc(
++            "getnewaddress", ["add test", "bech32"], wallet=new_wallet_name
++        )
++        self.callnoderpc("unloadwallet", [new_wallet_name])
++        assert addr == "rfirc1qps7hnjd866e9ynxadgseprkc2l56m00dx5grh3"
++
++    def test_013_descriptor_wallet(self):
++        self.skipTest("Litecoin Core 0.21 can't create descriptor wallets")
++
++    def test_11_fee_validation(self):
++        # The minimum relay fee is 1000 sats/kvB, as for Litecoin
++        self.skipTest("Expects Bitcoin Core's 100 sats/kvB minimum relay fee")
 +
 +    # Secret-hash (HTLC) swaps with Particl
 +    def test_02_sh_part_coin(self):
@@ -1049,19 +1154,31 @@ index 00000000..deb10328
 +        run_test_itx_refund(self, self.test_coin, Coins.PART)
 +
 +    # Adaptor-signature swaps with Bitcoin
-+    def test_08_full_swap_coin_btc(self):
++    def test_01_f_full_swap_to_btc(self):
 +        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
 +        self.do_test_01_full_swap(self.test_coin, Coins.BTC)
 +
-+    def test_09_full_swap_btc_coin(self):
++    def test_01_g_full_swap_from_btc(self):
 +        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
 +        self.do_test_01_full_swap(Coins.BTC, self.test_coin)
 +
 +
 +if __name__ == "__main__":
 +    unittest.main()
+diff --git a/tests/basicswap/extended/test_wallet_encryption.py b/tests/basicswap/extended/test_wallet_encryption.py
+index 8cfabcd2..b2929bfe 100644
+--- a/tests/basicswap/extended/test_wallet_encryption.py
++++ b/tests/basicswap/extended/test_wallet_encryption.py
+@@ -123,6 +123,7 @@ class Test(unittest.TestCase):
+         "firo",
+         "bitcoincash",
+         "dogecoin",
++        "fiercoin",
+     ]
+ 
+     def test_coins_list(self):
 diff --git a/tests/basicswap/test_other.py b/tests/basicswap/test_other.py
-index 71406da6..655c2bc7 100644
+index 71406da6..3b45f77e 100644
 --- a/tests/basicswap/test_other.py
 +++ b/tests/basicswap/test_other.py
 @@ -63,6 +63,7 @@ from basicswap.interface.bch.contrib.cashaddress import Address
@@ -1072,7 +1189,7 @@ index 71406da6..655c2bc7 100644
  from basicswap.interface.firo.firo import FIROInterface
  from basicswap.interface.ltc.ltc import LTCInterface
  from basicswap.interface.part.part import PARTInterface
-@@ -1143,6 +1144,28 @@ class Test(unittest.TestCase):
+@@ -1143,6 +1144,30 @@ class Test(unittest.TestCase):
          nmc_taproot = segwit_addr.encode_segwit_address(nmc_hrp, 1, bytes(range(32)))
          assert ci_nmc.isValidAddress(nmc_taproot) is False
  
@@ -1092,16 +1209,18 @@ index 71406da6..655c2bc7 100644
 +        assert ci.decodeAddress(address) == pkh
 +        assert ci.getDestForAddress(address) == CScript([CScriptOp.encode_op_n(0), pkh])
 +
-+        taproot = segwit_addr.encode_segwit_address(hrp, 1, bytes(range(32)))
-+        with self.assertRaises(ValueError):
-+            ci.getDestForAddress(taproot)
++        program = bytes(range(32))
++        address = segwit_addr.encode_segwit_address(hrp, 1, program)
++        assert ci.getDestForAddress(address) == CScript(
++            [CScriptOp.encode_op_n(1), program]
++        )
 +
 +        assert ci.max_money() == 84000000 * ci.COIN()
 +
      def test_describe_tx_names_taproot_outputs(self):
          ci = self.ci_btc()
          hrp = ci.chainparams_network()["hrp"]
-@@ -1267,6 +1290,7 @@ class Test(unittest.TestCase):
+@@ -1267,6 +1292,7 @@ class Test(unittest.TestCase):
              BTCInterface,
              LTCInterface,
              NMCInterface,
@@ -1109,6 +1228,49 @@ index 71406da6..655c2bc7 100644
              PARTInterface,
              DOGEInterface,
              DASHInterface,
+@@ -3069,6 +3095,42 @@ class Test(unittest.TestCase):
+         assert sorted(key[0] for key in stub._price_cache) == [1, 8]
+         assert stub.cursor.rates == [1, 8]
+ 
++    def test_price_fetch_skips_coins_without_rate_ids(self):
++        class Stub:
++            log = logging.getLogger("test_price_fetch")
++
++            def __init__(self):
++                self.sources_tried = []
++
++            def activeCoins(self):
++                return [Coins.PART, Coins.FIRC]
++
++            def getChartCoins(self):
++                return []
++
++            def isRateSourceEnabled(self, rate_source):
++                return True
++
++            def rateSourceBackoffRemaining(self, rate_source):
++                return 0
++
++            def clearRateSourceBackoff(self, rate_source):
++                pass
++
++            def isRateLimitError(self, e):
++                return False
++
++            def _fetchPricesAndVolumeForSource(self, coins, rate_source, currency_to):
++                self.sources_tried.append(rate_source)
++                if rate_source != "coingecko.com":
++                    raise OSError("timed out")
++                return {Coins.PART}
++
++        # No source lists FIRC, the fallback sources must not be tried for it
++        stub = Stub()
++        BasicSwap._fetchPricesAndVolumeBackground(stub)
++        assert stub.sources_tried == ["coingecko.com"]
++
+     def test_base58(self):
+         k = bytes.fromhex(
+             "0b4c6e34c21b910f92c7985a8093de526f5f8677a112a8c672d1098139b70e0f"
 diff --git a/tests/basicswap/test_persistent.py b/tests/basicswap/test_persistent.py
 index 9e8446b4..5e227f34 100644
 --- a/tests/basicswap/test_persistent.py
@@ -1165,7 +1327,7 @@ index 9e8446b4..5e227f34 100644
  
      def setUp(self):
 diff --git a/tests/basicswap/util/harness.py b/tests/basicswap/util/harness.py
-index 605fc24c..ce3428de 100644
+index 605fc24c..3383c84a 100644
 --- a/tests/basicswap/util/harness.py
 +++ b/tests/basicswap/util/harness.py
 @@ -53,6 +53,10 @@ from tests.basicswap.extended.test_doge import (
@@ -1188,15 +1350,16 @@ index 605fc24c..ce3428de 100644
  
  EXTRA_CONFIG_JSON = json.loads(os.getenv("EXTRA_CONFIG_JSON", "{}"))
  
-@@ -177,6 +183,7 @@ def run_prepare(
+@@ -177,6 +183,8 @@ def run_prepare(
      os.environ["BCH_RPC_PORT"] = str(BITCOINCASH_RPC_PORT_BASE)
      os.environ["DOGE_PORT"] = str(DOGE_BASE_PORT)
      os.environ["DOGE_RPC_PORT"] = str(DOGECOIN_RPC_PORT_BASE)
++    os.environ["FIRC_PORT"] = str(FIERCOIN_PORT_BASE)
 +    os.environ["FIRC_RPC_PORT"] = str(FIERCOIN_RPC_PORT_BASE)
  
      testargs = [
          f'-datadir="{datadir_path}"',
-@@ -570,6 +577,42 @@ def run_prepare(
+@@ -570,6 +578,42 @@ def run_prepare(
              for opt in EXTRA_CONFIG_JSON.get(f"doge{node_id}", []):
                  fp.write(opt + "\n")
  
@@ -1209,7 +1372,7 @@ index 605fc24c..ce3428de 100644
 +            for line in lines:
 +                if not line.startswith("prune"):
 +                    fp.write(line)
-+            fp.write("port={}\n".format(FIERCOIN_PORT_BASE + node_id + port_ofs))
++            # NOTE: port is set (when starting daemon) from basicswap.json
 +            fp.write("bind=127.0.0.1\n")
 +            fp.write("dnsseed=0\n")
 +            fp.write("discover=0\n")
