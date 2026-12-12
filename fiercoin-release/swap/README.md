@@ -29,7 +29,7 @@ See the results table at the bottom.
 1. **Sign the FierCoin release.** BasicSwap only installs wallets that are signed, so nobody can swap in a fake.
    - The release files are in `release/v0.21.4.3/` (Linux, x86_64 and ARM64: `fiercoind` and `fiercoin-cli`).
    - Signing key: **FierCoin Releases**, fingerprint `A788 AC66 A0EB A187 FF95 0AD7 9AA6 9F24 0069 FD32`.
-   - Still needed: the public key file (`fiercoin-releases.asc` in this folder) and the signature (`release/v0.21.4.3/SHA256SUMS.sig`). See "How to sign" below.
+   - Public key: `fiercoin-releases.asc` in this folder. Still needed: the signature (`release/v0.21.4.3/SHA256SUMS.asc`). See "How to sign" below.
 2. **Send the plug-in to BasicSwap.** Open a pull request on https://github.com/basicswap/basicswap with this patch, using the text in `request-to-basicswap.md`. Their team decides whether to add it.
 3. **Grow the network.** BasicSwap's team, and the people who trade, want to see a coin with several nodes and miners. More nodes = more trust.
 
@@ -88,14 +88,15 @@ pytest tests/basicswap/extended/test_firc.py -k "sh_ or full_swap_coin_btc or fu
 
 ## How to sign (on your own computer, with Kleopatra)
 
-1. Download `release/v0.21.4.3/SHA256SUMS` from GitHub (open it, then click the download button).
-2. In Kleopatra: **File → Sign/Encrypt…**, pick that file.
-3. Tick **Sign as: FierCoin Releases**. Untick **Encrypt**.
-4. Under **Output**, tick **ASCII armor** so the signature is text.
-5. Click **Sign**, then type your passphrase. You get `SHA256SUMS.asc`, a short text file starting with `-----BEGIN PGP SIGNATURE-----`.
-6. Also export the public key: right-click the key → **Export** → `fiercoin-releases.asc` (starts with `-----BEGIN PGP PUBLIC KEY BLOCK-----`).
+The checksum list is signed as text ("clear-signed"), the same way Bitcoin Cash does it.
 
-Both are safe to share. They go into this folder as `fiercoin-releases.asc` and `release/v0.21.4.3/SHA256SUMS.sig`.
-Never share the **secret** key or its backup.
+1. In Kleopatra, click **Notepad** (top toolbar).
+2. Paste the two lines from `release/v0.21.4.3/SHA256SUMS` into it.
+3. Click the **Recipients** tab: tick **Sign as: FierCoin Releases**, untick every **Encrypt** box.
+4. Go back to **Notepad** and click **Sign Notepad**. Type your passphrase.
+5. The text now starts with `-----BEGIN PGP SIGNED MESSAGE-----` and shows the two checksum lines. Copy all of it.
 
-The download → signature check → unpack path was tested with a throwaway key: a good file installed, a changed file was rejected.
+It goes into this folder as `release/v0.21.4.3/SHA256SUMS.asc`.
+The public key is `fiercoin-releases.asc`. Never share the **secret** key or its backup.
+
+The download → signature check → unpack path was tested with a throwaway key: a good file installed, a changed file was rejected, and a signature over other text was rejected.

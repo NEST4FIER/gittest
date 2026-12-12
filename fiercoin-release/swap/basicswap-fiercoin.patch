@@ -157,10 +157,10 @@ index 0000000..8d3f237
 +}
 diff --git a/basicswap/interface/firc/core.py b/basicswap/interface/firc/core.py
 new file mode 100644
-index 0000000..6f65a2b
+index 0000000..dc7c4ea
 --- /dev/null
 +++ b/basicswap/interface/firc/core.py
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,135 @@
 +# -*- coding: utf-8 -*-
 +
 +# Copyright (c) 2026 The Basicswap developers
@@ -173,6 +173,8 @@ index 0000000..6f65a2b
 +from basicswap.interface.prepare_util import (
 +    CoinPrepareModule,
 +    PrepareContext,
++    ensurePubkey,
++    readClearsigned,
 +)
 +
 +FIERCOIN_VERSION = os.getenv("FIERCOIN_VERSION", "0.21.4.3")
@@ -238,8 +240,35 @@ index 0000000..6f65a2b
 +        signing_key_name: str,
 +        use_guix: bool,
 +    ) -> str:
-+        # SHA256SUMS, signed by the key above in SHA256SUMS.sig next to it
-+        return f"{FIRC_RELEASE_URL}/v{self.version}{self.version_tag}/SHA256SUMS"
++        # SHA256SUMS as a clearsigned document
++        return f"{FIRC_RELEASE_URL}/v{self.version}{self.version_tag}/SHA256SUMS.asc"
++
++    def hasDetachedSig(self) -> bool:
++        return False
++
++    def verifyCoreSignature(
++        self,
++        ctx: PrepareContext,
++        gpg,
++        release_path: str,
++        assert_path: str,
++        assert_sig_path: str,
++        signing_key_name: str,
++        extra_opts: dict,
++    ) -> None:
++        # The hashes file is itself an inline-signed document, verify it directly.
++        pubkey_filename = self.getPubkeyFilename(signing_key_name)
++        pubkeyurls = self.getAllPubkeyUrls(ctx)
++
++        ensurePubkey(
++            gpg, ctx, signing_key_name, self.signers, pubkey_filename, pubkeyurls
++        )
++
++        verified = gpg.verify(readClearsigned(assert_path)[0])
++
++        self.ensureValidSignatureBy(
++            ctx, verified, signing_key_name, filepath=assert_path
++        )
 +
 +    def writeCoinConfig(
 +        self,
