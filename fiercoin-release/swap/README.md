@@ -29,7 +29,7 @@ See the results table at the bottom.
 1. **Sign the FierCoin release.** BasicSwap only installs wallets that are signed, so nobody can swap in a fake.
    - The release files are in `release/v0.21.4.3/` (Linux, x86_64 and ARM64: `fiercoind` and `fiercoin-cli`).
    - Signing key: **FierCoin Releases**, fingerprint `A788 AC66 A0EB A187 FF95 0AD7 9AA6 9F24 0069 FD32`.
-   - Public key: `fiercoin-releases.asc` in this folder. Still needed: the signature (`release/v0.21.4.3/SHA256SUMS.asc`). See "How to sign" below.
+   - Public key: `fiercoin-releases.asc`. Signature: `release/v0.21.4.3/SHA256SUMS.asc` (signed 2026-12-12, checked with BasicSwap's own installer). ✅
 2. **Send the plug-in to BasicSwap.** Open a pull request on https://github.com/basicswap/basicswap with this patch, using the text in `request-to-basicswap.md`. Their team decides whether to add it.
 3. **Grow the network.** BasicSwap's team, and the people who trade, want to see a coin with several nodes and miners. More nodes = more trust.
 
