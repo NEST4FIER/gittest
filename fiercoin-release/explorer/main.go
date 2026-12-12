@@ -678,7 +678,11 @@ func main() {
 	welcomeWallet := flag.String("welcomewallet", "welcome", "the node's wallet that pays the welcome coins")
 	welcomeWork := flag.Int("welcomework", 20, "proof of work asked before paying welcome coins (bits; each one doubles it)")
 	geoip := flag.String("geoip", "", "DB-IP country list (dbip-country-lite CSV, .gz is fine) for the Network page's map")
+	wrapRegister := flag.Bool("wrap-register", false, "for the wrap bridge's operator: register a deposit by hand (arguments: <deposit txid> <0x BSC address>) in the file PENDING_FILE names, then exit")
 	flag.Parse()
+	if *wrapRegister {
+		os.Exit(wrapRegisterByHand(os.Getenv("PENDING_FILE"), os.Getenv("WFIRC_CONTRACT_ADDRESS"), flag.Args(), os.Stdout))
+	}
 	log.SetFlags(log.Ltime)
 
 	fmt.Println("=========================================")
@@ -763,7 +767,7 @@ func main() {
 		}()
 	}
 	s.addWalletAPI(mux)
-	s.addWrapAPI(mux)
+	s.addWrapAPI(mux, *datadir)
 	hrp := "firc"
 	if *regtest {
 		hrp = "rfirc"
