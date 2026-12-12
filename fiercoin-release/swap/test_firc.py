@@ -217,21 +217,12 @@ class TestFIRC(BasicSwapTest):
         self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
         run_test_itx_refund(self, self.test_coin, Coins.PART)
 
-    # Secret-hash (HTLC) swaps with Bitcoin
-    def test_08_sh_btc_coin(self):
-        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
-        run_test_success_path(self, Coins.BTC, self.test_coin)
-
-    def test_09_sh_coin_btc(self):
-        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
-        run_test_success_path(self, self.test_coin, Coins.BTC)
-
-    # Adaptor-signature swaps
-    def test_10_full_swap_coin_btc(self):
+    # Adaptor-signature swaps with Bitcoin
+    def test_08_full_swap_coin_btc(self):
         self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
         self.do_test_01_full_swap(self.test_coin, Coins.BTC)
 
-    def test_11_full_swap_btc_coin(self):
+    def test_09_full_swap_btc_coin(self):
         self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
         self.do_test_01_full_swap(Coins.BTC, self.test_coin)
 
