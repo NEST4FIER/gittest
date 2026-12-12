@@ -12,6 +12,7 @@ Swaps are *atomic*: both sides get paid, or both sides get their coins back. Nob
 | `basicswap-fiercoin.patch` | The FierCoin plug-in for BasicSwap (adds FIRC to the app, with its logo). |
 | `test_firc.py` | The test that runs real FIRC swaps on a private test network. |
 | `request-to-basicswap.md` | Ready-to-send text asking the BasicSwap team to add FierCoin. |
+| `release/v0.21.4.3/` | The FierCoin release files BasicSwap downloads, and their checksum list `SHA256SUMS`. |
 
 ## What has been tested
 
@@ -25,11 +26,10 @@ See the results table at the bottom.
 
 ## How FierCoin gets into BasicSwap (3 steps)
 
-1. **Publish a signed FierCoin release.** BasicSwap only downloads wallets that are signed, so nobody can swap in a fake.
-   - Make a GPG key for releases (once).
-   - Put `fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz` (with `fiercoind`, `fiercoin-cli`, `fiercoin-tx`, `fiercoin-wallet` inside a `fiercoin-0.21.4.3/bin/` folder) on a GitHub release named `v0.21.4.3`.
-   - Add `SHA256SUMS` and its signature `SHA256SUMS.sig` to that release.
-   - Put the key's fingerprint in `basicswap/interface/firc/core.py` (`fiercoin_signers`).
+1. **Sign the FierCoin release.** BasicSwap only installs wallets that are signed, so nobody can swap in a fake.
+   - The release files are in `release/v0.21.4.3/` (Linux, x86_64 and ARM64: `fiercoind` and `fiercoin-cli`).
+   - Signing key: **FierCoin Releases**, fingerprint `A788 AC66 A0EB A187 FF95 0AD7 9AA6 9F24 0069 FD32`.
+   - Still needed: the public key file (`fiercoin-releases.asc` in this folder) and the signature (`release/v0.21.4.3/SHA256SUMS.sig`). See "How to sign" below.
 2. **Send the plug-in to BasicSwap.** Open a pull request on https://github.com/basicswap/basicswap with this patch, using the text in `request-to-basicswap.md`. Their team decides whether to add it.
 3. **Grow the network.** BasicSwap's team, and the people who trade, want to see a coin with several nodes and miners. More nodes = more trust.
 
@@ -85,3 +85,17 @@ To run the tests: apply the patch, put `fiercoind` in `~/.basicswap/bin/fiercoin
 ```
 pytest tests/basicswap/extended/test_firc.py -k "sh_ or full_swap_coin_btc or full_swap_btc_coin or full_swap_to_part or full_swap_from_part"
 ```
+
+## How to sign (on your own computer, with Kleopatra)
+
+1. Download `release/v0.21.4.3/SHA256SUMS` from GitHub (open it, then click the download button).
+2. In Kleopatra: **File → Sign/Encrypt…**, pick that file.
+3. Tick **Sign as: FierCoin Releases**. Untick **Encrypt**.
+4. Under **Output**, tick **ASCII armor** so the signature is text.
+5. Click **Sign**, then type your passphrase. You get `SHA256SUMS.asc`, a short text file starting with `-----BEGIN PGP SIGNATURE-----`.
+6. Also export the public key: right-click the key → **Export** → `fiercoin-releases.asc` (starts with `-----BEGIN PGP PUBLIC KEY BLOCK-----`).
+
+Both are safe to share. They go into this folder as `fiercoin-releases.asc` and `release/v0.21.4.3/SHA256SUMS.sig`.
+Never share the **secret** key or its backup.
+
+The download → signature check → unpack path was tested with a throwaway key: a good file installed, a changed file was rejected.

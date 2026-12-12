@@ -157,10 +157,10 @@ index 0000000..8d3f237
 +}
 diff --git a/basicswap/interface/firc/core.py b/basicswap/interface/firc/core.py
 new file mode 100644
-index 0000000..3bb3e20
+index 0000000..6f65a2b
 --- /dev/null
 +++ b/basicswap/interface/firc/core.py
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,106 @@
 +# -*- coding: utf-8 -*-
 +
 +# Copyright (c) 2026 The Basicswap developers
@@ -177,13 +177,8 @@ index 0000000..3bb3e20
 +
 +FIERCOIN_VERSION = os.getenv("FIERCOIN_VERSION", "0.21.4.3")
 +FIERCOIN_VERSION_TAG = os.getenv("FIERCOIN_VERSION_TAG", "")
-+# Release signing key: set FIRC_SIGNER_FPR (and FIRC_ADD_PUBKEY_URL) until a
-+# fingerprint is published here.
-+fiercoin_signers = {
-+    "nest4fier": tuple(
-+        fp for fp in (os.getenv("FIRC_SIGNER_FPR", ""),) if fp != ""
-+    ),
-+}
++# FierCoin Releases signing key
++fiercoin_signers = {"nest4fier": ("A788AC66A0EBA187FF950AD79AA69F240069FD32",)}
 +
 +FIRC_RPC_HOST = os.getenv("FIRC_RPC_HOST", "127.0.0.1")
 +FIRC_RPC_PORT = int(os.getenv("FIRC_RPC_PORT", 19820))
@@ -191,7 +186,8 @@ index 0000000..3bb3e20
 +FIRC_RPC_USER = os.getenv("FIRC_RPC_USER", "")
 +FIRC_RPC_PWD = os.getenv("FIRC_RPC_PWD", "")
 +FIRC_RELEASE_URL = os.getenv(
-+    "FIRC_RELEASE_URL", "https://github.com/NEST4FIER/gittest/releases/download"
++    "FIRC_RELEASE_URL",
++    "https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/swap/release",
 +)
 +
 +
@@ -222,6 +218,15 @@ index 0000000..3bb3e20
 +
 +        return config
 +
++    def getPubkeyUrls(self, ctx: PrepareContext) -> list:
++        return [
++            "https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/swap/fiercoin-releases.asc",
++        ]
++
++    def getExtractBins(self) -> list:
++        # BasicSwap only runs the daemon and cli
++        return [self.name + "d", self.name + "-cli"]
++
 +    def getReleaseUrl(self, ctx: PrepareContext, release_filename: str) -> str:
 +        return f"{FIRC_RELEASE_URL}/v{self.version}{self.version_tag}/{release_filename}"
 +
@@ -233,7 +238,7 @@ index 0000000..3bb3e20
 +        signing_key_name: str,
 +        use_guix: bool,
 +    ) -> str:
-+        # SHA256SUMS with a detached signature next to it (SHA256SUMS.sig)
++        # SHA256SUMS, signed by the key above in SHA256SUMS.sig next to it
 +        return f"{FIRC_RELEASE_URL}/v{self.version}{self.version_tag}/SHA256SUMS"
 +
 +    def writeCoinConfig(
