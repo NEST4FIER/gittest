@@ -1,0 +1,829 @@
+diff --git a/basicswap/basicswap.py b/basicswap/basicswap.py
+index 8790be8..71074d9 100644
+--- a/basicswap/basicswap.py
++++ b/basicswap/basicswap.py
+@@ -1444,6 +1444,10 @@ class BasicSwap(BaseApp, BSXNetwork, Onion, UIApp):
+             from .interface.nmc.nmc import NMCInterface
+ 
+             return NMCInterface(self.coin_clients[coin], self.chain, self)
++        elif coin == Coins.FIRC:
++            from .interface.firc.firc import FIRCInterface
++
++            return FIRCInterface(self.coin_clients[coin], self.chain, self)
+         elif coin == Coins.XMR:
+             from .interface.xmr.xmr import XMRInterface
+ 
+@@ -1500,6 +1504,7 @@ class BasicSwap(BaseApp, BSXNetwork, Onion, UIApp):
+                 "litecoin",
+                 "dogecoin",
+                 "namecoin",
++                "fiercoin",
+                 "dash",
+                 "firo",
+                 "bitcoincash",
+diff --git a/basicswap/bin/prepare.py b/basicswap/bin/prepare.py
+index 010792c..dd5f93d 100755
+--- a/basicswap/bin/prepare.py
++++ b/basicswap/bin/prepare.py
+@@ -77,6 +77,7 @@ from basicswap.interface.pivx.core import prepare_module as pivx_prepare
+ from basicswap.interface.firo.core import prepare_module as firo_prepare
+ from basicswap.interface.doge.core import prepare_module as doge_prepare
+ from basicswap.interface.nmc.core import prepare_module as nmc_prepare
++from basicswap.interface.firc.core import prepare_module as firc_prepare
+ from basicswap.network.nostr.prepare import prepare_module as nostr_prepare
+ from basicswap.network.simplex.prepare import prepare_module as simplex_prepare
+ 
+@@ -89,6 +90,7 @@ coin_prepare_modules = {
+     "decred": dcr_prepare,
+     "dogecoin": doge_prepare,
+     "namecoin": nmc_prepare,
++    "fiercoin": firc_prepare,
+     "monero": xmr_prepare,
+     "wownero": wow_prepare,
+     "pivx": pivx_prepare,
+@@ -156,6 +158,11 @@ known_coins = {
+         doge_prepare.version_tag,
+         doge_prepare.signers.keys(),
+     ),
++    "fiercoin": (
++        firc_prepare.version,
++        firc_prepare.version_tag,
++        firc_prepare.signers.keys(),
++    ),
+ }
+ 
+ disabled_coins = []
+@@ -1802,6 +1809,7 @@ def main():
+         "firo": firo_prepare.getConfigSegment(prepare_ctx),
+         "bitcoincash": bch_prepare.getConfigSegment(prepare_ctx),
+         "dogecoin": doge_prepare.getConfigSegment(prepare_ctx),
++        "fiercoin": firc_prepare.getConfigSegment(prepare_ctx),
+     }
+     for c in evm_contract_coins:
+         chainclients[chainparams[c]["name"]] = getEvmConfigSegment(c, chain)
+diff --git a/basicswap/chainparams.py b/basicswap/chainparams.py
+index d56438b..a2b2f47 100644
+--- a/basicswap/chainparams.py
++++ b/basicswap/chainparams.py
+@@ -13,6 +13,7 @@ from basicswap.interface.ltc.chainparams import params as ltc_params
+ from basicswap.interface.doge.chainparams import params as doge_params
+ from basicswap.interface.dcr.chainparams import params as dcr_params
+ from basicswap.interface.nmc.chainparams import params as nmc_params
++from basicswap.interface.firc.chainparams import params as firc_params
+ from basicswap.interface.xmr.chainparams import params as xmr_params
+ from basicswap.interface.wow.chainparams import params as wow_params
+ from basicswap.interface.pivx.chainparams import params as pivx_params
+@@ -46,6 +47,7 @@ class Coins(IntEnum):
+     ETH = 19
+     STABLE = 20
+     ARC = 21
++    FIRC = 22
+ 
+ 
+ class Fiat(IntEnum):
+@@ -83,6 +85,7 @@ chainparams = {
+     Coins.ETH: eth_params,
+     Coins.STABLE: stable_params,
+     Coins.ARC: arc_params,
++    Coins.FIRC: firc_params,
+ }
+ 
+ name_map = {}
+diff --git a/basicswap/interface/firc/__init__.py b/basicswap/interface/firc/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/basicswap/interface/firc/chainparams.py b/basicswap/interface/firc/chainparams.py
+new file mode 100644
+index 0000000..8d3f237
+--- /dev/null
++++ b/basicswap/interface/firc/chainparams.py
+@@ -0,0 +1,57 @@
++# -*- coding: utf-8 -*-
++
++# Copyright (c) 2026 The Basicswap developers
++# Distributed under the MIT software license, see the accompanying
++# file LICENSE or http://www.opensource.org/licenses/mit-license.php.
++
++# FierCoin (FIRC): a Litecoin Core 0.21.4 fork with its own chain.
++# Scrypt PoW, 2.5 minute blocks, 84M max supply, MWEB never active on mainnet.
++# https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release
++
++from basicswap.util import COIN
++
++params = {
++    "name": "fiercoin",
++    "ticker": "FIRC",
++    "rate_ids": {},  # not listed on any price source yet
++    "message_magic": "FierCoin Signed Message:\n",
++    "blocks_target": 150,
++    "decimal_places": 8,
++    "mainnet": {
++        "rpcport": 29332,
++        "pubkey_address": 35,
++        "script_address": 5,
++        "script_address2": 95,
++        "key_prefix": 163,
++        "hrp": "firc",
++        "bip44": 2026,
++        "min_amount": COIN // 100,  # 0.01
++        "max_amount": 10000000 * COIN,
++        "genesis_hash": "71be9b5072981f23c2eeac18ffc20d99cabc31b82ff7cf23353c9ef6cae5a2b3",
++    },
++    "testnet": {
++        "rpcport": 29432,
++        "pubkey_address": 111,
++        "script_address": 196,
++        "script_address2": 58,
++        "key_prefix": 239,
++        "hrp": "tfirc",
++        "bip44": 1,
++        "min_amount": COIN // 100,
++        "max_amount": 10000000 * COIN,
++        "name": "testnet4",
++        "genesis_hash": "83b547e2b1b442882ef3a32e3ee8c721e0c11491088c29802ed51b70e3368f9f",
++    },
++    "regtest": {
++        "rpcport": 19443,
++        "pubkey_address": 111,
++        "script_address": 196,
++        "script_address2": 58,
++        "key_prefix": 239,
++        "hrp": "rfirc",
++        "bip44": 1,
++        "min_amount": 100000,
++        "max_amount": 10000000 * COIN,
++        "genesis_hash": "dbb18079ead22d877c7e62266e48be51672d3e708bb9873dc63f55908a538424",
++    },
++}
+diff --git a/basicswap/interface/firc/core.py b/basicswap/interface/firc/core.py
+new file mode 100644
+index 0000000..3bb3e20
+--- /dev/null
++++ b/basicswap/interface/firc/core.py
+@@ -0,0 +1,101 @@
++# -*- coding: utf-8 -*-
++
++# Copyright (c) 2026 The Basicswap developers
++# Distributed under the MIT software license, see the accompanying
++# file LICENSE or http://www.opensource.org/licenses/mit-license.php.
++
++import os
++
++from basicswap.interface.firc.chainparams import params
++from basicswap.interface.prepare_util import (
++    CoinPrepareModule,
++    PrepareContext,
++)
++
++FIERCOIN_VERSION = os.getenv("FIERCOIN_VERSION", "0.21.4.3")
++FIERCOIN_VERSION_TAG = os.getenv("FIERCOIN_VERSION_TAG", "")
++# Release signing key: set FIRC_SIGNER_FPR (and FIRC_ADD_PUBKEY_URL) until a
++# fingerprint is published here.
++fiercoin_signers = {
++    "nest4fier": tuple(
++        fp for fp in (os.getenv("FIRC_SIGNER_FPR", ""),) if fp != ""
++    ),
++}
++
++FIRC_RPC_HOST = os.getenv("FIRC_RPC_HOST", "127.0.0.1")
++FIRC_RPC_PORT = int(os.getenv("FIRC_RPC_PORT", 19820))
++FIRC_ONION_PORT = int(os.getenv("FIRC_ONION_PORT", 29335))
++FIRC_RPC_USER = os.getenv("FIRC_RPC_USER", "")
++FIRC_RPC_PWD = os.getenv("FIRC_RPC_PWD", "")
++FIRC_RELEASE_URL = os.getenv(
++    "FIRC_RELEASE_URL", "https://github.com/NEST4FIER/gittest/releases/download"
++)
++
++
++class FIRCPrepare(CoinPrepareModule):
++    def getConfigSegment(self, ctx: PrepareContext) -> dict:
++        config = {
++            "connection_type": "rpc",
++            "manage_daemon": ctx.should_manage_daemon(self.ticker),
++            "rpchost": FIRC_RPC_HOST,
++            "rpcport": FIRC_RPC_PORT + ctx.port_offset,
++            "onionport": FIRC_ONION_PORT + ctx.port_offset,
++            "datadir": os.getenv(
++                "FIRC_DATA_DIR", os.path.join(ctx.data_dir, self.name)
++            ),
++            "bindir": os.path.join(ctx.bin_dir, self.name),
++            "use_segwit": True,
++            "use_csv": True,
++            "blocks_confirmed": 6,
++            "conf_target": 2,
++            "core_version_no": self.version + self.version_tag,
++            "core_version_group": 20,
++            "min_relay_fee": 0.00001,
++        }
++
++        if self.rpc_user != "":
++            config["rpcuser"] = self.rpc_user
++            config["rpcpassword"] = self.rpc_password
++
++        return config
++
++    def getReleaseUrl(self, ctx: PrepareContext, release_filename: str) -> str:
++        return f"{FIRC_RELEASE_URL}/v{self.version}{self.version_tag}/{release_filename}"
++
++    def getAssertUrl(
++        self,
++        ctx: PrepareContext,
++        os_name: str,
++        os_dir_name: str,
++        signing_key_name: str,
++        use_guix: bool,
++    ) -> str:
++        # SHA256SUMS with a detached signature next to it (SHA256SUMS.sig)
++        return f"{FIRC_RELEASE_URL}/v{self.version}{self.version_tag}/SHA256SUMS"
++
++    def writeCoinConfig(
++        self,
++        ctx: PrepareContext,
++        fp,
++        chain: str,
++        salt: str,
++        settings: dict,
++        extra_opts: dict,
++    ) -> None:
++        fp.write("prune=4000\n")
++        fp.write("changetype=bech32\n")
++        fp.write("fallbackfee=0.0001\n")
++        self.writeRpcAuth(fp, salt)
++
++
++prepare_module = FIRCPrepare(
++    name=params["name"],
++    ticker=params["ticker"],
++    version=FIERCOIN_VERSION,
++    version_tag=FIERCOIN_VERSION_TAG,
++    signers=fiercoin_signers,
++    rpc_user=FIRC_RPC_USER,
++    rpc_password=FIRC_RPC_PWD,
++    onion_port=FIRC_ONION_PORT,
++    creates_wallet=True,
++)
+diff --git a/basicswap/interface/firc/firc.py b/basicswap/interface/firc/firc.py
+new file mode 100644
+index 0000000..d4a9f13
+--- /dev/null
++++ b/basicswap/interface/firc/firc.py
+@@ -0,0 +1,23 @@
++# -*- coding: utf-8 -*-
++
++# Copyright (c) 2026 The Basicswap developers
++# Distributed under the MIT software license, see the accompanying
++# file LICENSE or http://www.opensource.org/licenses/mit-license.php.
++
++from basicswap.interface.btc.btc import BTCInterface
++from basicswap.chainparams import Coins
++
++
++class FIRCInterface(BTCInterface):
++    # FierCoin is Litecoin Core 0.21.4 with MWEB never activated, so the
++    # plain Bitcoin interface is used (no MWEB wallet).
++
++    @staticmethod
++    def coin_type():
++        return Coins.FIRC
++
++    def max_money(self) -> int:
++        return 84000000 * self.COIN()
++
++    def supportsTaproot(self) -> bool:
++        return False
+diff --git a/basicswap/static/images/coins/FierCoin-20.png b/basicswap/static/images/coins/FierCoin-20.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b8953ac4e9be983af46f47a7dca117fe5f64bd8
+GIT binary patch
+literal 1293
+zcmV+o1@iidP)<h;3K|Lk000e1NJLTq000yK000yS1^@s6jfou%000EkNkl<Zc-m!^
+zPi$0G6vn@M@0&O8P3O%_htg?UsnkG9OF)P<9Rb^dE{qGJixOgt3k)$)G!he(L~T%`
+zZVV=%8zM1AO{EJ7iG~H`pVG8iAV4S-s>K!xQ>N3Id2imE_vZd_(H0Qz>MYLpo$ub9
+z{4T)*NA-Y`J&*vP4zIIN9O#0Fv=nFr0Lm}{6N8AYJ4s#`upia{09hywb%Sl`gP1s!
+zHtTbPJ5_+~T0~ol_!2-*&NT%&pfCyU@*70QfvIGAZ{wChZ$W#{aA8XEt7J<g$n~;B
+zWHoPiF+g&q1K)-!&r$#&MzuuP0&<t5+O3~;k#{e;dU9**jog(553*1czFyR97H3Yg
+zx)rr@?T(E2=l6&h@2?`>T?%#oKFX|>tZ7q;J-WfA=l7??ovYJcY*9!2^_fxC14>j6
+zC|0J!&dA`f(a_q8_P6hpPkdT~><vwl2OnkLQvp-~s-}q>8+T_h^krT7*2qY-HQk2G
+zgFXR({0GK+@wo9>u<4VG*Z)Nga^p-Haj?48ARz-v2mlfQff8Kt%w@20jv(12%xB)o
+z>c`(t6$<6uiI2;l6ScoHI(_}rX!Pk<7AejHfAB|3MG}CLNW41&7H{}ZLJx4Kc0KCX
+zhG(mN+lKknOE%Fo-TCdincC%@&02Q++(yGl)YH_;8T;40)rwd^Spt*+z6(IAzmEQp
+z;S<APx=DO52u#mQZ~%f@a4#IMvYy{LYZ!_8?D)BjnxA*phnrR@;n;-d@)Y4JKyrZ6
+z`Ak#=7k?q~Yd<YkW;Lp0g)+ua_B4PJ$XuQZ$0o#TRQ~v-^_p<8MCeJP>;e_ud@`W`
+zN}<32fVS-FO#!_Cfc)5{(sWNdizlj#3MUGlB*HFGsV9kWu|yLAgRBq`K_CMLXataS
+z&QQ(mOJ?MJuAH5!P^Qz_@$0V6Ln+}?2t_~w1|<k&g+K%hnh>E$nJ+5MOh~~)KtKT@
+z0Y*Wj0swjQ+mAf+?BN<jO@s+a=us==dkUb0fQLZLgp~QB5+XFIQ5rkrP2MJk8B@}z
+zk;*Gk5C%ws`GqEWRXl83@i3|qP=Z7F0w5HS0>rG5)Ql-_@;0F~c7{e*b(|<>ic{X$
+zwP>`hv&3^H2%$sx6hbp3fC}fd61Wn9t5ER(5l{#b0?(BYZR;#~W7nd^OmQl@s^bJr
+z?dfx9$l53SkA=-OX_qxD6O|bUkRgnI_?q*_Tiw~pg&`Bn0{0a}g+fXlJnMipEEndQ
+zv@83Mg=xszm)g_k5Y+=ZS?mtyhfWU1o10scuWq|@Yv2Bw^4Q-R4KpytK*9z%VIWFD
+zaSmxaFqS>W8{XWJ&3$vQt}r?}l4$R0TN3N@@4?~1=C)=wHE}x9yrMR_?d6O!^k-!D
+z)IcQ2<ryj!018CYpd}Nsx@$wpYJbwr9sEA!j$WM>^^F~m9~qv5!-M!b`|R2l?QW*m
+zipN)L&ut1KE0#IZalng33IJLxCTTPZ_v%=bA3d(yg~CO?IJNbOW9RSV>tVnSba$J^
+z_2Heu_O^%Ov8CoC^`O-;0Dzn=!n-+zN}+gzS>}QA^0vL}`uhG4*n3|9K*=0daAn(O
+z%O4u;@@+fKxo89cO=A;b%Nh)~H=k@dc*K5K0|5U5Fyd|z#)@;000000NkvXXu0mjf
+DWJqEt
+
+literal 0
+HcmV?d00001
+
+diff --git a/basicswap/static/images/coins/FierCoin.png b/basicswap/static/images/coins/FierCoin.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..58816945f54912cc429e020164d90fe9e1098882
+GIT binary patch
+literal 10779
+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
+Z{{>c6x?yrX5^?|l002ovPDHLkV1lpch$H|2
+
+literal 0
+HcmV?d00001
+
+diff --git a/basicswap/static/js/modules/coin-manager.js b/basicswap/static/js/modules/coin-manager.js
+index 0032616..04aeb91 100644
+--- a/basicswap/static/js/modules/coin-manager.js
++++ b/basicswap/static/js/modules/coin-manager.js
+@@ -130,6 +130,15 @@ const CoinManager = (function() {
+             historicalDays: 30,
+             icon: 'Namecoin.png'
+         },
++        {
++            symbol: 'FIRC',
++            name: 'fiercoin',
++            displayName: 'FierCoin',
++            aliases: ['firc', 'fiercoin'],
++            priceKey: 'fiercoin',
++            historicalDays: 30,
++            icon: 'FierCoin.png'
++        },
+         {
+             symbol: 'WOW',
+             name: 'wownero',
+diff --git a/basicswap/templates/offers.html b/basicswap/templates/offers.html
+index ba441ca..7d4312c 100644
+--- a/basicswap/templates/offers.html
++++ b/basicswap/templates/offers.html
+@@ -118,11 +118,12 @@
+     'DOGE': {'name': 'Dogecoin', 'symbol': 'DOGE', 'image': 'Dogecoin.png', 'show': true},
+     'DCR': {'name': 'Decred', 'symbol': 'DCR', 'image': 'Decred.png', 'show': true},
+     'NMC': {'name': 'Namecoin', 'symbol': 'NMC', 'image': 'Namecoin.png', 'show': true},
++    'FIRC': {'name': 'FierCoin', 'symbol': 'FIRC', 'image': 'FierCoin.png', 'show': true},
+     'ZANO': {'name': 'Zano', 'symbol': 'ZANO', 'image': 'Zano.png', 'show': false},
+     'WOW': {'name': 'Wownero', 'symbol': 'WOW', 'image': 'Wownero.png', 'show': true}
+     }
+   %}
+-  {% set custom_order = ['BTC', 'ETH', 'XMR', 'PART', 'LTC', 'BCH', 'USDT0_STABLE', 'USDC_ARC', 'FIRO', 'PIVX', 'DASH', 'DOGE', 'DCR', 'NMC', 'ZANO', 'WOW'] %}
++  {% set custom_order = ['BTC', 'ETH', 'XMR', 'PART', 'LTC', 'BCH', 'USDT0_STABLE', 'USDC_ARC', 'FIRO', 'PIVX', 'DASH', 'DOGE', 'DCR', 'NMC', 'FIRC', 'ZANO', 'WOW'] %}
+ 
+   {% if enabled_chart_coins is string %}
+     {% if enabled_chart_coins == "" %}
+diff --git a/tests/basicswap/extended/test_firc.py b/tests/basicswap/extended/test_firc.py
+new file mode 100644
+index 0000000..13f07ca
+--- /dev/null
++++ b/tests/basicswap/extended/test_firc.py
+@@ -0,0 +1,240 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++
++# Copyright (c) 2026 The Basicswap developers
++# Distributed under the MIT software license, see the accompanying
++# file LICENSE or http://www.opensource.org/licenses/mit-license.php.
++
++"""
++FierCoin (FIRC) swap tests.
++
++basicswap]$ FIERCOIN_BINDIR=/path/to/fiercoin/bin \
++    pytest tests/basicswap/extended/test_firc.py
++
++"""
++
++import logging
++import os
++import sys
++import unittest
++
++import basicswap.config as cfg
++from basicswap.basicswap import (
++    Coins,
++)
++from basicswap.bin.run import startDaemon
++from basicswap.contrib.rpcauth import generate_salt, password_to_hmac
++from tests.basicswap.util.common import (
++    stopDaemons,
++    waitForRPC,
++    make_rpc_func,
++)
++
++from tests.basicswap.test_btc_xmr import BasicSwapTest, test_delay_event
++from tests.basicswap.test_xmr import NUM_NODES
++from tests.basicswap.extended.test_dcr import (
++    run_test_success_path,
++    run_test_bad_ptx,
++    run_test_itx_refund,
++)
++
++logger = logging.getLogger("BSX Tests")
++
++if not len(logger.handlers):
++    logger.addHandler(logging.StreamHandler(sys.stdout))
++
++
++FIERCOIN_BINDIR = os.path.expanduser(
++    os.getenv("FIERCOIN_BINDIR", os.path.join(cfg.DEFAULT_TEST_BINDIR, "fiercoin"))
++)
++FIERCOIND = os.getenv("FIERCOIND", "fiercoind" + cfg.bin_suffix)
++
++FIRC_BASE_PORT = 8236
++FIRC_BASE_RPC_PORT = 8246
++
++
++def prepareFIRCDataDir(datadir, nodeId, conf_file="fiercoin.conf"):
++    node_dir = os.path.join(datadir, "firc_" + str(nodeId))
++    if not os.path.exists(node_dir):
++        os.makedirs(node_dir)
++    filePath = os.path.join(node_dir, conf_file)
++
++    with open(filePath, "w+") as fp:
++        fp.write("regtest=1\n")
++        fp.write("[regtest]\n")
++
++        fp.write("port=" + str(FIRC_BASE_PORT + nodeId) + "\n")
++        fp.write("rpcport=" + str(FIRC_BASE_RPC_PORT + nodeId) + "\n")
++        salt = generate_salt(16)
++        fp.write(
++            "rpcauth={}:{}${}\n".format(
++                "test" + str(nodeId),
++                salt,
++                password_to_hmac(salt, "test_pass" + str(nodeId)),
++            )
++        )
++
++        fp.write("daemon=0\n")
++        fp.write("printtoconsole=0\n")
++        fp.write("server=1\n")
++        fp.write("discover=0\n")
++        fp.write("listenonion=0\n")
++        fp.write("bind=127.0.0.1\n")
++        fp.write("debug=1\n")
++        fp.write("debugexclude=libevent\n")
++        fp.write("upnp=0\n")
++
++        fp.write("fallbackfee=0.01\n")
++        fp.write("acceptnonstdtxn=0\n")
++        fp.write("changetype=bech32\n")
++        # MWEB is never active on FierCoin mainnet, keep regtest the same.
++        fp.write("vbparams=mweb:-2:0\n")
++
++        for i in range(0, NUM_NODES):
++            if nodeId == i:
++                continue
++            fp.write("addnode=127.0.0.1:{}\n".format(FIRC_BASE_PORT + i))
++
++
++class TestFIRC(BasicSwapTest):
++    __test__ = True
++    test_coin = Coins.FIRC
++    test_coin_from = Coins.FIRC
++    firc_daemons = []
++    start_ltc_nodes = False
++    start_xmr_nodes = False
++    base_rpc_port = FIRC_BASE_RPC_PORT
++    firc_addr = None
++    max_fee: int = 200000
++    test_fee_rate: int = 100000  # sats/kvB
++
++    def mineBlock(self, num_blocks: int = 1) -> None:
++        self.callnoderpc("generatetoaddress", [num_blocks, self.firc_addr])
++
++    @classmethod
++    def tearDownClass(cls):
++        logging.info("Finalising FierCoin Test")
++        stopDaemons(cls.firc_daemons)
++        cls.firc_daemons.clear()
++
++        super(TestFIRC, cls).tearDownClass()
++
++    @classmethod
++    def coins_loop(cls):
++        super(TestFIRC, cls).coins_loop()
++        ci0 = cls.swap_clients[0].ci(cls.test_coin)
++        try:
++            if cls.firc_addr is not None:
++                ci0.rpc_wallet("generatetoaddress", [1, cls.firc_addr])
++        except Exception as e:
++            logging.warning(f"coins_loop generate {e}")
++
++    @classmethod
++    def prepareExtraDataDir(cls, i: int) -> None:
++        if not cls.restore_instance:
++            prepareFIRCDataDir(cfg.TEST_DATADIRS, i)
++
++        cls.firc_daemons.append(
++            startDaemon(
++                os.path.join(cfg.TEST_DATADIRS, "firc_" + str(i)),
++                FIERCOIN_BINDIR,
++                FIERCOIND,
++            )
++        )
++        logging.info("Started {} {}".format(FIERCOIND, cls.firc_daemons[-1].handle.pid))
++
++        firc_rpc = make_rpc_func(i, base_rpc_port=FIRC_BASE_RPC_PORT)
++        waitForRPC(
++            firc_rpc,
++            test_delay_event,
++            rpc_command="getnetworkinfo",
++            max_tries=12,
++        )
++        waitForRPC(firc_rpc, test_delay_event, rpc_command="getblockchaininfo")
++        if len(firc_rpc("listwallets")) < 1:
++            firc_rpc("createwallet", ["bsx_wallet"])
++
++    @classmethod
++    def addPIDInfo(cls, sc, i):
++        sc.setDaemon(Coins.FIRC, cls.firc_daemons[i])
++
++    @classmethod
++    def addCoinSettings(cls, settings, datadir, node_id):
++        settings["chainclients"]["fiercoin"] = {
++            "connection_type": "rpc",
++            "manage_daemon": False,
++            "rpcport": FIRC_BASE_RPC_PORT + node_id,
++            "rpcuser": "test" + str(node_id),
++            "rpcpassword": "test_pass" + str(node_id),
++            "datadir": os.path.join(datadir, "firc_" + str(node_id)),
++            "bindir": FIERCOIN_BINDIR,
++            "use_csv": True,
++            "use_segwit": True,
++            "blocks_confirmed": 1,
++            "core_version_group": 20,
++            "wallet_name": "bsx_wallet",
++        }
++
++    @classmethod
++    def prepareExtraCoins(cls):
++        ci0 = cls.swap_clients[0].ci(cls.test_coin)
++        if not cls.restore_instance:
++            for sc in cls.swap_clients:
++                ci = sc.ci(cls.test_coin)
++                ci.initialiseWallet(ci.getNewRandomKey())
++            cls.firc_addr = ci0.rpc_wallet("getnewaddress", ["mining_addr", "bech32"])
++        else:
++            addrs = ci0.rpc_wallet("getaddressesbylabel", ["mining_addr"])
++            cls.firc_addr = list(addrs.keys())[0]
++
++        # Past CSV (432), BIP66 (1251) and CLTV (1351) on regtest
++        num_blocks: int = 1400
++        if ci0.rpc("getblockcount") < num_blocks:
++            logging.info(f"Mining {num_blocks} FierCoin blocks to {cls.firc_addr}")
++            ci0.rpc("generatetoaddress", [num_blocks, cls.firc_addr])
++        logging.info("FIRC blocks: {}".format(ci0.rpc("getblockcount")))
++
++    # Secret-hash (HTLC) swaps with Particl
++    def test_02_sh_part_coin(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        run_test_success_path(self, Coins.PART, self.test_coin)
++
++    def test_03_sh_coin_part(self):
++        run_test_success_path(self, self.test_coin, Coins.PART)
++
++    def test_04_sh_part_coin_bad_ptx(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        run_test_bad_ptx(self, Coins.PART, self.test_coin)
++
++    def test_05_sh_coin_part_bad_ptx(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        run_test_bad_ptx(self, self.test_coin, Coins.PART)
++
++    def test_06_sh_part_coin_itx_refund(self):
++        run_test_itx_refund(self, Coins.PART, self.test_coin)
++
++    def test_07_sh_coin_part_itx_refund(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        run_test_itx_refund(self, self.test_coin, Coins.PART)
++
++    # Secret-hash (HTLC) swaps with Bitcoin
++    def test_08_sh_btc_coin(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        run_test_success_path(self, Coins.BTC, self.test_coin)
++
++    def test_09_sh_coin_btc(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        run_test_success_path(self, self.test_coin, Coins.BTC)
++
++    # Adaptor-signature swaps
++    def test_10_full_swap_coin_btc(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        self.do_test_01_full_swap(self.test_coin, Coins.BTC)
++
++    def test_11_full_swap_btc_coin(self):
++        self.prepare_balance(self.test_coin, 200.0, 1801, 1800)
++        self.do_test_01_full_swap(Coins.BTC, self.test_coin)
++
++
++if __name__ == "__main__":
++    unittest.main()
