@@ -1,0 +1,41 @@
+diff --git a/doc/REST-interface.md b/doc/REST-interface.md
+index 3187321..2f6af95 100644
+--- a/doc/REST-interface.md
++++ b/doc/REST-interface.md
+@@ -3,8 +3,8 @@ Unauthenticated REST Interface
+ 
+ The REST API can be enabled with the `-rest` option.
+ 
+-The interface runs on the same port as the JSON-RPC interface, by default port 9332 for mainnet, port 19332 for testnet,
+-and port 19443 for regtest.
++The interface runs on the same port as the JSON-RPC interface, by default port 29332 for mainnet, port 29432 for testnet,
++and port 29443 for regtest.
+ 
+ REST Interface consistency guarantees
+ -------------------------------------
+diff --git a/src/chainparams.cpp b/src/chainparams.cpp
+index ded74b6..f05d5fe 100644
+--- a/src/chainparams.cpp
++++ b/src/chainparams.cpp
+@@ -301,7 +301,7 @@ public:
+         pchMessageStart[1] = 0xbf;
+         pchMessageStart[2] = 0xb5;
+         pchMessageStart[3] = 0xda;
+-        nDefaultPort = 19444;
++        nDefaultPort = 29444;
+         nPruneAfterHeight = 1000;
+         m_assumed_blockchain_size = 0;
+         m_assumed_chain_state_size = 0;
+diff --git a/src/chainparamsbase.cpp b/src/chainparamsbase.cpp
+index ae0f90e..678abb0 100644
+--- a/src/chainparamsbase.cpp
++++ b/src/chainparamsbase.cpp
+@@ -50,7 +50,7 @@ std::unique_ptr<CBaseChainParams> CreateBaseChainParams(const std::string& chain
+     } else if (chain == CBaseChainParams::SIGNET) {
+         return MakeUnique<CBaseChainParams>("signet", 39332, 39335);
+     } else if (chain == CBaseChainParams::REGTEST) {
+-        return MakeUnique<CBaseChainParams>("regtest", 19443, 19444);
++        return MakeUnique<CBaseChainParams>("regtest", 29443, 29445);
+     }
+     throw std::runtime_error(strprintf("%s: Unknown chain %s.", __func__, chain));
+ }
