@@ -343,9 +343,9 @@ The wrap page is `fiercoin-site/wrap.html`; `explorer/web/wrap.html` is the same
 
 - the FierCoin address as the node does (bech32 or bech32m `firc1…` with its checksum and program length, or a Base58Check `F…`, `f…` or `3…` address), and sends it as the node writes it (lower case for `firc1…`). The custodian address is refused (a burn naming it only destroys WFIRC), and so are MWEB (`fircmweb1…`) addresses, whose payments the bridge can't check;
 - the amount: digits with at most 8 decimals, at least 0.1 (the bridge's default `MIN_UNWRAP_SATS`; if you change that setting, change `MIN_UNWRAP_SATS` in the page too), and no more than the wallet holds;
-- that MetaMask is on BNB Smart Chain at that moment, whatever it said when it connected.
+- that MetaMask is on BNB Smart Chain, whatever it said when it connected.
 
-It then shows the amount and the address and asks the user to confirm, sends one burn at a time, and waits for the transaction's receipt: it says the burn failed if it failed, and otherwise that you send the FIRC, less the network fee, by hand once the burn is final, which can take hours.
+It then shows the amount and the address and asks the user to confirm, checks the network (and that the account is the same) once more, and sends the burn with `chainId` 0x38, so MetaMask refuses to send it on any other network. It sends one burn at a time and waits for the transaction's receipt: only a receipt with the contract's `Unwrapped` event counts as a burn. Otherwise it says the burn failed and nothing was burned; if it burned, it says that you send the FIRC, less the network fee, by hand once the burn is final, which can take hours. If the server names another contract, the page also keeps showing the one it knows.
 
 ### Setting it up
 

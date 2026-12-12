@@ -234,12 +234,13 @@ async function loadInfo() {
     const r = await fetch(API + "/api/wrap/custodian");
     if (!r.ok) throw new Error("bridge not configured");
     const d = await r.json();
-    contractAddress = d.contract_address;
     if (String(d.contract_address).toLowerCase() !== WFIRC_CONTRACT.toLowerCase()) {
       unwrapBlocked = "The bridge's server names another wFIERC contract than this page knows, so this page won't burn. " +
         "Please tell the bridge operator.";
       showMsg("unwrap-msg", "err", unwrapBlocked);
       setBurnButton();
+    } else {
+      contractAddress = d.contract_address;
     }
     if (d.fiercoin_address !== CUSTODIAN) {
       showMsg("wrap-msg", "err", "The bridge's server gave a deposit address this page doesn't know. Don't send FIRC from this page; please tell the bridge operator.");
@@ -492,6 +493,7 @@ const WFIRC_CONTRACT = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0";
 const BSC_CHAIN_ID = "0x38";            // BNB Smart Chain, 56
 const BURN_SELECTOR = "7641e6f3";       // keccak256("burn(uint256,string)")[0:4]
 const BALANCE_OF_SELECTOR = "70a08231"; // keccak256("balanceOf(address)")[0:4]
+const UNWRAPPED_TOPIC = "0x54ccfce06f97e7598e1f4d1e8ecb114f432d252040a28388898be1c7d51acbd3"; // keccak256("Unwrapped(address,string,uint256)")
 // The bridge's MIN_UNWRAP_SATS (its default, 0.1 FIRC): a smaller burn is not paid out, only set aside
 // for a refund by hand. If the bridge's setting is changed, change it here too.
 const MIN_UNWRAP_SATS = 10000000n;
@@ -664,7 +666,10 @@ async function refreshWallet() {
   const ask = ++walletAsk;
   walletOnBsc = false;
   setBurnButton();
-  if (!connectedWallet) return;
+  if (!connectedWallet) {
+    if (!burning) showMsg("unwrap-msg", "err", "MetaMask is not connected to this page. Press Connect MetaMask to burn.");
+    return;
+  }
   let chain = "", balance = null;
   try { chain = await walletChain(); } catch (_) {}
   if (chain === BSC_CHAIN_ID) {
@@ -781,12 +786,20 @@ async function burnOnce() {
                "\n\nCheck this address: a burn can't be undone.")) {
     return showMsg("unwrap-msg", "info", "Nothing was burned.");
   }
+  // MetaMask may have been moved to another network, or another account, while the question was open
+  try { chain = await walletChain(); } catch (_) { chain = ""; }
+  if (chain !== BSC_CHAIN_ID || connectedWallet !== from) {
+    return showMsg("unwrap-msg", "err", chain !== BSC_CHAIN_ID
+      ? "MetaMask is not on BNB Smart Chain any more, so nothing was sent. Switch it back to BNB Smart Chain to burn."
+      : "Another account was chosen in MetaMask, so nothing was sent. Press Burn again to burn from it.");
+  }
   showMsg("unwrap-msg", "info", "Confirm the burn in MetaMask…");
   let hash;
   try {
     hash = await window.ethereum.request({
       method: "eth_sendTransaction",
-      params: [{ from: from, to: WFIRC_CONTRACT, data: encodeBurn(sats, dest.addr) }]
+      // chainId: MetaMask refuses to send it on any other network
+      params: [{ from: from, to: WFIRC_CONTRACT, data: encodeBurn(sats, dest.addr), chainId: BSC_CHAIN_ID }]
     });
   } catch (e) {
     return showMsg("unwrap-msg", "err", e && e.code === 4001
@@ -800,11 +813,16 @@ async function burnOnce() {
     try { receipt = await window.ethereum.request({ method: "eth_getTransactionReceipt", params: [hash] }); } catch (_) {}
     if (!receipt) await new Promise(r => setTimeout(r, 3000));
   }
-  if (receipt && receipt.status === "0x1") {
+  const burned = receipt && receipt.status === "0x1" && Array.isArray(receipt.logs) && receipt.logs.some(l =>
+    l && String(l.address).toLowerCase() === WFIRC_CONTRACT.toLowerCase() && l.topics && l.topics[0] === UNWRAPPED_TOPIC);
+  if (burned) {
     showMsg("unwrap-msg", "ok", "Burned " + amount + " wFIERC (BNB Smart Chain transaction " + hash + "). " +
       "The bridge lists your burn once it is final on BNB Smart Chain, and its operator then sends " + amount +
       " FIRC, less the FierCoin network fee, to " + dest.addr + " by hand. That can take hours rather than minutes. " +
       "Keep the transaction id in case you need to ask about it.");
+  } else if (receipt && receipt.status === "0x1") {
+    showMsg("unwrap-msg", "err", "Transaction " + hash + " went through without burning wFIERC on BNB Smart Chain " +
+      "(was MetaMask on another network?), so nothing was burned and nothing will be paid out.");
   } else if (receipt) {
     showMsg("unwrap-msg", "err", "The burn failed on BNB Smart Chain (transaction " + hash + "), so nothing was burned.");
   } else {
