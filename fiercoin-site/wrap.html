@@ -216,7 +216,7 @@ function drawQR(el, text) {
 const API  = "https://68-183-155-121.sslip.io";
 let   contractAddress = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0"; // deployed on BSC
 // The bridge's deposit address. The page shows it only with the exact amount of a wrap request, and
-// shows no other address, whatever a server says: if it is ever moved, change it here (both copies).
+// shows no other address, whatever a server says: if it is ever moved, change it here.
 const CUSTODIAN = "firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp";
 let   connectedWallet = "";
 
@@ -488,7 +488,7 @@ async function resumeWrap() {
 
 /* ── Unwrap ─────────────────────────────────────────────────────── */
 // The WFIRC contract this page burns on. A burn goes only to this contract, whatever a server says:
-// if it is ever moved, change it here (both copies of this page).
+// if it is ever moved, change it here.
 const WFIRC_CONTRACT = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0";
 const BSC_CHAIN_ID = "0x38";            // BNB Smart Chain, 56
 const BURN_SELECTOR = "7641e6f3";       // keccak256("burn(uint256,string)")[0:4]
