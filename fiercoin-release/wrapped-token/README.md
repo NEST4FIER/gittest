@@ -339,6 +339,14 @@ Browsers may use the two `POST` endpoints only from the website (`WRAP_ORIGINS`)
 
 The wrap page is `fiercoin-site/wrap.html`; `explorer/web/wrap.html` is the same file and must stay identical.
 
+**Unwrapping on the page.** The *Unwrap* tab connects MetaMask, switches it to BNB Smart Chain (adding the network, with BNB as its coin, if MetaMask doesn't have it), and shows the wallet's WFIRC. *Burn* calls `burn(amount, fiercoinAddr)` on the WFIRC contract written in the page (`WFIRC_CONTRACT`), never on one a server names: if `/api/wrap/custodian` names another contract, the tab refuses to burn and asks the user to tell you. Before MetaMask is asked, the page checks, and refuses with a reason:
+
+- the FierCoin address as the node does (bech32 or bech32m `firc1…` with its checksum and program length, or a Base58Check `F…`, `f…` or `3…` address), and sends it as the node writes it (lower case for `firc1…`). The custodian address is refused (a burn naming it only destroys WFIRC), and so are MWEB (`fircmweb1…`) addresses, whose payments the bridge can't check;
+- the amount: digits with at most 8 decimals, at least 0.1 (the bridge's default `MIN_UNWRAP_SATS`; if you change that setting, change `MIN_UNWRAP_SATS` in the page too), and no more than the wallet holds;
+- that MetaMask is on BNB Smart Chain at that moment, whatever it said when it connected.
+
+It then shows the amount and the address and asks the user to confirm, sends one burn at a time, and waits for the transaction's receipt: it says the burn failed if it failed, and otherwise that you send the FIRC, less the network fee, by hand once the burn is final, which can take hours.
+
 ### Setting it up
 
 The explorer and the bridge must use the same pending file, and only one explorer may have these settings: a second one (a test copy on another port, say) would pick amounts without seeing the first one's requests, so a payment could be matched to the wrong request, and with the same data folder it would overwrite the first one's requests. The explorer runs as the user `fiercoin` and the bridge as root, so keep the file in a folder that belongs to `fiercoin` rather than give `fiercoin` write access to `/opt/fiercoin-bridge`:
