@@ -1,6 +1,6 @@
-From 63b238a9a5886391d4ae2d5802702360eff7a3fa Mon Sep 17 00:00:00 2001
+From 64e08bdce08a0f591e20181b350a8705615778dd Mon Sep 17 00:00:00 2001
 From: NEST4FIER <21012730+NEST4FIER@users.noreply.github.com>
-Date: Sat, 12 Dec 2026 20:24:28 +0000
+Date: Sat, 12 Dec 2026 20:52:42 +0000
 Subject: [PATCH] feat: add FierCoin (FIRC)
 
 FierCoin is a fork of Litecoin Core v0.21.4 with its own chain: Scrypt
@@ -10,6 +10,9 @@ active, so the coin uses the plain BTCInterface.
 
 - basicswap/interface/firc: chain params, interface and prepare module.
 - Coins.FIRC = 22, wired into chainparams, basicswap and prepare.
+- The config segment sets override_feerate to the wallet's default
+  mintxfee.  FierCoin has little traffic, estimatesmartfee only has
+  data on some nodes and they would reject the other nodes' fee rates.
 - Leave coins without rate ids out of the background price fetch.  No
   price source lists FIRC, without this every fallback source is tried
   for it on each fetch and the fetch raises whenever one of them is rate
@@ -17,7 +20,9 @@ active, so the coin uses the plain BTCInterface.
 - UI: icons, coin-manager and notification entries.  The price chart
   refresh skips coins marked hasPriceSource: false.
 - Tests: test_coins harness support, extended/test_firc.py, unit tests
-  in test_other.py and firc entries in the CI workflows.
+  in test_other.py and firc entries in the CI workflows.  The harness
+  sets blocks_confirmed to 1, the default of 6 uses up the tests' 12
+  block coin A lock before the coin B lock is sent.
 
 Releases are built for Linux x86_64 and aarch64.  basicswap-prepare
 checks the archive hash against a clear-signed SHA256SUMS.asc.
@@ -45,8 +50,8 @@ Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
  .../extended/test_wallet_encryption.py        |   1 +
  tests/basicswap/test_other.py                 |  62 ++++
  tests/basicswap/test_persistent.py            |  23 ++
- tests/basicswap/util/harness.py               |  44 +++
- 21 files changed, 774 insertions(+), 5 deletions(-)
+ tests/basicswap/util/harness.py               |  47 +++
+ 21 files changed, 777 insertions(+), 5 deletions(-)
  create mode 100644 basicswap/interface/firc/__init__.py
  create mode 100644 basicswap/interface/firc/chainparams.py
  create mode 100644 basicswap/interface/firc/core.py
@@ -1336,7 +1341,7 @@ index 9e8446b4..5e227f34 100644
  
      def setUp(self):
 diff --git a/tests/basicswap/util/harness.py b/tests/basicswap/util/harness.py
-index 605fc24c..3383c84a 100644
+index 605fc24c..176757b4 100644
 --- a/tests/basicswap/util/harness.py
 +++ b/tests/basicswap/util/harness.py
 @@ -53,6 +53,10 @@ from tests.basicswap.extended.test_doge import (
@@ -1368,11 +1373,14 @@ index 605fc24c..3383c84a 100644
  
      testargs = [
          f'-datadir="{datadir_path}"',
-@@ -570,6 +578,42 @@ def run_prepare(
+@@ -570,6 +578,45 @@ def run_prepare(
              for opt in EXTRA_CONFIG_JSON.get(f"doge{node_id}", []):
                  fp.write(opt + "\n")
  
 +    if "fiercoin" in coins_array:
++        # The default, 6, uses up the tests' 12 block coin A lock before the
++        # coin B lock is sent.
++        settings["chainclients"]["fiercoin"]["blocks_confirmed"] = 1
 +        # Pruned nodes don't provide blocks
 +        config_filename = os.path.join(datadir_path, "fiercoin", "fiercoin.conf")
 +        with open(config_filename, "r") as fp:
