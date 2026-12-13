@@ -174,9 +174,9 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
   - SegWit and Taproot are active from the start, and MWEB is disabled.
 - **Miner.** Built-in CPU miner: the `setgenerate` / `getgenerate` RPCs and the `-gen`, `-genaddress` and `-genproclimit` options.
 - **Build fixes for GCC 13.** Missing `<limits>` includes (in `fs.cpp` and Qt) and the mingw TOUCHINPUT clash in Qt.
-- **Checkpoints** (`fiercoin-checkpoints.patch`, version 0.21.4.1):
-  - **Pinned blocks.** Blocks 1,000, 2,000, 3,000, 4,000 and 5,000 are pinned in `src/chainparams.cpp`.
-  - **Minimum chain work.** `nMinimumChainWork` is the work of the chain up to block 5,000. A new node won't download blocks from a chain with less work.
+- **Checkpoints** (`fiercoin-checkpoints.patch`, version 0.21.4.1; `fiercoin-pin5500.patch` adds block 5,500 in version 0.21.4.3):
+  - **Pinned blocks.** Blocks 1,000, 2,000, 3,000, 4,000, 5,000 and 5,500 are pinned in `src/chainparams.cpp`.
+  - **Minimum chain work.** `nMinimumChainWork` is the work of the chain up to the newest pinned block, 5,500. A new node won't download blocks from a chain with less work.
   - **The block at a checkpoint must be the pinned one.** Litecoin on its own only refuses forks from below the last checkpoint once the node already has it, so it doesn't protect a new node from peers that offer a different history. A small check in `ContextualCheckBlockHeader` (`src/validation.cpp`) refuses any other block at a checkpoint height ("checkpoint-mismatch").
   - **Unchanged.** `defaultAssumeValid` stays empty, so every signature is still checked: the chain is small.
   - **Turning them off.** `-checkpoints=0` turns both checks off, as before.
@@ -212,5 +212,6 @@ fiercoin-cli getchaintxstats 4000 $(fiercoin-cli getblockhash 6000)  # time, txc
 5. **Test before release:**
    - **Fresh sync.** A fresh node with the new values syncs the real chain from a node that has it. Watch for `"initialblockdownload": false` at the end.
    - **A fake block.** A different block at the new height is refused with "checkpoint-mismatch". Mine one locally on a copy of the chain: `invalidateblock`, then `generatetoaddress`. Then hand its header to the new node with `submitheader`.
+   - **The patch file.** Make it with `git diff`, never by hand, and check that all the patches apply to a fresh Litecoin v0.21.4 checkout with `git apply`, in the order at the top. A hand-edited patch can have wrong line counts: `git apply` then refuses it, and `patch` applies only part of it without an error.
    - **A fake side branch.** Run `tests/side-branch/run-all.sh` (its README says how). It checks that a node fed a heavier fake branch before it had a pinned block leaves it, in every order the blocks can arrive, and after a crash.
 6. **Tag the release.** Commit the release changes, then tag that commit with an annotated tag (for example `git tag -a v0.21.4.5 -m ...`). Building from that clean, tagged commit makes the version read exactly that, instead of `-unk`, `-dirty` or a commit hash.
