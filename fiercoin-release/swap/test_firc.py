@@ -163,6 +163,11 @@ class TestFIRC(BasicSwapTest):
             "blocks_confirmed": 1,
             "core_version_group": 20,
             "wallet_name": "bsx_wallet",
+            # Fixed fee rate, as in the default config.  Without it
+            # estimatesmartfee can briefly return the test nodes' fallbackfee
+            # (0.01) on node 0 after the wallet tests.  It is cached, and the
+            # other nodes then refuse to bid on node 0's offers.
+            "override_feerate": 0.0001,
         }
 
     @classmethod
