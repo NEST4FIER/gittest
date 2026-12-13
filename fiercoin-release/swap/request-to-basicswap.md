@@ -3,10 +3,7 @@
 Use this as the title and body of the pull request on
 https://github.com/basicswap/basicswap (from the `add-fiercoin` branch, or `basicswap-fiercoin.patch`).
 
-**Don't send it yet.** Two things come first (`README.md` has the steps):
-
-1. The release must be signed, so that `release/v0.21.4.4/SHA256SUMS.asc` exists. BasicSwap's automatic checks download the signed files and fail without it.
-2. After that, Claude runs the download check with the real signature and updates the "Testing" list below.
+**Before sending:** the signed file `release/v0.21.4.4/SHA256SUMS.asc` has to be on this repository's main branch, because BasicSwap's automatic checks download it from there. Ask Claude to run the final download check first.
 
 ---
 
@@ -47,7 +44,7 @@ The jobs `ci.yml` runs for this change, with Python 3.14:
 - `test_xmr`: [pending] passed. `test_batched_bids`: [pending] passed. `test_encrypted_xmr_reload`: [pending] passed.
 - `selenium`: [pending]. I ran the three scripts with headless Chrome instead of Firefox.
 - `test_coins (test_firc)`: [pending]. On Python 3.13: 5 passed and 2 skipped (`test_07` and `test_08` need an EVM coin) in two runs, and the same in one run with Bitcoin as coin A.
-- [pending, needs the signature] The `basicswap-prepare --preparebinonly --withcoins=fiercoin` step of that job. Until now the tests used a local copy of the release files, with `SKIP_GPG_VALIDATION=1`.
+- The `basicswap-prepare --preparebinonly --withcoins=fiercoin` step of that job downloads the release, finds its hash in the signed text and verifies the signature. [pending: one `test_coins.py` run on the files from that step, without `SKIP_GPG_VALIDATION`. The runs above used a local copy of the release files, with `SKIP_GPG_VALIDATION=1`.]
 
 With Python 3.13:
 - `extended/test_firc.py`: [pending] of 72. The skipped tests are `test_001_nested_segwit`, `test_013_descriptor_wallet` and `test_11_fee_validation`, and the file says why. I ran it in six `-k` parts, each in a fresh session, because one session takes over two hours and Particl's regtest blocks slow down after about 40 minutes.

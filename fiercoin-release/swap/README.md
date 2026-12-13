@@ -14,7 +14,7 @@ Swaps are *atomic*: both sides get paid, or both sides get their coins back. Nob
 | `request-to-basicswap.md` | The ready-to-send pull request text for the BasicSwap team. |
 | `basicswap-wallets.png` | A picture of FierCoin inside BasicSwap (Wallets page, test network). |
 | `fiercoin-releases.asc` | Your public signing key (safe to share). |
-| `release/v0.21.4.4/` | The FierCoin files BasicSwap downloads (for PCs and for Raspberry Pi), and the checksum list `SHA256SUMS`. The signature file `SHA256SUMS.asc` is added in step 1 below. |
+| `release/v0.21.4.4/` | The FierCoin files BasicSwap downloads (for PCs and for Raspberry Pi), the checksum list `SHA256SUMS`, and your signature on that list, `SHA256SUMS.asc`. |
 | `release/v0.21.4.3/` | The earlier files. Version 0.21.4.4 replaces them. |
 
 ## Why there is a new version (0.21.4.4)
@@ -31,11 +31,11 @@ Nothing about the coin's rules changed. A 0.21.4.4 node and a 0.21.4.3 node work
 
 ## How FierCoin gets into BasicSwap (3 steps)
 
-1. **Sign the FierCoin release.** *Not done yet. This is the next step, and only you can do it.*
+1. **Sign the FierCoin release.** *Done on December 13, 2026.*
    BasicSwap only installs wallets that are signed, so nobody can swap in a fake.
    - Signing key: **FierCoin Releases**, fingerprint `A788 AC66 A0EB A187 FF95 0AD7 9AA6 9F24 0069 FD32`.
-   - What to sign: the two lines in `release/v0.21.4.4/SHA256SUMS`. "How to sign a new release" below has the steps.
-   - The signed text goes into `release/v0.21.4.4/SHA256SUMS.asc`.
+   - What was signed: the two lines in `release/v0.21.4.4/SHA256SUMS`.
+   - The signed text is in `release/v0.21.4.4/SHA256SUMS.asc`. "How to sign a new release" below has the steps for next time.
 2. **Send FierCoin to BasicSwap.** BasicSwap's team reviews new coins as pull requests on https://github.com/basicswap/basicswap.
    1. On that page, click **Fork** (top right), then **Create fork**. This makes your own copy, `NEST4FIER/basicswap`.
    2. Tell Claude it's done. Claude uploads the ready branch `add-fiercoin` to your copy.
@@ -43,11 +43,11 @@ Nothing about the coin's rules changed. A 0.21.4.4 node and a 0.21.4.3 node work
    The pull request is public and shows your GitHub name. The BasicSwap team decides whether to add FierCoin.
 3. **Grow the network.** BasicSwap's team, and the people who trade, want to see a coin with several nodes and miners. More nodes = more trust.
 
-Do step 1 before step 2: BasicSwap's automatic checks download the signed files, so they fail until the signature is in place.
+Step 1 has to come before step 2: BasicSwap's automatic checks download the signed files from this repository's main branch, and they fail if the signature is not there.
 
 ## Try it yourself before it's official
 
-Once step 1 (the signature) is done, anyone can use FierCoin swaps with their own copy of BasicSwap:
+Anyone can use FierCoin swaps with their own copy of BasicSwap:
 
 ```
 git clone https://github.com/basicswap/basicswap.git
@@ -58,7 +58,6 @@ basicswap-prepare --withcoins=fiercoin
 ```
 
 The last line downloads FierCoin, checks your signature, and sets up a FierCoin wallet inside BasicSwap.
-Until the signature is there, that line stops with an error, because there is nothing to check the download against.
 FierCoin downloads are for Linux only (regular PCs and Raspberry Pi) for now. On Windows or a Mac that last line stops with a message saying so.
 
 If you already set FierCoin up in BasicSwap with an earlier copy of this kit: open `basicswap.json` in BasicSwap's data folder, add the line `"override_feerate": 0.0001,` inside the `"fiercoin"` part, and restart BasicSwap. The swap fee setting changed (see below), and two people can only swap when their apps use the same one.
@@ -96,7 +95,7 @@ Every automatic check BasicSwap would run on the FierCoin change was run here fi
 | BasicSwap's browser tests (the Settings, Offers and Wallets pages) | [pending] |
 | FierCoin ↔ Bitcoin swaps, the exact test BasicSwap runs for a new coin | 5 pass, 2 skipped (those two need an Ethereum-type coin). Run [pending] times: FierCoin → Bitcoin and Bitcoin → FierCoin |
 | The big FierCoin test (72 tests: swaps with Monero, Particl and Bitcoin in both directions, refunds when one side stops, cheating attempts, wallet features) | [pending] |
-| Download and signature check | Waiting for the signature (step 1) |
+| Download and signature check | Pass. BasicSwap downloaded version 0.21.4.4 from GitHub, found its checksum in your signed list, and confirmed the signature is from the FierCoin Releases key |
 
 Not tested: Windows and Mac. There are no FierCoin files for them in this kit yet.
 
