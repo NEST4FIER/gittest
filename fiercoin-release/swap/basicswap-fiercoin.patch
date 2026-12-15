@@ -1,4 +1,4 @@
-From 656cb7e88a619c5d9fd4493cdcc26dfced48cfc8 Mon Sep 17 00:00:00 2001
+From 06b9a3810da6d8de7ecfe1db78fa317456312520 Mon Sep 17 00:00:00 2001
 From: NEST4FIER <21012730+NEST4FIER@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 20:52:42 +0000
 Subject: [PATCH] feat: add FierCoin (FIRC)
@@ -15,6 +15,13 @@ active, so the coin uses the plain BTCInterface.
 - The config segment sets override_feerate to the wallet's default
   mintxfee.  FierCoin has little traffic, estimatesmartfee only has
   data on some nodes and they would reject the other nodes' fee rates.
+- FIRCInterface.getBlockchainInfo reports verificationprogress as 1.0
+  while the node is out of initial block download, at most one header
+  ahead and the median time of its last blocks is under 6 hours old.
+  The node estimates the value from the time since its newest block,
+  and on FierCoin's small chain it rounds below 1.000 once that block
+  is about a quarter of an hour old.  checkCoinsReady would then refuse
+  offers and bids.
 - Leave coins without rate ids out of the background price fetch.  No
   price source lists FIRC, without this every fallback source is tried
   for it on each fetch and the fetch raises whenever one of them is rate
@@ -30,7 +37,7 @@ active, so the coin uses the plain BTCInterface.
 Releases are built for Linux x86_64 and aarch64.  basicswap-prepare
 checks the archive hash against a clear-signed SHA256SUMS.asc.
 
-Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
 ---
  .github/workflows/ci.yml                      |   6 +
@@ -42,7 +49,7 @@ Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
  basicswap/interface/firc/__init__.py          |   0
  basicswap/interface/firc/chainparams.py       |  64 ++++
  basicswap/interface/firc/core.py              | 158 +++++++++
- basicswap/interface/firc/firc.py              |  20 ++
+ basicswap/interface/firc/firc.py              |  42 +++
  basicswap/pgp/keys/fiercoin_nest4fier.pgp     |  53 ++++
  basicswap/static/images/coins/FierCoin-20.png | Bin 0 -> 1293 bytes
  basicswap/static/images/coins/FierCoin.png    | Bin 0 -> 10779 bytes
@@ -51,10 +58,10 @@ Claude-Session: https://claude.ai/code/session_019CTfUDgLGww8jvwdJdBJLi
  .../static/js/pages/offers-pricechart.js      |   5 +-
  tests/basicswap/extended/test_firc.py         | 299 ++++++++++++++++++
  .../extended/test_wallet_encryption.py        |   1 +
- tests/basicswap/test_other.py                 |  62 ++++
+ tests/basicswap/test_other.py                 |  97 ++++++
  tests/basicswap/test_persistent.py            |  23 ++
  tests/basicswap/util/harness.py               |  48 +++
- 21 files changed, 780 insertions(+), 5 deletions(-)
+ 21 files changed, 837 insertions(+), 5 deletions(-)
  create mode 100644 basicswap/interface/firc/__init__.py
  create mode 100644 basicswap/interface/firc/chainparams.py
  create mode 100644 basicswap/interface/firc/core.py
@@ -474,18 +481,23 @@ index 00000000..51bf40af
 +)
 diff --git a/basicswap/interface/firc/firc.py b/basicswap/interface/firc/firc.py
 new file mode 100644
-index 00000000..5dbee718
+index 00000000..034f0130
 --- /dev/null
 +++ b/basicswap/interface/firc/firc.py
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,42 @@
 +# -*- coding: utf-8 -*-
 +
 +# Copyright (c) 2026 The Basicswap developers
 +# Distributed under the MIT software license, see the accompanying
 +# file LICENSE or http://www.opensource.org/licenses/mit-license.php.
 +
++import time
++
 +from basicswap.interface.btc.btc import BTCInterface
 +from basicswap.chainparams import Coins
++
++# A node that has seen no new block for longer than this doesn't count as synced.
++FIRC_MAX_QUIET_SECONDS = 6 * 60 * 60
 +
 +
 +class FIRCInterface(BTCInterface):
@@ -498,6 +510,23 @@ index 00000000..5dbee718
 +
 +    def max_money(self) -> int:
 +        return 84000000 * self.COIN()
++
++    def getBlockchainInfo(self):
++        rv = super().getBlockchainInfo()
++        # The node estimates verificationprogress from the time since its
++        # newest block and the chain's average transaction rate.  FierCoin's
++        # chain is small, so on mainnet the estimate rounds below 1.000 (see
++        # checkCoinsReady) once the newest block is about a quarter of an hour
++        # old, which is common.  Count the node as synced while it is out of
++        # initial block download, at most one header ahead, and the median
++        # time of its last blocks is recent.
++        if (
++            rv.get("initialblockdownload") is False
++            and rv.get("headers", 0) - rv.get("blocks", 0) <= 1
++            and time.time() - rv.get("mediantime", 0) < FIRC_MAX_QUIET_SECONDS
++        ):
++            rv["verificationprogress"] = 1.0
++        return rv
 diff --git a/basicswap/pgp/keys/fiercoin_nest4fier.pgp b/basicswap/pgp/keys/fiercoin_nest4fier.pgp
 new file mode 100644
 index 00000000..bfd0bcb2
@@ -1197,10 +1226,18 @@ index 8cfabcd2..b2929bfe 100644
  
      def test_coins_list(self):
 diff --git a/tests/basicswap/test_other.py b/tests/basicswap/test_other.py
-index 71406da6..3b45f77e 100644
+index 71406da6..1beaef12 100644
 --- a/tests/basicswap/test_other.py
 +++ b/tests/basicswap/test_other.py
-@@ -63,6 +63,7 @@ from basicswap.interface.bch.contrib.cashaddress import Address
+@@ -18,6 +18,7 @@ import secrets
+ import tarfile
+ import tempfile
+ import threading
++import time
+ import unittest
+ 
+ from coincurve.ed25519 import ed25519_get_pubkey
+@@ -63,6 +64,7 @@ from basicswap.interface.bch.contrib.cashaddress import Address
  from basicswap.interface.bch.contrib.script import OP_HASH256
  from basicswap.interface.dash.dash import DASHInterface
  from basicswap.interface.doge.doge import DOGEInterface
@@ -1208,7 +1245,7 @@ index 71406da6..3b45f77e 100644
  from basicswap.interface.firo.firo import FIROInterface
  from basicswap.interface.ltc.ltc import LTCInterface
  from basicswap.interface.part.part import PARTInterface
-@@ -1143,6 +1144,30 @@ class Test(unittest.TestCase):
+@@ -1143,6 +1145,64 @@ class Test(unittest.TestCase):
          nmc_taproot = segwit_addr.encode_segwit_address(nmc_hrp, 1, bytes(range(32)))
          assert ci_nmc.isValidAddress(nmc_taproot) is False
  
@@ -1236,10 +1273,44 @@ index 71406da6..3b45f77e 100644
 +
 +        assert ci.max_money() == 84000000 * ci.COIN()
 +
++    def test_firc_quiet_chain_counts_as_synced(self):
++        settings = {"rpcport": 0, "rpcauth": "none"}
++        settings.update(REQUIRED_SETTINGS)
++        ci = FIRCInterface(settings, "mainnet", swap_client=_FakeSwapClient())
++        now = int(time.time())
++
++        def progress(**changes):
++            # A mainnet node whose newest block is 20 minutes old.  Its own
++            # estimate, 8000 / (8000 + 1200 s * 0.0037 tx/s), rounds to 0.999,
++            # so checkCoinsReady would refuse FIRC offers and bids.
++            info = {
++                "blocks": 8000,
++                "headers": 8000,
++                "initialblockdownload": False,
++                "mediantime": now - 50 * 60,
++                "verificationprogress": 0.99945,
++            }
++            info.update(changes)
++
++            def fake_rpc(method, params=None):
++                assert method == "getblockchaininfo"
++                return dict(info)
++
++            ci.rpc = fake_rpc
++            return ci.getBlockchainInfo()["verificationprogress"]
++
++        assert progress() == 1.0
++        # The header of a new block arrives just before the block.
++        assert progress(headers=8001) == 1.0
++        # Behind the network, in initial block download, or no block for hours.
++        assert progress(headers=8002) == 0.99945
++        assert progress(initialblockdownload=True) == 0.99945
++        assert progress(mediantime=now - 7 * 60 * 60) == 0.99945
++
      def test_describe_tx_names_taproot_outputs(self):
          ci = self.ci_btc()
          hrp = ci.chainparams_network()["hrp"]
-@@ -1267,6 +1292,7 @@ class Test(unittest.TestCase):
+@@ -1267,6 +1327,7 @@ class Test(unittest.TestCase):
              BTCInterface,
              LTCInterface,
              NMCInterface,
@@ -1247,7 +1318,7 @@ index 71406da6..3b45f77e 100644
              PARTInterface,
              DOGEInterface,
              DASHInterface,
-@@ -3069,6 +3095,42 @@ class Test(unittest.TestCase):
+@@ -3069,6 +3130,42 @@ class Test(unittest.TestCase):
          assert sorted(key[0] for key in stub._price_cache) == [1, 8]
          assert stub.cursor.rates == [1, 8]
  
