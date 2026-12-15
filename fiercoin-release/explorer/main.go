@@ -370,6 +370,11 @@ func credentials(datadir, netdir string, conf map[string]string) (string, string
 	}
 	b, err := os.ReadFile(filepath.Join(datadir, netdir, ".cookie"))
 	if err != nil {
+		if conf["rpcpassword"] != "" {
+			// A node with a password makes no cookie, so the explorer needs the user name too.
+			return "", "", errors.New("fiercoin.conf has rpcpassword= but no rpcuser=, so FierCoin makes no login cookie: " +
+				"add rpcuser= next to it, or use rpcauth= instead of rpcpassword= (FierCoin then keeps the cookie)")
+		}
 		return "", "", errors.New("could not find FierCoin's login cookie - is the FierCoin wallet open?")
 	}
 	parts := strings.SplitN(strings.TrimSpace(string(b)), ":", 2)
@@ -715,6 +720,21 @@ func main() {
 	if p, err := strconv.Atoi(conf["rpcport"]); err == nil && !*regtest {
 		port = p
 	}
+
+	// The website opens first: while the explorer waits for its node and reads the blockchain,
+	// its pages are served and /api/ says what it is waiting for (gate.go).
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		fmt.Println("Could not start the website on", *listen, ":", err)
+		fmt.Println("(Another program may be using that port. Try: FierCoin-Explorer.exe -listen :8090)")
+		pause()
+		return
+	}
+	sub, _ := fs.Sub(webFiles, "web")
+	pages := http.FileServer(http.FS(sub))
+	site := newGate(pages)
+	go func() { log.Fatal(http.Serve(ln, site)) }()
+
 	rpc := &rpcClient{url: fmt.Sprintf("http://127.0.0.1:%d/", port), http: &http.Client{Timeout: 60 * time.Second}}
 	for {
 		user, pass, err := credentials(*datadir, netdir, conf)
@@ -724,12 +744,14 @@ func main() {
 				break
 			}
 		}
+		site.waiting("waiting for its FierCoin node: " + err.Error())
 		fmt.Println("Waiting for the FierCoin wallet:", err)
 		fmt.Println("(Make sure FierCoin is open. Trying again in 10 seconds...)")
 		time.Sleep(10 * time.Second)
 	}
 
 	ix := newIndex()
+	site.waiting("reading the blockchain")
 	fmt.Println("Reading the blockchain...")
 	if err := ix.sync(rpc); err != nil {
 		fmt.Println("Problem reading the blockchain:", err)
@@ -779,16 +801,9 @@ func main() {
 	} else {
 		mux.HandleFunc("/api/welcome", welcomeOff)
 	}
-	sub, _ := fs.Sub(webFiles, "web")
-	mux.Handle("/", http.FileServer(http.FS(sub)))
+	mux.Handle("/", pages)
+	site.open(mux)
 
-	ln, err := net.Listen("tcp", *listen)
-	if err != nil {
-		fmt.Println("Could not start the website on", *listen, ":", err)
-		fmt.Println("(Another program may be using that port. Try: FierCoin-Explorer.exe -listen :8090)")
-		pause()
-		return
-	}
 	_, portStr, _ := net.SplitHostPort(ln.Addr().String())
 	url := "http://localhost:" + portStr
 	fmt.Println()
@@ -803,5 +818,5 @@ func main() {
 	if !*noBrowser {
 		openBrowser(url)
 	}
-	log.Fatal(http.Serve(ln, mux))
+	select {} // the website runs until the explorer is stopped (if it fails, the explorer stops)
 }
