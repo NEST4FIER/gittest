@@ -55,6 +55,20 @@ jobs:
             done
           done
 
+      - name: The kit's programs are the signed release's, byte for byte
+        run: |
+          a=$(uname -m)   # x86_64 or aarch64: the same names as the kit's folders
+          v=$(fiercoin-release/home-node/bin/$a/fiercoind -version | head -1 | sed -n 's/^FierCoin Core version v//p')
+          r=fiercoin-release/swap/release/v$v
+          echo "The kit says version $v. Comparing it with $r."
+          command -v gpg >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq gnupg >/dev/null; }
+          gpg --batch --import fiercoin-release/swap/fiercoin-releases.asc
+          gpg --batch --verify "$r/SHA256SUMS.asc"   # only the FierCoin Releases key is in this keyring
+          (cd "$r" && sha256sum -c --ignore-missing SHA256SUMS.asc)
+          mkdir -p "$RUNNER_TEMP/release" && tar -xzf "$r/fiercoin-$v-$a-linux-gnu.tar.gz" -C "$RUNNER_TEMP/release" --strip-components=1
+          cmp "$RUNNER_TEMP/release/bin/fiercoind" fiercoin-release/home-node/bin/$a/fiercoind
+          cmp "$RUNNER_TEMP/release/bin/fiercoin-cli" fiercoin-release/home-node/bin/$a/fiercoin-cli
+
       - name: Run install.sh
         run: sudo env FIERCOIN_BASE="$KIT" bash fiercoin-release/home-node/install.sh | tee install1.log
 
