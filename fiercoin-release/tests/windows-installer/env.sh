@@ -1,14 +1,21 @@
 # FierCoin Windows installer tests: shared helpers, sourced by every script in this folder.
 #
 # You can set these first (see README.md):
-#   NODE  a released Linux fiercoind to test against (default: the home-node kit's, 0.21.4.3 today)
-#   CLI   a Linux fiercoin-cli                        (default: the home-node kit's)
+#   NODE  a released Linux fiercoind to test against (default: the signed 0.21.4.3 release's, the
+#         version the server and home nodes ran before 0.21.4.4; unpacked into $WORK the first time)
+#   CLI   a Linux fiercoin-cli                        (default: the same release's)
 #   WORK  a folder for the test data                  (default: ~/fiercoin-windows-installer-test)
 # The nodes use the ports 29810-29862 on 127.0.0.1. Nothing goes out to the internet.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:-$HOME/fiercoin-windows-installer-test}
-NODE=${NODE:-$HERE/../../home-node/bin/x86_64/fiercoind}
-CLI=${CLI:-$HERE/../../home-node/bin/x86_64/fiercoin-cli}
+OLD=$WORK/linux-0.21.4.3
+if [ -z "${NODE:-}" ] || [ -z "${CLI:-}" ]; then
+  [ -x "$OLD/bin/fiercoind" ] || { mkdir -p "$OLD" &&
+    tar -xzf "$HERE/../../swap/release/v0.21.4.3/fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz" -C "$OLD" --strip-components=1; } ||
+    { echo "Could not unpack the 0.21.4.3 release into $OLD (see README.md)."; exit 2; }
+fi
+NODE=${NODE:-$OLD/bin/fiercoind}
+CLI=${CLI:-$OLD/bin/fiercoin-cli}
 export WINEDEBUG=-all                        # keep Wine quiet
 export WINEDLLOVERRIDES="mscoree,mshtml="    # no pop-ups asking to install Mono or Gecko
 unset TMPDIR                                 # Ubuntu 24.04's Wine (9.0) crashes at start when TMPDIR is set

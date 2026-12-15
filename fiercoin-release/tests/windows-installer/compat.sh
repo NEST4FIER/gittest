@@ -4,7 +4,8 @@
 #   ./compat.sh NEW-INSTALLER.exe
 #
 # The Windows node from the installer runs with Wine, next to a released Linux node ($NODE in
-# env.sh: 0.21.4.3 today, the version the network runs).
+# env.sh: the signed 0.21.4.3 release by default, the version the server and home nodes ran
+# before 0.21.4.4).
 #   Part 1, on a private test network ("regtest"): the Linux node mines a chain, the Windows node
 #     syncs it, coins go both ways, and the Linux node accepts a block the Windows node mined.
 #   Part 2: each node opens a copy of the other one's wallet file and sees the same coins.
