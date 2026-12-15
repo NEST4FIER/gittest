@@ -12,10 +12,14 @@
 #   4. Help > About is opened from the menu, like a user would.
 # Pictures go to $WORK/window/pictures: old-main.png, new-main.png, new-menu.png, new-about.png.
 # Look at new-about.png: it must show the new version, the credit line and the right links.
-cd "$(dirname "$0")" && . ./env.sh
-OLD=${1:?usage: upgrade-window.sh OLD-INSTALLER.exe NEW-INSTALLER.exe NEW-VERSION}; NEW=${2:?}; NEWVER=${3:?}
+USAGE="usage: upgrade-window.sh OLD-INSTALLER.exe NEW-INSTALLER.exe NEW-VERSION"
+OLD=$(realpath -e -- "${1:?$USAGE}") || exit 2
+NEW=$(realpath -e -- "${2:?$USAGE}") || exit 2
+NEWVER=${3:?$USAGE}
+cd "$(dirname "$0")" && . ./env.sh || exit 2
+version_ok "$NEWVER" || exit 2
 need wine Xvfb xdotool openbox import
-T=$WORK/window
+T=${WORK:?}/window
 PICS=$T/pictures
 export WINEPREFIX=$T/wine
 rm -rf "$T"; mkdir -p "$PICS"
@@ -33,15 +37,17 @@ LOG=$CHOSEN/regtest/debug.log
 trap 'r stop >/dev/null 2>&1; sleep 3; wineserver -k >/dev/null 2>&1; kill $WMPID $XPID 2>/dev/null' EXIT
 wine wineboot -i >/dev/null 2>&1
 ROAMING=$(ls -d "$WINEPREFIX"/drive_c/users/*/AppData/Roaming 2>/dev/null | grep -v Public | head -1)
+[ -d "$ROAMING" ] || { fail "Wine did not make the user's folders (AppData\\Roaming): is Wine working?"; exit 1; }
+ver() { wine "$PF/daemon/fiercoind.exe" --version 2>/dev/null | head -1 | tr -d '\r'; }
 window() { (cd "$PF" && nohup wine ./fiercoin-qt.exe -regtest -server -rpcport=29862 -fallbackfee=0.0001 \
              -connect=0 -listen=0 -upnp=0 -dnsseed=0 -splash=0 >"$T/window.out" 2>&1 &); wait_rpc r; }
 main_window() { xdotool search --onlyvisible --name '^FierCoin Core( - .*)?$' 2>/dev/null | head -1; }
 titles() { xdotool search --onlyvisible --name '.' 2>/dev/null | while read -r id; do xdotool getwindowname "$id" 2>/dev/null; done | grep -v '^$' | sort -u | tr '\n' '|'; }
-close_window() {   # File > Exit (Ctrl+Q), like a user
+close_window() {   # File > Exit (Ctrl+Q), like a user. If the window doesn't close, it is stopped another way and this returns 1.
+  local before _; before=$(shutdowns "$LOG")
   xdotool windowactivate --sync "$(main_window)" 2>/dev/null; sleep 1
-  local before; before=$(grep -c 'Shutdown: done' "$LOG")
   xdotool key --clearmodifiers ctrl+q
-  for _ in $(seq 1 90); do [ "$(grep -c 'Shutdown: done' "$LOG")" -gt "$before" ] && { sleep 3; return 0; }; sleep 1; done
+  for _ in $(seq 1 90); do [ "$(shutdowns "$LOG")" -gt "$before" ] && { sleep 3; return 0; }; sleep 1; done
   stop_node "$LOG" r; return 1
 }
 installer_entries() {   # what the installer wrote in the Windows registry
@@ -54,16 +60,21 @@ start_menu() { (cd "$ROAMING/Microsoft/Windows/Start Menu/Programs" 2>/dev/null 
 echo "== 1. Old version: install, and remember a data folder the user chose =="
 wine "$OLD" /S >/dev/null 2>&1; sleep 2
 installed_ok "$PF" && pass "the old installer put the wallet in C:\\Program Files\\FierCoin" || { fail "old install: the programs are missing"; exit 1; }
+OLDVER=$(ver)
+check_older "$OLDVER" "$NEWVER"
 mkdir -p "$CHOSEN"
 wine reg add 'HKCU\Software\FierCoin\FierCoin-Qt' /v strDataDir /t REG_SZ /d 'C:\MyFierCoinData' /f >/dev/null 2>&1
 installer_entries >"$T/registry-old.txt"; start_menu >"$T/start-menu-old.txt"
+[ -s "$T/registry-old.txt" ] && pass "read the old installer's entries in the Windows registry ($(wc -l <"$T/registry-old.txt") lines)" \
+  || fail "found no entries of the old installer in the Windows registry"
+[ -s "$T/start-menu-old.txt" ] && pass "the old installer made Start menu entries ($(tr '\n' ';' <"$T/start-menu-old.txt"))" \
+  || fail "the old installer made no Start menu entries"
 
 echo; echo "== 2. Old wallet window: make a wallet with coins =="
 window || { fail "the old wallet window did not start"; echo "      windows on screen: $(titles)"; exit 1; }
 for _ in $(seq 1 60); do [ -n "$(main_window)" ] && break; sleep 1; done
-grep -q 'FierCoin Core version v' "$LOG" 2>/dev/null \
-  && pass "the old window used the chosen folder ($(grep -o 'FierCoin Core version v[0-9.a-z-]*' "$LOG" | tail -1))" \
-  || fail "the old window did not use the chosen folder"
+is "the node in the old window is the old version" "$(running_version r)" "$OLDNUM"
+is "the old window used the chosen folder (newest start line in its log)" "$(grep -o 'FierCoin Core version v[0-9.a-z-]*' "$LOG" 2>/dev/null | tail -1)" "$OLDVER"
 r -named createwallet wallet_name=savings load_on_startup=true >/dev/null
 ADDR=$(r getnewaddress)
 r generatetoaddress 101 "$ADDR" >/dev/null
@@ -76,7 +87,7 @@ close_window && pass "the old window closed cleanly" || fail "the old window did
 
 echo; echo "== 3. Install the new version over it =="
 wine "$NEW" /S >/dev/null 2>&1; sleep 2
-is "the installed program now says" "$(wine "$PF/daemon/fiercoind.exe" --version 2>/dev/null | head -1 | tr -d '\r')" "FierCoin Core version v$NEWVER"
+is "the installed program now says" "$(ver)" "FierCoin Core version v$NEWVER"
 installer_entries >"$T/registry-new.txt"; start_menu >"$T/start-menu-new.txt"
 echo "      what changed in the Windows registry (< old, > new):"
 diff "$T/registry-old.txt" "$T/registry-new.txt" | grep '^[<>]' | sed 's/^/        /'
@@ -90,6 +101,7 @@ echo; echo "== 4. New wallet window on the old data =="
 window || { fail "the new wallet window did not start"; echo "      windows on screen: $(titles)"; exit 1; }
 for _ in $(seq 1 60); do [ -n "$(main_window)" ] && break; sleep 1; done
 echo "      windows on screen: $(titles)"
+is "the node in the new window is the new version" "$(running_version r)" "$NEWVER"
 [ -n "$(main_window)" ] && pass "the new wallet window is on screen" || fail "the new wallet window did not appear"
 titles | grep -qi 'welcome' && fail "the new window showed the first-run Welcome screen (it lost its settings)" || pass "no first-run Welcome screen"
 is "the new window found the chosen folder by itself (newest start line in its log)" "$(grep -o 'FierCoin Core version v[0-9.a-z-]*' "$LOG" | tail -1)" "FierCoin Core version v$NEWVER"
