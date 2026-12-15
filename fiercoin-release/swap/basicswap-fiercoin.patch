@@ -1,4 +1,4 @@
-From 06b9a3810da6d8de7ecfe1db78fa317456312520 Mon Sep 17 00:00:00 2001
+From 6589f86a8d4fe9ba1b30a584cbfff3f661acb0d8 Mon Sep 17 00:00:00 2001
 From: NEST4FIER <21012730+NEST4FIER@users.noreply.github.com>
 Date: Sat, 12 Dec 2026 20:52:42 +0000
 Subject: [PATCH] feat: add FierCoin (FIRC)
@@ -25,7 +25,8 @@ active, so the coin uses the plain BTCInterface.
 - Leave coins without rate ids out of the background price fetch.  No
   price source lists FIRC, without this every fallback source is tried
   for it on each fetch and the fetch raises whenever one of them is rate
-  limited or fails.
+  limited or fails with something other than an HTTP error status, such
+  as a timeout.
 - UI: icons, coin-manager and notification entries.  The price chart
   refresh skips coins marked hasPriceSource: false.
 - Tests: test_coins harness support, extended/test_firc.py, unit tests

@@ -53,13 +53,13 @@ Step 1 has to come before step 2: BasicSwap's automatic checks download the sign
 
 You can try FierCoin swaps now with your own copy of BasicSwap. Until BasicSwap adds FierCoin, you can only swap with people who set it up the same way.
 
-This needs 64-bit Linux with Python 3.11 or newer, for example Ubuntu 24.04 or Debian 12 on a regular PC. To check, type `python3 --version`. On older systems such as Ubuntu 22.04, the `pip3` line stops with an error. A Raspberry Pi with the 64-bit Raspberry Pi OS (Bookworm or newer) should work too, but it has not been tested on a real Pi yet. On Windows or a Mac the setup stops with a message saying there is no FierCoin download for it.
+This needs 64-bit Linux with Python 3.11 or newer, for example Ubuntu 24.04 or Debian 12 on a regular PC. To check, open a terminal (on Ubuntu, press Ctrl+Alt+T) and type `python3 --version`. On older systems such as Ubuntu 22.04, the `pip3` line stops with an error. A Raspberry Pi with the 64-bit Raspberry Pi OS (Bookworm or newer) should work too, but it has not been tested on a real Pi yet. On Windows or a Mac the setup stops with a message saying there is no FierCoin download for it.
 
-The patch fits BasicSwap version 0.19.6. These are BasicSwap's own install steps for Ubuntu, with FierCoin in place of Monero. They set up FierCoin and Particl (BasicSwap always includes Particl), so at first you can swap FIRC for Particl. To swap with Bitcoin or Monero too, stop BasicSwap and add that coin with the "Add a coin" steps in BasicSwap's guide (`doc/install.md`).
+The patch fits BasicSwap version 0.19.6. These are BasicSwap's own install steps for Ubuntu, with FierCoin in place of Monero. They set up FierCoin and Particl (BasicSwap always includes Particl), so at first you can swap FIRC for Particl. To swap with Bitcoin or Monero too, stop BasicSwap and add that coin with the "Add a coin" steps in BasicSwap's guide (the file `doc/install.md` in the `coinswaps/basicswap` folder). Type them in the same window, or in a new window after the first two lines under "To start it again" below.
 
 Before you start, download the patch: open `basicswap-fiercoin.patch` in this folder on GitHub and click the **Download raw file** button (the arrow pointing down, top right). It goes to your Downloads folder.
 
-Then type these lines into a terminal, one line at a time:
+Read the notes under the box first. Then type these lines into a terminal, one line at a time:
 
 ```
 sudo apt-get update
@@ -91,12 +91,24 @@ basicswap-run --datadir=$SWAP_DATADIR
   basicswap-run --datadir=$SWAP_DATADIR
   ```
 
-If you already set FierCoin up in BasicSwap with an earlier copy of this kit, change two settings by hand. Stop BasicSwap first. Then open BasicSwap's data folder. With the old steps it is `.basicswap` in your home folder. It is hidden: press Ctrl+H in the file manager to see it.
+If you already set FierCoin up in BasicSwap with an earlier copy of this kit, change two settings by hand and install the new patch. Stop BasicSwap first. Then open BasicSwap's data folder. With the old steps it is `.basicswap` in your home folder. It is hidden: press Ctrl+H in the file manager to see it.
 
 1. Open `basicswap.json` and find the line `"fiercoin": {`. Look at the lines after it, up to the next `}`. If one of them is an `"override_feerate"` line, leave the file as it is. If not, add the line `"override_feerate": 0.0001,` directly under `"fiercoin": {`.
 2. If there is a `fiercoin` folder with a `fiercoin.conf` file in it, open that file and add the line `upnp=0` at the end.
 
-Then start BasicSwap again. The first change makes your swap fee match everyone else's: two people can only swap when their apps use the same one. The second stops FierCoin from opening a port on your router. The fixes to BasicSwap's own code (see "What the testing and the review caught" below) come with the new patch: put it on a fresh copy of BasicSwap 0.19.6 and install that the same way as the first time.
+3. Install the new patch. It has all the code fixes, including the quiet-network fix (see "What the testing and the review caught" below). If an older `basicswap-fiercoin.patch` is still in your Downloads folder, delete it, then download the new one as described above. Open a terminal set up the same way as the first time (if you used a Python venv then, turn it on again first), and type these lines one at a time:
+
+   ```
+   git clone https://github.com/basicswap/basicswap.git basicswap-new
+   cd basicswap-new
+   git checkout v0.19.6
+   git apply ~/Downloads/basicswap-fiercoin.patch
+   pip3 install -r requirements.txt --require-hashes && pip3 install .
+   ```
+
+   Don't run `basicswap-prepare` again: your wallets and settings stay where they are.
+
+Then start BasicSwap again the way you did before. With the old steps that is `basicswap-run`, with no `--datadir`. The start lines above are only for the new `coinswaps` folder. Step 1 makes your swap fee match everyone else's: two people can only swap when their apps use the same one. Step 2 stops FierCoin from opening a port on your router.
 
 ## Settings used for FierCoin
 
@@ -105,8 +117,8 @@ Then start BasicSwap again. The first change makes your swap fee match everyone 
 | Ticker | FIRC |
 | Coin ID in BasicSwap | 22 |
 | Address start | `F…` (classic) or `firc1…` (bech32) |
-| Block time | 2.5 minutes |
-| Confirmations before a swap moves on | 6 (about 15 minutes) |
+| Block time | 2.5 minutes planned. So far blocks have come about every 4.5 to 6 minutes on average |
+| Confirmations before a swap moves on | 6 (about 15 minutes at the planned block time, about half an hour at the speed so far) |
 | Swap types | Secret-hash (HTLC) and adaptor-signature |
 | SegWit and Taproot | On |
 | MWEB | Off (never active on FierCoin) |
@@ -137,14 +149,14 @@ Every automatic check BasicSwap runs on a change like this one was run here firs
 | Download and signature check | Pass. BasicSwap downloaded version 0.21.4.4 from this repository's main branch, found its checksum in your signed list, and confirmed the signature is from the FierCoin Releases key |
 | Setting up FierCoin on the real network (the `basicswap-prepare` line from "Try it yourself") | Pass. It downloaded FierCoin, checked your signature, created the FierCoin wallet, and FierCoin's settings file has the router setting off. The install lines before it were not run as written, and BasicSwap was not started on the real network |
 
-The quiet-network fix (below) came last. After it, the code style check, the quick tests, the FierCoin → Bitcoin test and the real-network setup were run again, and they passed. The other checks don't use FierCoin. The big FierCoin test runs on a private test network, where the fix changes nothing.
+The quiet-network fix (below) came last. After it, the code style check, the quick tests, the FierCoin → Bitcoin test (with the download and signature check) and the real-network setup were run again, and they passed. The setup test, the Bitcoin and Monero swap tests and the browser tests don't use FierCoin. The big FierCoin test and the Bitcoin → FierCoin run use a private test network, where the fix changes nothing.
 
 Not tested: Windows and Mac (there are no FierCoin files for them in this kit yet), and the Raspberry Pi files inside BasicSwap. The Raspberry Pi programs were only started in an emulator.
 
 **What the testing and the review caught, and what was done about it:**
 
 - *Two apps could refuse to swap with each other* ("fee rate too high"). Fixed with the one fixed fee described above.
-- *FierCoin offers could have failed on a quiet network.* Before every offer or bid, BasicSwap asks the FierCoin program whether it is up to date. The program guesses from how long ago the newest block came, and FierCoin's chain is still small, so after about a quarter of an hour without a block it would say it was still catching up. BasicSwap would then refuse to make offers or bids until the next block. Now BasicSwap counts FierCoin as up to date while it is not behind the network and a block came in the last few hours. This was found by reading the code, not in a test run, and a new automatic test checks the fix.
+- *FierCoin offers could have failed on a quiet network.* Before every offer or bid, BasicSwap asks the FierCoin program whether it is up to date. The program guesses from how long ago the newest block came, and FierCoin's chain is still small, so after about a quarter of an hour without a block it would say it was still catching up. BasicSwap would then refuse to make offers or bids until the next block. Now BasicSwap counts FierCoin as up to date while the FierCoin program knows of no block it is still missing (apart from one that is on its way) and most of its last 11 blocks came in the last 6 hours. After more than 6 hours without any block, that only holds again once 6 new blocks have come; until then it works as before. A FierCoin program that has lost all its connections can't know it is missing blocks, so it still counts as up to date until roughly five and a half hours after its newest block. This was found by reading the code, not in a test run, and a new automatic test checks the fix.
 - *One of BasicSwap's shared tests failed by chance, about 1 run in 4.* The test gives a swap only a short time, and waiting for 6 confirmations used almost all of it. In the tests FierCoin now waits for 1 confirmation. For real swaps it stays at 6.
 - *FierCoin's private test network used Litecoin's port numbers.* Fixed in version 0.21.4.4 (see above).
 - *FierCoin would have asked your router to open a port.* The FierCoin programs do that by themselves, which is right for a home node. People who install a swap app don't expect it, so inside BasicSwap it is now switched off. Your home-node kit still does it.
