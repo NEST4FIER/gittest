@@ -60,6 +60,8 @@ git clone --depth 1 --branch 7.1.3 https://github.com/fmtlib/fmt fmt-src
 git -C fmt-src archive --format=tar --prefix=fmt-7.1.3/ HEAD | gzip -n > depends/sources/7.1.3.tar.gz
 ```
 
+**Before it goes on the website**, run the tests in `tests/windows-installer/` (their README says how). They check every program for the exact version, the credit and the links, and test the new wallet with the nodes and wallets people use today. Then put it in `fiercoin-site/download/` as `FierCoin-Setup-Windows.exe` in a pull request: the check `Test FierCoin Windows wallet` installs it on real Windows over the published one and syncs the live chain.
+
 ## Linux (daemon only)
 
 ```sh

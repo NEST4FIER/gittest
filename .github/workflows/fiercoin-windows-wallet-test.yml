@@ -1,0 +1,206 @@
+# Tests the Windows wallet installer (fiercoin-site/download/FierCoin-Setup-Windows.exe) before
+# it is published.
+#   1. On Linux: every download matches SHA256SUMS.txt, and check-installer.py finds the right
+#      version text, the credit line and the right links in every program of the installer, and
+#      none of the old links.
+#   2. On real Windows machines (GitHub's Windows Server 2022 and 2025, which run the same
+#      programs as Windows 10 and 11): installs the installer that is published today (taken
+#      from the branch this pull request goes into) and makes a wallet with it. Installs this
+#      branch's installer over it.
+#      Checks that the wallet is still there and that the programs say the right things. Lets the
+#      node sync the live chain from the real FierCoin network, which also shows that the new
+#      wallet works with the nodes that run today. Then uninstalls, and checks that the wallet
+#      file is left alone.
+# The node never mines here and takes no incoming connections. No secrets, no outside input.
+name: Test FierCoin Windows wallet
+
+on:
+  pull_request:
+    paths:
+      - "fiercoin-site/download/FierCoin-Setup-Windows.exe"
+      - "fiercoin-site/download/SHA256SUMS.txt"
+      - "fiercoin-release/tests/windows-installer/**"
+      - ".github/workflows/fiercoin-windows-wallet-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WALLET_VERSION: "0.21.4.4" # the version the installer must be
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  files:
+    name: Files in the installer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install 7z
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq p7zip-full >/dev/null
+
+      - name: Every download matches SHA256SUMS.txt
+        run: cd fiercoin-site/download && sha256sum -c SHA256SUMS.txt
+
+      - name: Version text, credit line and links in every program
+        run: |
+          python3 fiercoin-release/tests/windows-installer/check-installer.py \
+            fiercoin-site/download/FierCoin-Setup-Windows.exe "$WALLET_VERSION" --no-run
+
+      - name: The guide names the same PC wallet version
+        run: |
+          grep -F "$WALLET_VERSION (the PC wallet)" fiercoin-release/FierCoin-Guide.txt
+          grep -F "$WALLET_VERSION (the PC wallet)" fiercoin-site/download/FierCoin-Guide.txt
+
+  windows:
+    name: Install, upgrade and sync on ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the installer that is published today
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE"
+          git show "$BASE:fiercoin-site/download/FierCoin-Setup-Windows.exe" > "$RUNNER_TEMP/published-setup.exe"
+          sha256sum "$RUNNER_TEMP/published-setup.exe" fiercoin-site/download/FierCoin-Setup-Windows.exe
+
+      - name: Install the published version
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\published-setup.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer ended with exit code $($p.ExitCode)" }
+          if (-not (Test-Path 'C:\Program Files\FierCoin\daemon\fiercoind.exe')) { throw 'The installer put no programs in place' }
+
+      - name: Make a wallet with the published version
+        if: github.event_name == 'pull_request'
+        run: |
+          DIR="/c/Program Files/FierCoin"
+          fail() { echo "FAIL: $*"; exit 1; }
+          cli() { local out; out=$("$DIR/daemon/fiercoin-cli.exe" "$@") || return 1; printf '%s\n' "${out//$'\r'/}"; }
+          out=$("$DIR/daemon/fiercoind.exe" --version); echo "published version: ${out%%$'\r'*}"
+          # No connections: making a wallet doesn't need the network.
+          "$DIR/daemon/fiercoind.exe" -connect=0 -listen=0 -upnp=0 -dnsseed=0 -printtoconsole=0 &
+          for _ in $(seq 1 120); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
+          cli getblockcount >/dev/null || fail "the published version did not start"
+          cli -named createwallet wallet_name=main load_on_startup=true
+          cli getnewaddress >"$RUNNER_TEMP/address.txt"
+          cli getwalletinfo | grep hdseedid >"$RUNNER_TEMP/seed.txt"
+          echo "wallet 'main' made; address $(cat "$RUNNER_TEMP/address.txt")"
+          cli stop
+          wait
+
+      - name: Install this branch's installer over it
+        shell: pwsh
+        run: |
+          $installer = (Resolve-Path 'fiercoin-site\download\FierCoin-Setup-Windows.exe').Path
+          $p = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The installer ended with exit code $($p.ExitCode)" }
+          if (-not (Test-Path 'C:\Program Files\FierCoin\daemon\fiercoind.exe')) { throw 'The installer put no programs in place' }
+
+      - name: The programs say the right version, credit and links
+        run: |
+          DIR="/c/Program Files/FierCoin"
+          fail() { echo "FAIL: $*"; exit 1; }
+          out=$("$DIR/daemon/fiercoind.exe" --version | tr -d '\r'); echo "$out"
+          [ "$(head -1 <<<"$out")" = "FierCoin Core version v$WALLET_VERSION" ] || fail "fiercoind.exe: the version line is wrong"
+          grep -qF 'The FierCoin Core and Litecoin Core developers' <<<"$out" || fail "the credit line does not name the Litecoin Core developers"
+          grep -qF '<https://nest4fier.github.io/gittest/fiercoin/>' <<<"$out" || fail "the website link is missing"
+          grep -qF '<https://github.com/NEST4FIER/gittest/tree/HEAD/fiercoin-release>' <<<"$out" || fail "the source code link is missing"
+          if grep -qiE 'fiercoin\.org|fiercoin-project' <<<"$out"; then fail "an old link is back"; fi
+          out=$("$DIR/daemon/fiercoin-cli.exe" --version | tr -d '\r')
+          [ "$(head -1 <<<"$out")" = "FierCoin Core RPC client version v$WALLET_VERSION" ] || fail "fiercoin-cli.exe: the version line is wrong"
+          grep -qF 'The Litecoin Core developers' "$DIR/COPYING.txt" || fail "the license does not name the Litecoin Core developers"
+
+      - name: Windows shows the right file details and the right entry in its list of apps
+        shell: pwsh
+        run: |
+          foreach ($f in 'fiercoin-qt.exe', 'daemon\fiercoind.exe', 'daemon\fiercoin-cli.exe', 'daemon\fiercoin-tx.exe', 'daemon\fiercoin-wallet.exe') {
+            $v = (Get-Item "C:\Program Files\FierCoin\$f").VersionInfo
+            "{0}: version {1}, {2}" -f $f, $v.ProductVersion, $v.LegalCopyright
+            if ($v.ProductVersion -ne $env:WALLET_VERSION) { throw "$f says version $($v.ProductVersion)" }
+            if ($v.LegalCopyright -notmatch 'FierCoin Core and Litecoin Core developers') { throw "$f does not credit the Litecoin Core developers" }
+          }
+          $apps = Get-ItemProperty 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FierCoin Core (64-bit)'
+          "List of apps: {0}, version {1}, {2}" -f $apps.DisplayName, $apps.DisplayVersion, $apps.URLInfoAbout
+          if ($apps.DisplayVersion -ne $env:WALLET_VERSION) { throw "The list of apps says version $($apps.DisplayVersion)" }
+          if ($apps.URLInfoAbout -ne 'https://nest4fier.github.io/gittest/fiercoin/') { throw "The list of apps links to $($apps.URLInfoAbout)" }
+
+      - name: The old wallet opens, and the node syncs the live chain from the real network
+        run: |
+          DIR="/c/Program Files/FierCoin"
+          fail() { echo "FAIL: $*"; exit 1; }
+          cli() { local out; out=$("$DIR/daemon/fiercoin-cli.exe" "$@") || return 1; printf '%s\n' "${out//$'\r'/}"; }
+          # A test machine: no incoming connections and no UPnP. The node finds the network by itself.
+          "$DIR/daemon/fiercoind.exe" -listen=0 -upnp=0 -printtoconsole=0 &
+          for _ in $(seq 1 120); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
+          cli getblockcount >/dev/null || fail "the node did not start"
+          if [ -f "$RUNNER_TEMP/address.txt" ]; then
+            [ "$(cli listwallets | tr -d ' \n[]')" = '"main"' ] || fail "the wallet made by the published version did not open by itself"
+            info=$(cli getaddressinfo "$(cat "$RUNNER_TEMP/address.txt")")
+            grep -q '"ismine": true' <<<"$info" || fail "the old address is not the wallet's own any more"
+            [ "$(cli getwalletinfo | grep hdseedid)" = "$(cat "$RUNNER_TEMP/seed.txt")" ] || fail "the wallet seed changed"
+            echo "the wallet made by the published version opened by itself, with the same seed"
+          else
+            cli -named createwallet wallet_name=main load_on_startup=true
+          fi
+          addr=$(cli getnewaddress); echo "new address: $addr"
+          case "$addr" in firc1*) ;; *) fail "unexpected address format: $addr" ;; esac
+          info=$(cli getgenerate)
+          grep -q '"generating": false' <<<"$info" || fail "the node is mining"
+          for _ in $(seq 1 180); do
+            n=$(cli getblockcount) || fail "the node stopped answering"
+            peers=$(cli getconnectioncount)
+            echo "blocks: $n, connected to: $peers"
+            [ "$n" -gt 5500 ] && break
+            sleep 5
+          done
+          if [ "$n" -le 5500 ] && [ "$peers" = 0 ]; then
+            fail "no FierCoin node could be reached from here (is the seed node 68.183.155.121:29333 running?). This says nothing about the installer."
+          fi
+          [ "$n" -gt 5500 ] || fail "connected to $peers node(s), but the chain did not sync"
+          [ "$(cli getblockhash 5000)" = d2b5156481532e868d93fa64484e5ac59d976b5cd1926fe06cee0545d0b85835 ] || fail "block 5,000 is not the pinned one"
+          [ "$(cli getblockhash 5500)" = 5fb10ac74ec498359b2bec2dbc7870ea4b22e65b8a69ecb88a5085131ea4a86f ] || fail "block 5,500 is not the pinned one"
+          for _ in $(seq 1 60); do
+            info=$(cli getblockchaininfo)
+            grep -q '"initialblockdownload": false' <<<"$info" && break
+            sleep 5
+          done
+          grep -q '"initialblockdownload": false' <<<"$info" || fail "the node still counts as syncing"
+          echo "synced to block $(cli getblockcount). The nodes it talks to:"
+          info=$(cli getpeerinfo)
+          grep -E '"addr"|"subver"' <<<"$info" || true
+          # Two fake block headers, mined locally for the home-node tests and never broadcast: a
+          # different block 1,000 (a pinned height) and a fork at 4,500 (below the last pin).
+          out=$(cli submitheader 000000204b1e35c16ee3f345d69e098a2ccc1d7e7c2b8b007af8c9b6aaddbdde6d6644ccbcdb4605d92e7f29b92e3a63a65a2cb3cd63e70100670e6f984c32ba6f47bef143c5136bffff0f1e3e420200 2>&1 || true); echo "$out"; grep -q checkpoint-mismatch <<<"$out" || fail "a fake block 1,000 was not refused"
+          out=$(cli submitheader 00000020125edcea67203dc0333c77aaef342d02c75838615e875cc6da4706c092c9a918659cf456f8f507a8c0f8c597daf8b254dfbb77697b970bcf905df52ca3ca818668c5136bffff0f1e49910300 2>&1 || true); echo "$out"; grep -q bad-fork-prior-to-checkpoint <<<"$out" || fail "a fake fork at 4,500 was not refused"
+          cli stop
+          wait
+
+      - name: Uninstalling removes the programs and leaves the wallet alone
+        shell: pwsh
+        run: |
+          Start-Process -FilePath 'C:\Program Files\FierCoin\uninstall.exe' -ArgumentList '/S' -Wait
+          # The uninstaller finishes from a temporary copy of itself: wait until the programs are gone.
+          for ($i = 0; $i -lt 60 -and (Test-Path 'C:\Program Files\FierCoin\fiercoin-qt.exe'); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path 'C:\Program Files\FierCoin\fiercoin-qt.exe') { throw 'The uninstaller left the wallet program behind' }
+          if (Test-Path 'C:\Program Files\FierCoin\daemon') { throw 'The uninstaller left the daemon folder behind' }
+          if (Test-Path 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FierCoin Core (64-bit)') { throw 'FierCoin is still in the list of apps' }
+          $wallet = "$env:APPDATA\FierCoin\wallets\main\wallet.dat"
+          if (-not (Test-Path $wallet)) { throw "The wallet file is gone: $wallet" }
+          "The programs are gone. The wallet file is still there: $wallet"

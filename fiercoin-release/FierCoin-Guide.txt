@@ -2,7 +2,7 @@
   FierCoin (FIRC) - Your Guide
   FIER stands for "Freedom Is Everyone's Right"
   "Regaining our democracy in the USA"
-  Guide for FierCoin 0.21.4.3. Updated December 2026.
+  Guide for FierCoin 0.21.4.4. Updated December 2026.
 =====================================================
 
 WHAT FIERCOIN IS
@@ -420,8 +420,8 @@ HONEST WARNINGS
 TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
-FierCoin version:    0.21.4.3 (the server and home nodes)
-                     0.21.4.2 (the PC wallet)
+FierCoin version:    0.21.4.4 (the PC wallet)
+                     0.21.4.3 (the server and home nodes)
                      0.21.4.1 (the Android app)
 Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000, 5,000 and (since 0.21.4.3) 5,500
                      are pinned: no other block is accepted at those heights, and a node
