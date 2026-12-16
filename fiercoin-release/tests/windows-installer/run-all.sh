@@ -11,7 +11,7 @@ NEW=$(realpath -e -- "${2:?$USAGE}") || exit 2
 NEWVER=${3:?$USAGE}
 cd "$(dirname "$0")" && . ./env.sh || exit 2
 version_ok "$NEWVER" || exit 2
-mkdir -p "${WORK:?}"
+mkdir -p "${WORK:?}" || exit 2
 echo "old installer: $OLD"
 echo "new installer: $NEW ($(sha256sum "$NEW" | cut -d' ' -f1))"
 failed=0

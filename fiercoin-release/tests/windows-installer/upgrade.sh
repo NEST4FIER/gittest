@@ -15,10 +15,11 @@ NEWVER=${3:?$USAGE}
 cd "$(dirname "$0")" && . ./env.sh || exit 2
 version_ok "$NEWVER" || exit 2
 need wine
+need_linux CLI
 T=${WORK:?}/upgrade
 export WINEPREFIX=$T/wine
 unset DISPLAY
-rm -rf "$T"; mkdir -p "$T"
+fresh_dir "$T"
 trap 'wineserver -k >/dev/null 2>&1' EXIT
 wine wineboot -i >/dev/null 2>&1
 ROAMING=$(ls -d "$WINEPREFIX"/drive_c/users/*/AppData/Roaming 2>/dev/null | grep -v Public | head -1)
@@ -27,12 +28,19 @@ PF="$WINEPREFIX/drive_c/Program Files/FierCoin"
 DATA=$ROAMING/FierCoin
 APPS='HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FierCoin Core (64-bit)'   # the entry in Windows' list of apps
 reg() { wine reg query "$APPS" /v "$1" 2>/dev/null | tr -d '\r' | awk -v k="$1" '$1==k {sub(/^[ \t]*[^ \t]+[ \t]+REG_[A-Z_]+[ \t]+/, ""); print}'; }
-apps_entry() { wine reg query "$APPS" >/dev/null 2>&1; echo $?; }   # 0: the entry is there, 1: it is gone
+# apps_entry: 0 if the entry is there, 1 if it is gone. reg also ends with 1 when it could not run
+# at all, so it must first read a key that every Wine setup has.
+apps_entry() {
+  wine reg query 'HKCU\Software\Wine' >/dev/null 2>&1 || { echo "Wine's reg does not work"; return; }
+  wine reg query "$APPS" >/dev/null 2>&1; echo $?
+}
 ver() { wine "$PF/daemon/fiercoind.exe" --version 2>/dev/null | head -1 | tr -d '\r'; }
 node() { (cd "$T" && nohup wine "$PF/daemon/fiercoind.exe" "$@" -dnsseed=0 -upnp=0 -listen=0 -connect=0 -printtoconsole=0 >"$T/node.out" 2>&1 &); }
 m() { "$CLI" -datadir="$DATA" -rpcport=29851 "$@"; }            # the real network's settings, no connections
 r() { "$CLI" -regtest -datadir="$DATA" -rpcport=29852 "$@"; }   # a private test network
 has_wallet() { [ -f "$DATA/wallets/main/wallet.dat" ] || [ -f "$DATA/main/wallet.dat" ]; }
+# snapshot: every file in the data folder (wallets, chain, settings) with its checksum.
+snapshot() { (cd "$DATA" 2>/dev/null && find . -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum); }
 trap 'm stop >/dev/null 2>&1; r stop >/dev/null 2>&1; sleep 3; wineserver -k >/dev/null 2>&1' EXIT
 
 echo "== 1. Install the old version =="
@@ -107,15 +115,23 @@ wine "$NEW" /S >/dev/null 2>&1; sleep 2
 is "the new version is installed again" "$(ver)" "FierCoin Core version v$NEWVER"
 
 echo; echo "== 6. Uninstall =="
+snapshot >"$T/data-before-uninstall.txt"
 wine "$PF/uninstall.exe" /S >/dev/null 2>&1
-# The uninstaller finishes from a copy of itself: wait until the programs and the list entry are gone.
-for _ in $(seq 1 60); do
-  [ ! -e "$PF/fiercoin-qt.exe" ] && [ ! -e "$PF/daemon" ] && [ "$(apps_entry)" = 1 ] && break
-  sleep 1
-done
+# The uninstaller hands its work to a copy of itself (Un.exe) and returns at once. wineserver -w
+# waits until every Wine program here has ended, so the checks below see all the copy did.
+timeout 120 wineserver -w 2>/dev/null || fail "the uninstaller was still running after 2 minutes"
+snapshot >"$T/data-after-uninstall.txt"
 [ ! -e "$PF/fiercoin-qt.exe" ] && [ ! -e "$PF/daemon" ] && pass "the uninstaller removed the programs" || fail "programs are still there after uninstalling"
 rc=$(apps_entry)
-[ "$rc" = 1 ] && pass "the entry in Windows' list of apps is gone" || fail "the entry in Windows' list of apps is still there (reg query: exit code $rc)"
-has_wallet && pass "uninstalling left the wallet and the data folder alone" || fail "the uninstaller removed the wallet!"
+[ "$rc" = 1 ] && pass "the entry in Windows' list of apps is gone" || fail "the entry in Windows' list of apps is still there (reg query: $rc)"
+if ! has_wallet; then
+  fail "the uninstaller removed the wallet!"
+elif [ ! -s "$T/data-before-uninstall.txt" ]; then
+  fail "could not list the data folder before uninstalling"
+elif cmp -s "$T/data-before-uninstall.txt" "$T/data-after-uninstall.txt"; then
+  pass "uninstalling left the wallet and the data folder alone ($(wc -l <"$T/data-before-uninstall.txt") files, none changed)"
+else
+  fail "the uninstaller changed the data folder ($(diff "$T/data-before-uninstall.txt" "$T/data-after-uninstall.txt" | grep -c '^[<>]') line(s) differ: compare $T/data-before-uninstall.txt and $T/data-after-uninstall.txt)"
+fi
 
 finish upgrade

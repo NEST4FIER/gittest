@@ -19,10 +19,11 @@ NEWVER=${3:?$USAGE}
 cd "$(dirname "$0")" && . ./env.sh || exit 2
 version_ok "$NEWVER" || exit 2
 need wine Xvfb xdotool openbox import
+need_linux CLI
 T=${WORK:?}/window
 PICS=$T/pictures
 export WINEPREFIX=$T/wine
-rm -rf "$T"; mkdir -p "$PICS"
+fresh_dir "$T"; mkdir -p "$PICS"
 for n in $(seq 95 140); do [ -e /tmp/.X11-unix/X$n ] || break; done   # a free screen number
 Xvfb :$n -screen 0 1180x760x24 -nolisten tcp >/dev/null 2>&1 &
 XPID=$!
@@ -93,17 +94,25 @@ echo "      what changed in the Windows registry (< old, > new):"
 diff "$T/registry-old.txt" "$T/registry-new.txt" | grep '^[<>]' | sed 's/^/        /'
 is "registry: the installer wrote the same number of entries" "$(wc -l <"$T/registry-new.txt")" "$(wc -l <"$T/registry-old.txt")"
 CHANGED=$(diff "$T/registry-old.txt" "$T/registry-new.txt" | grep '^>' | awk '{print $2}' | sort | tr '\n' ' ')
-case "$CHANGED" in ""|"DisplayVersion "|"DisplayVersion URLInfoAbout "|"URLInfoAbout ") pass "registry: nothing changed but the version and the link";; *) fail "registry: other entries changed: $CHANGED";; esac
+# The version must change (the old installer is older). The link may change too: it did after 0.21.4.2.
+case "$CHANGED" in
+  "DisplayVersion "|"DisplayVersion URLInfoAbout ") pass "registry: nothing changed but the version and the link (${CHANGED% })";;
+  *) fail "registry: the version must change, and nothing but the version and the link (changed: '${CHANGED% }')";;
+esac
+is "registry: the version in Windows' list of apps" "$(awk '$1=="DisplayVersion" {print $3}' "$T/registry-new.txt")" "$NEWVER"
 cmp -s "$T/start-menu-old.txt" "$T/start-menu-new.txt" && pass "the Start menu entries are the same ($(tr '\n' ';' <"$T/start-menu-new.txt"))" \
   || { fail "the Start menu entries changed"; diff "$T/start-menu-old.txt" "$T/start-menu-new.txt"; }
 
 echo; echo "== 4. New wallet window on the old data =="
 window || { fail "the new wallet window did not start"; echo "      windows on screen: $(titles)"; exit 1; }
 for _ in $(seq 1 60); do [ -n "$(main_window)" ] && break; sleep 1; done
-echo "      windows on screen: $(titles)"
+TITLES=$(titles)
+echo "      windows on screen: $TITLES"
 is "the node in the new window is the new version" "$(running_version r)" "$NEWVER"
 [ -n "$(main_window)" ] && pass "the new wallet window is on screen" || fail "the new wallet window did not appear"
-titles | grep -qi 'welcome' && fail "the new window showed the first-run Welcome screen (it lost its settings)" || pass "no first-run Welcome screen"
+if [ -z "$TITLES" ]; then fail "could not read the titles of the windows on screen"
+elif grep -qi 'welcome' <<<"$TITLES"; then fail "the new window showed the first-run Welcome screen (it lost its settings)"
+else pass "no first-run Welcome screen"; fi
 is "the new window found the chosen folder by itself (newest start line in its log)" "$(grep -o 'FierCoin Core version v[0-9.a-z-]*' "$LOG" | tail -1)" "FierCoin Core version v$NEWVER"
 [ ! -e "$ROAMING/FierCoin" ] && pass "no second data folder was made in the default place" || fail "a data folder appeared in the default place: $(ls "$ROAMING/FierCoin")"
 is "the wallet 'savings' opened by itself" "$(r listwallets | tr -d ' \n[]')" '"savings"'
