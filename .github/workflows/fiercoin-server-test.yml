@@ -58,7 +58,8 @@ jobs:
           sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
           test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
           grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
-          curl -fsS http://127.0.0.1:8080/api/welcome | tee /dev/stderr | grep '"enabled":true' >/dev/null
+          w=; for _ in $(seq 1 30); do w=$(curl -fsS http://127.0.0.1:8080/api/welcome) && break; sleep 2; done   # the Explorer answers 503 until it's ready
+          echo "$w" >&2; grep '"enabled":true' <<<"$w" >/dev/null
           grep -E 'Welcome coins: +25 FIRC for each new wallet' install1.log
           grep -E 'send FIRC to: [a-z0-9]{20,}' install1.log
           grep -F 'Keeping blocks coming: off' install1.log
@@ -172,7 +173,8 @@ jobs:
           test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
           grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
           sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
-          curl -fsS http://127.0.0.1:8080/api/welcome | grep '"enabled":true' >/dev/null
+          w=; for _ in $(seq 1 30); do w=$(curl -fsS http://127.0.0.1:8080/api/welcome) && break; sleep 2; done   # the Explorer answers 503 until it's ready
+          grep '"enabled":true' <<<"$w" >/dev/null
 
   # The owner already set up Tor's control port: leave it alone, don't add a second one.
   tor-customised:
@@ -246,4 +248,5 @@ jobs:
           echo "seed before: $a  after: $b"; test "$a" = "$b"
           a=$(cat "$RUNNER_TEMP/topup.txt"); b=$(grep -Eo 'send FIRC to: [a-z0-9]+' install-new.log)
           echo "top-up address before: $a  after: $b"; test "$a" = "$b"
-          curl -fsS http://127.0.0.1:8080/api/welcome | grep '"enabled":true' >/dev/null
+          w=; for _ in $(seq 1 30); do w=$(curl -fsS http://127.0.0.1:8080/api/welcome) && break; sleep 2; done   # the Explorer answers 503 until it's ready
+          grep '"enabled":true' <<<"$w" >/dev/null
