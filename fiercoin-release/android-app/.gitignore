@@ -1,0 +1,9 @@
+# What build.sh leaves behind: tested apps go into next/ by hand, with their checksums.
+/build/
+/FierCoin.apk
+/FierCoin-unsigned.apk
+# The signing key and its password must never be committed: keep them on the owner's computer.
+*.keystore
+*.jks
+*.pass
+*password*

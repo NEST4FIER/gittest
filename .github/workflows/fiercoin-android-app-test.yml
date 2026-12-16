@@ -1,0 +1,151 @@
+# Tests the FierCoin Android app before it is published.
+#   1. Every download matches its checksums (fiercoin-site/download/SHA256SUMS.txt and
+#      fiercoin-release/android-app/next/SHA256SUMS).
+#   2. The new app waiting in android-app/next/ (the signed one once the owner has signed it, else
+#      the unsigned one): check-apk.py reads every file in it for the right app ID, version, credit,
+#      links and licenses, and no old link. Its node runs as on a phone (QEMU, Android's own system
+#      files, the app's own options): compat.sh next to a 0.21.4.3 node, upgrade.sh on a wallet made
+#      by the published app (the one on the branch this pull request goes into).
+#   3. live.sh: the same node syncs the live chain from the real FierCoin network.
+#   4. If this pull request changes the published app (fiercoin-site/download/FierCoin-Android.apk),
+#      it must be the tested, signed app from next/, and the guide must name its version.
+# The node never mines on the real network here and takes no incoming connections. No secrets.
+name: Test FierCoin Android app
+
+on:
+  pull_request:
+    paths:
+      - "fiercoin-site/download/FierCoin-Android.apk"
+      - "fiercoin-site/download/SHA256SUMS.txt"
+      - "fiercoin-release/android-app/**"
+      - "fiercoin-release/tests/android-app/**"
+      - ".github/workflows/fiercoin-android-app-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  APP_VERSION: "0.21.4.4" # the version the app's node must be
+  TESTS: fiercoin-release/tests/android-app
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  app:
+    name: Files, compatibility and upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq qemu-user-static e2fsprogs unzip >/dev/null
+          qemu-aarch64-static --version | head -1
+
+      - name: Every download matches its checksums
+        run: |
+          (cd fiercoin-site/download && sha256sum -c SHA256SUMS.txt)
+          (cd fiercoin-release/android-app/next && sha256sum -c SHA256SUMS)
+
+      - name: Choose the apps to test
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # The app people have today: the published one on the branch this pull request goes into.
+          if [ -n "$BASE" ]; then
+            git fetch --quiet --depth=1 origin "$BASE"
+            git show "$BASE:fiercoin-site/download/FierCoin-Android.apk" > "$RUNNER_TEMP/published.apk"
+          else
+            cp fiercoin-site/download/FierCoin-Android.apk "$RUNNER_TEMP/published.apk"
+          fi
+          # The new app: the signed one in next/ once the owner has signed it, else the unsigned one.
+          NEW=fiercoin-release/android-app/next/FierCoin-Android-$APP_VERSION.apk
+          SIGNED=--signed
+          if [ ! -f "$NEW" ]; then NEW=fiercoin-release/android-app/next/FierCoin-Android-$APP_VERSION-unsigned.apk; SIGNED=; fi
+          [ -f "$NEW" ] || { echo "No app for version $APP_VERSION in fiercoin-release/android-app/next/"; exit 1; }
+          sha256sum "$RUNNER_TEMP/published.apk" "$NEW"
+          # Once the new app is the published one, there is nothing older to update from.
+          if cmp -s "$RUNNER_TEMP/published.apk" "$NEW"; then SAME=1; echo "The app in next/ is already the published one."; else SAME=; fi
+          { echo "NEW=$NEW"; echo "SIGNED=$SIGNED"; echo "SAME=$SAME"; } >> "$GITHUB_ENV"
+
+      - name: Keep Android's system image between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/fiercoin-android-app-test/downloads
+          key: android-9-arm64-system-image-${{ hashFiles('fiercoin-release/tests/android-app/setup.sh') }}
+
+      - name: Get Android's own system files (setup.sh)
+        run: $TESTS/setup.sh
+
+      - name: Version, credit, links, licenses and signature, in every file of the app
+        run: |
+          OLDER=(); [ -n "$SAME" ] || OLDER=(--older-than "$RUNNER_TEMP/published.apk")
+          python3 $TESTS/check-apk.py "$NEW" "$APP_VERSION" "${OLDER[@]}" $SIGNED
+
+      - name: Its node works with the 0.21.4.3 nodes on the network
+        run: $TESTS/compat.sh "$NEW"
+
+      - name: It updates the published app and keeps the wallet
+        if: env.SAME == ''
+        run: $TESTS/upgrade.sh "$RUNNER_TEMP/published.apk" "$NEW"
+
+      - name: If the published app changes, it is the tested, signed one
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- fiercoin-site/download/FierCoin-Android.apk; then
+            echo "This pull request doesn't change the published app."
+            exit 0
+          fi
+          SIGNED_APP=fiercoin-release/android-app/next/FierCoin-Android-$APP_VERSION.apk
+          [ -f "$SIGNED_APP" ] || { echo "FAIL: the published app changes, but there is no signed $SIGNED_APP"; exit 1; }
+          cmp fiercoin-site/download/FierCoin-Android.apk "$SIGNED_APP" || { echo "FAIL: the published app is not the tested, signed app from next/"; exit 1; }
+          grep -F "$APP_VERSION (the Android app)" fiercoin-release/FierCoin-Guide.txt
+          grep -F "$APP_VERSION (the Android app)" fiercoin-site/download/FierCoin-Guide.txt
+          echo "The published app is the tested app from next/, signed with FierCoin's certificate (checked above)."
+
+      - name: The node's own log, if something failed
+        if: failure()
+        run: |
+          for f in ~/fiercoin-android-app-test/*/*/output.txt ~/fiercoin-android-app-test/*/*/debug.log ~/fiercoin-android-app-test/*/*/*/debug.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -n 60 "$f"; echo "::endgroup::"
+          done
+
+  live:
+    name: Its node syncs the live chain from the real network
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU
+        run: |
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq qemu-user-static e2fsprogs unzip >/dev/null
+
+      - name: Keep Android's system image between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/fiercoin-android-app-test/downloads
+          key: android-9-arm64-system-image-${{ hashFiles('fiercoin-release/tests/android-app/setup.sh') }}
+
+      - name: Get Android's own system files (setup.sh)
+        run: $TESTS/setup.sh
+
+      - name: Sync the live chain, as a phone does
+        run: |
+          NEW=fiercoin-release/android-app/next/FierCoin-Android-$APP_VERSION.apk
+          [ -f "$NEW" ] || NEW=fiercoin-release/android-app/next/FierCoin-Android-$APP_VERSION-unsigned.apk
+          $TESTS/live.sh "$NEW"
+
+      - name: The node's own log, if something failed
+        if: failure()
+        run: |
+          tail -n 80 ~/fiercoin-android-app-test/live/data/debug.log 2>/dev/null || true
