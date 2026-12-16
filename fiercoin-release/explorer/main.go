@@ -371,9 +371,9 @@ func credentials(datadir, netdir string, conf map[string]string) (string, string
 	b, err := os.ReadFile(filepath.Join(datadir, netdir, ".cookie"))
 	if err != nil {
 		if conf["rpcpassword"] != "" {
-			// A node with a password makes no cookie, so the explorer needs the user name too.
-			return "", "", errors.New("fiercoin.conf has rpcpassword= but no rpcuser=, so FierCoin makes no login cookie: " +
-				"add rpcuser= next to it, or use rpcauth= instead of rpcpassword= (FierCoin then keeps the cookie)")
+			// A node with a password and no rpcuser= makes no cookie and takes the password with an
+			// empty user name, as fiercoin-cli sends it.
+			return "", conf["rpcpassword"], nil
 		}
 		return "", "", errors.New("could not find FierCoin's login cookie - is the FierCoin wallet open?")
 	}
