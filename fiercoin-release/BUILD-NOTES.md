@@ -74,6 +74,12 @@ Then check the list with `cd fiercoin-site/download && sha256sum -c SHA256SUMS.t
 
 If the check `Test FierCoin Windows wallet` fails with "no FierCoin node could be reached from here", GitHub's machine couldn't reach the seed node. That says nothing about the installer: run the check again once the seed node answers.
 
+## Android app (cross-compiled on Ubuntu 24.04)
+
+`android-app/README.md` has the commands. Build the node from the same tagged commit, and apply `depends-libfmt-android.patch` to a copy of `depends` outside the source, so the node says exactly `v0.21.4.4`. Keep the app ID (`org.fiercoin.wallet`) and sign with the same key as the published app, or phones can't update it and keep their wallet. `UNSIGNED=1 ./build.sh` and `sign.sh` let the key's owner sign on their own computer.
+
+**Before it goes on the website**, run the tests in `tests/android-app/` (their README says how). They check every file in the app for the exact version, the credit, the links and the licenses, and run the app's node next to the nodes people use today and on a wallet made by the published app. The new app waits in `android-app/next/` until it has been tried on one phone. The pull request check `Test FierCoin Android app` runs the same tests and syncs the live chain.
+
 ## Linux (daemon only)
 
 ```sh
