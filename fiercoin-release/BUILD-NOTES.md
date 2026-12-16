@@ -11,6 +11,7 @@ FierCoin is Litecoin Core v0.21.4 plus eight patches, applied in this order:
 7. `fiercoin-attribution.patch` changes no rules, only what the programs say about themselves, and makes this version 0.21.4.4.
    - **Credit.** The copyright line now names the Litecoin Core developers next to FierCoin's, and 34 Litecoin source files get their original copyright line back (the renaming in the first patch had changed them).
    - **Links.** The website, bug report and source code links now point to the project's real pages. Before, they pointed to `fiercoin.org` and `github.com/fiercoin-project`, which the project doesn't own.
+   - **The wallet window's "organization domain"** (`QAPP_ORG_DOMAIN`) becomes `nest4fier.github.io` too. Only a Mac wallet would use it, to name its settings file, and there is none. On Windows the wallet keeps its settings in the registry under `HKCU\Software\FierCoin\FierCoin-Qt`, which doesn't change, so an upgraded wallet keeps them.
 8. `fiercoin-regtest-ports.patch` gives the private test network (regtest) its own port numbers: 29444 (P2P), 29443 (RPC) and 29445 (incoming Tor). Before, they were Litecoin's (19444, 19443 and 19444), so a FierCoin test network and a Litecoin test network on one computer could block each other. The real network is not changed. It is also part of version 0.21.4.4.
 
 ```sh
@@ -61,6 +62,23 @@ git -C fmt-src archive --format=tar --prefix=fmt-7.1.3/ HEAD | gzip -n > depends
 ```
 
 **Before it goes on the website**, run the tests in `tests/windows-installer/` (their README says how). They check every program for the exact version, the credit and the links, and test the new wallet with the nodes and wallets people use today. Then put it in `fiercoin-site/download/` as `FierCoin-Setup-Windows.exe` in a pull request: the check `Test FierCoin Windows wallet` installs it on real Windows over the published one and syncs the live chain.
+
+In that same pull request, for every new version:
+
+1. `fiercoin-site/download/SHA256SUMS.txt`: replace the installer's line with the output of `sha256sum FierCoin-Setup-Windows.exe` (run it in that folder).
+2. `.github/workflows/fiercoin-windows-wallet-test.yml`: set `WALLET_VERSION` to the new version. The check fails until it matches.
+3. The guide: in `FierCoin-Guide.txt` (here), change the version at the top ("Guide for FierCoin …") and on the line "FierCoin version: … (the PC wallet)". Copy the file over `fiercoin-site/download/FierCoin-Guide.txt` and replace that file's line in `SHA256SUMS.txt`. Then rebuild the printable guide (`printable-guide/README.md` says how: it also writes the website's PDF and its line in `SHA256SUMS.txt`).
+4. `fiercoin-site/index.html`: if the installer's size changed, change the size shown next to the download.
+
+Then check the list with `cd fiercoin-site/download && sha256sum -c SHA256SUMS.txt`: every line must say `OK`.
+
+If the check `Test FierCoin Windows wallet` fails with "no FierCoin node could be reached from here", GitHub's machine couldn't reach the seed node. That says nothing about the installer: run the check again once the seed node answers.
+
+## Android app (cross-compiled on Ubuntu 24.04)
+
+`android-app/README.md` has the commands. Build the node from the same tagged commit, and apply `depends-libfmt-android.patch` to a copy of `depends` outside the source, so the node says exactly `v0.21.4.4`. Keep the app ID (`org.fiercoin.wallet`) and sign with the same key as the published app, or phones can't update it and keep their wallet. `UNSIGNED=1 ./build.sh` and `sign.sh` let the key's owner sign on their own computer.
+
+**Before it goes on the website**, run the tests in `tests/android-app/` (their README says how). They check every file in the app for the exact version, the credit, the links and the licenses, and run the app's node next to the nodes people use today and on a wallet made by the published app. The new app waits in `android-app/next/` until it has been tried on one phone. The pull request check `Test FierCoin Android app` runs the same tests and syncs the live chain.
 
 ## Linux (daemon only)
 

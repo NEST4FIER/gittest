@@ -9,7 +9,8 @@
 #      branch's installer over it.
 #      Checks that the wallet is still there and that the programs say the right things. Lets the
 #      node sync the live chain from the real FierCoin network, which also shows that the new
-#      wallet works with the nodes that run today. Then uninstalls, and checks that the wallet
+#      wallet works with the nodes that run today. Starts the wallet window program
+#      (fiercoin-qt.exe) on a private test network. Then uninstalls, and checks that the wallet
 #      file is left alone.
 # The node never mines here and takes no incoming connections. No secrets, no outside input.
 name: Test FierCoin Windows wallet
@@ -94,6 +95,9 @@ jobs:
           fail() { echo "FAIL: $*"; exit 1; }
           cli() { local out; out=$("$DIR/daemon/fiercoin-cli.exe" "$@") || return 1; printf '%s\n' "${out//$'\r'/}"; }
           out=$("$DIR/daemon/fiercoind.exe" --version); echo "published version: ${out%%$'\r'*}"
+          if [ "${out%%$'\r'*}" = "FierCoin Core version v$WALLET_VERSION" ]; then
+            echo "(The published installer is already $WALLET_VERSION: this run installs over the same version, it is not an upgrade.)"
+          fi
           # No connections: making a wallet doesn't need the network.
           "$DIR/daemon/fiercoind.exe" -connect=0 -listen=0 -upnp=0 -dnsseed=0 -printtoconsole=0 &
           for _ in $(seq 1 120); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
@@ -192,15 +196,35 @@ jobs:
           cli stop
           wait
 
+      - name: The wallet window program starts on real Windows
+        run: |
+          DIR="/c/Program Files/FierCoin"
+          fail() { echo "FAIL: $*"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/qt-regtest"; D=$(cygpath -w "$RUNNER_TEMP/qt-regtest")
+          cli() { local out; out=$("$DIR/daemon/fiercoin-cli.exe" -regtest "-datadir=$D" -rpcport=29899 "$@") || return 1; printf '%s\n' "${out//$'\r'/}"; }
+          # A private test network in a folder of its own: the window then starts without asking anything.
+          "$DIR/fiercoin-qt.exe" -regtest "-datadir=$D" -server -rpcport=29899 -splash=0 -connect=0 -listen=0 -upnp=0 -dnsseed=0 &
+          for _ in $(seq 1 120); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
+          info=$(cli getnetworkinfo) || fail "the wallet window program did not start (its node did not answer)"
+          grep -F '"subversion"' <<<"$info" || true   # shows it in the log
+          grep -qF "\"subversion\": \"/FierCoinCore:$WALLET_VERSION/\"" <<<"$info" || fail "the wallet window's node is not version $WALLET_VERSION"
+          cli stop
+          wait
+
       - name: Uninstalling removes the programs and leaves the wallet alone
         shell: pwsh
         run: |
           Start-Process -FilePath 'C:\Program Files\FierCoin\uninstall.exe' -ArgumentList '/S' -Wait
-          # The uninstaller finishes from a temporary copy of itself: wait until the programs are gone.
-          for ($i = 0; $i -lt 60 -and (Test-Path 'C:\Program Files\FierCoin\fiercoin-qt.exe'); $i++) { Start-Sleep -Seconds 1 }
+          # The uninstaller finishes from a temporary copy of itself: wait until the programs, the
+          # daemon folder and the entry in the list of apps are all gone.
+          $apps = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FierCoin Core (64-bit)'
+          for ($i = 0; $i -lt 60; $i++) {
+            if (-not (Test-Path 'C:\Program Files\FierCoin\fiercoin-qt.exe') -and -not (Test-Path 'C:\Program Files\FierCoin\daemon') -and -not (Test-Path $apps)) { break }
+            Start-Sleep -Seconds 1
+          }
           if (Test-Path 'C:\Program Files\FierCoin\fiercoin-qt.exe') { throw 'The uninstaller left the wallet program behind' }
           if (Test-Path 'C:\Program Files\FierCoin\daemon') { throw 'The uninstaller left the daemon folder behind' }
-          if (Test-Path 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FierCoin Core (64-bit)') { throw 'FierCoin is still in the list of apps' }
+          if (Test-Path $apps) { throw 'FierCoin is still in the list of apps' }
           $wallet = "$env:APPDATA\FierCoin\wallets\main\wallet.dat"
           if (-not (Test-Path $wallet)) { throw "The wallet file is gone: $wallet" }
           "The programs are gone. The wallet file is still there: $wallet"

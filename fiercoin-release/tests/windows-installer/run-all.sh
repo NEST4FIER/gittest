@@ -5,9 +5,13 @@
 #
 # OLD-INSTALLER.exe is the one people have installed today (fiercoin-site/download on the website's
 # branch). The logs go to $WORK (default: ~/fiercoin-windows-installer-test).
-cd "$(dirname "$0")" && . ./env.sh
-OLD=$(realpath "${1:?usage: run-all.sh OLD-INSTALLER.exe NEW-INSTALLER.exe NEW-VERSION}"); NEW=$(realpath "${2:?}"); NEWVER=${3:?}
-mkdir -p "$WORK"
+USAGE="usage: run-all.sh OLD-INSTALLER.exe NEW-INSTALLER.exe NEW-VERSION"
+OLD=$(realpath -e -- "${1:?$USAGE}") || exit 2
+NEW=$(realpath -e -- "${2:?$USAGE}") || exit 2
+NEWVER=${3:?$USAGE}
+cd "$(dirname "$0")" && . ./env.sh || exit 2
+version_ok "$NEWVER" || exit 2
+mkdir -p "${WORK:?}"
 echo "old installer: $OLD"
 echo "new installer: $NEW ($(sha256sum "$NEW" | cut -d' ' -f1))"
 failed=0
