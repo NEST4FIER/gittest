@@ -114,6 +114,22 @@ Help others connect: leave your PC wallet running.
   routers allow it). You don't need to "port forward" or change any router settings.
 
 
+UPDATING THE WINDOWS WALLET
+---------------------------
+When a new version comes out, install it over the old one. You don't need to uninstall
+first: your wallet, coins and settings stay as they are.
+1. Back up first: File > Backup Wallet. Save the backup to a USB stick.
+   (Have more than one wallet? Choose each one at the top and back it up too.)
+2. Close FierCoin: File > Exit. Wait until its window is gone.
+3. Download the new "FierCoin-Setup-Windows.exe" from the website and run it. If an old copy
+   is still in your Downloads folder, the new one may be called "FierCoin-Setup-Windows (1).exe":
+   run the newest one. If Windows warns you, click "More info", then "Run anyway".
+4. Click Next until it finishes.
+5. If it says "Error opening file for writing", FierCoin is still open. Close it and
+   click "Retry". Never click "Ignore".
+6. Open FierCoin. Help > About FierCoin Core shows the new version.
+
+
 ON AN ANDROID PHONE
 -------------------
 1. On your phone, download "FierCoin-Android.apk" from the FierCoin website and open it.
