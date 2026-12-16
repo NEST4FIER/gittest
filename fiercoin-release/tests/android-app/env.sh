@@ -10,14 +10,14 @@
 # The nodes use the ports 29870-29899 on 127.0.0.1. Nothing goes out to the internet, except in live.sh.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:-$HOME/fiercoin-android-app-test}
-OLD=$WORK/linux-0.21.4.3
+OLDREL=$WORK/linux-0.21.4.3
 if [ -z "${NODE:-}" ] || [ -z "${CLI:-}" ]; then
-  [ -x "$OLD/bin/fiercoind" ] || { mkdir -p "$OLD" &&
-    tar -xzf "$HERE/../../swap/release/v0.21.4.3/fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz" -C "$OLD" --strip-components=1; } ||
-    { echo "Could not unpack the 0.21.4.3 release into $OLD (see README.md)."; exit 2; }
+  [ -x "$OLDREL/bin/fiercoind" ] || { mkdir -p "$OLDREL" &&
+    tar -xzf "$HERE/../../swap/release/v0.21.4.3/fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz" -C "$OLDREL" --strip-components=1; } ||
+    { echo "Could not unpack the 0.21.4.3 release into $OLDREL (see README.md)."; exit 2; }
 fi
-NODE=${NODE:-$OLD/bin/fiercoind}
-CLI=${CLI:-$OLD/bin/fiercoin-cli}
+NODE=${NODE:-$OLDREL/bin/fiercoind}
+CLI=${CLI:-$OLDREL/bin/fiercoin-cli}
 ANDROID_ROOT=${ANDROID_ROOT:-$WORK/android-root}
 QEMU=${QEMU:-$(command -v qemu-aarch64-static || echo "$WORK/qemu/usr/bin/qemu-aarch64-static")}
 APP_SRC=$HERE/../../android-app/src/org/fiercoin/wallet

@@ -12,14 +12,14 @@
 for v in WORK NODE CLI; do case ${!v} in ""|/*) ;; *) printf -v "$v" '%s/%s' "$OLDPWD" "${!v}";; esac; done
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
 WORK=${WORK:-$HOME/fiercoin-windows-installer-test}
-OLD=$WORK/linux-0.21.4.3
+OLDREL=$WORK/linux-0.21.4.3
 if [ -z "${NODE:-}" ] || [ -z "${CLI:-}" ]; then
-  [ -x "$OLD/bin/fiercoind" ] || { mkdir -p "$OLD" &&
-    tar -xzf "$HERE/../../swap/release/v0.21.4.3/fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz" -C "$OLD" --strip-components=1; } ||
-    { echo "Could not unpack the 0.21.4.3 release into $OLD (see README.md)."; exit 2; }
+  [ -x "$OLDREL/bin/fiercoind" ] || { mkdir -p "$OLDREL" &&
+    tar -xzf "$HERE/../../swap/release/v0.21.4.3/fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz" -C "$OLDREL" --strip-components=1; } ||
+    { echo "Could not unpack the 0.21.4.3 release into $OLDREL (see README.md)."; exit 2; }
 fi
-NODE=${NODE:-$OLD/bin/fiercoind}
-CLI=${CLI:-$OLD/bin/fiercoin-cli}
+NODE=${NODE:-$OLDREL/bin/fiercoind}
+CLI=${CLI:-$OLDREL/bin/fiercoin-cli}
 export WORK NODE CLI   # run-all.sh's tests get the same full paths
 export WINEDEBUG=-all                        # keep Wine quiet
 # No pop-ups asking to install Mono or Gecko, and no menu entries or icons in your Linux desktop
