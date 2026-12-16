@@ -90,13 +90,13 @@ sudo apt install build-essential libtool autotools-dev automake pkg-config bsdma
   --with-miniupnpc --enable-upnp-default && make -j4
 ```
 
-This matches the server's `fiercoind` in `server/bin`, which also has UPnP built in and on by default. It uses Ubuntu's miniupnpc library, so it needs `libminiupnpc17` to run. That's why `server/install.sh` installs it. (A cloud server has no router to open, so UPnP finds nothing there, and that's fine: `install.sh` opens port 29333 in the server's firewall.)
+This build uses Ubuntu's own libraries (miniupnpc among them, for UPnP), so it only runs where they are installed. It also needs glibc 2.38 or newer, like everything compiled on Ubuntu 24.04, which is too new for many home computers. And it keeps wallets with Ubuntu's Berkeley DB 5.3 (`--with-incompatible-bdb`), while the other builds use 4.8. They can open a wallet this build made, but only if this build closed it properly (`server/README.md` explains).
 
-It also needs glibc 2.38 or newer, like everything compiled on Ubuntu 24.04. That's fine on the server, but too new for many home computers. So the home-node kit uses the builds below.
+The server's programs in `server/bin` were built this way up to version 0.21.4.3. Since 0.21.4.4 the server uses the portable builds below instead, the same files as the home-node kit's PC programs, so it needs none of Ubuntu's libraries.
 
 ## Home-node kit (portable Linux daemons, x86_64 and ARM64)
 
-`home-node/bin/x86_64` and `home-node/bin/aarch64` (Raspberry Pi) are built inside Debian 11.
+`home-node/bin/x86_64` and `home-node/bin/aarch64` (Raspberry Pi) are built inside Debian 11. The server's `server/bin/fiercoind` and `fiercoin-cli` are the same x86_64 files.
 
 - **Older C library.** Debian 11 has glibc 2.31, so the programs run on any 64-bit Linux with glibc 2.31 or newer: Debian 11+, Ubuntu 20.04+, and Raspberry Pi OS Bullseye or newer.
 - **Static libraries.** Every library comes from `depends` and is linked in statically, with `-static-libstdc++`. Only glibc itself is needed.
@@ -119,13 +119,9 @@ chroot /srv/bullseye bash -c 'cd /build && for h in x86_64-pc-linux-gnu aarch64-
 done'
 ```
 
-Then strip them (`strip`, `aarch64-linux-gnu-strip`), copy them into `home-node/bin/<arch>/` and rewrite `home-node/bin/SHA256SUMS`:
+Then strip them (`strip`, `aarch64-linux-gnu-strip`), pack them and sign the release (see "The BasicSwap download" below), and put them into the kits from the signed archives ("Into the kits", at the end of that section). That way the kits always hold exactly the signed files.
 
-```sh
-cd home-node/bin && sha256sum x86_64/* aarch64/* > SHA256SUMS
-```
-
-The programs in `home-node/bin` today are version 0.21.4.3. They were built this way from the first six patches, before the last two existed.
+The programs in `home-node/bin` and `server/bin` today are version 0.21.4.4, built this way from all eight patches: the programs of the signed release in `swap/release/v0.21.4.4`.
 
 To check the result before release:
 
@@ -166,6 +162,25 @@ rm -rf pack
 - **Signing.** `SHA256SUMS` is then signed with the FierCoin Releases key and saved next to it as `SHA256SUMS.asc` (`swap/README.md` says how). BasicSwap only installs an archive whose hash is in that signed list.
 - **Check before release.** Both programs must print exactly `v0.21.4.4` for `--version`, pass the glibc check above, and the ARM64 one must start under `qemu-aarch64-static`.
 
+**Into the kits.** Once the release is signed, take the programs out of its archives for the home-node kit and the server, from this folder:
+
+```sh
+V=0.21.4.4
+gpg --import swap/fiercoin-releases.asc
+(cd swap/release/v$V && gpg --verify SHA256SUMS.asc && sha256sum -c SHA256SUMS.asc)
+for a in x86_64 aarch64; do
+  rm -rf unpack && mkdir unpack
+  tar -xzf swap/release/v$V/fiercoin-$V-$a-linux-gnu.tar.gz -C unpack --strip-components=1
+  install -m 755 unpack/bin/fiercoind unpack/bin/fiercoin-cli home-node/bin/$a/
+done
+rm -rf unpack
+install -m 755 home-node/bin/x86_64/fiercoind home-node/bin/x86_64/fiercoin-cli server/bin/
+(cd home-node/bin && sha256sum aarch64/fiercoind aarch64/fiercoin-cli x86_64/fiercoind x86_64/fiercoin-cli > SHA256SUMS)
+(cd server/bin && sha256sum fiercoind fiercoin-cli fiercoin-explorer fiercoin-keeper > SHA256SUMS)
+```
+
+Go on after the third line only if `gpg` says "Good signature" with the fingerprint in `swap/README.md`, and `sha256sum` says "OK" for both archives. Their warnings are expected: gpg can't know that you trust the key, and it says it didn't check the separate `SHA256SUMS` file, because `sha256sum` reads the hashes from the signed copy instead. `sha256sum` just skips the signature's own lines. When a pull request changes the kits, the home-node and server checks in `.github/workflows` install them on fresh machines and sync the real network.
+
 ## What the patches change
 
 Everything here comes from `fiercoin-changes.patch`, except where it says otherwise.
@@ -185,7 +200,7 @@ Everything here comes from `fiercoin-changes.patch`, except where it says otherw
     ```
 
     It adds port 29333, rewrites `contrib/seeds/nodes_main.txt` and `src/chainparamsseeds.h`, and makes sure fixed seeds are on in `src/chainparams.cpp`. A Tor node's `.onion` address works too, given *without* `:29333`, since the script adds the port. Only wallets and nodes that use Tor can reach those, which is not the PC wallet and Android app as they come. The Android app keeps its own copy of the list (`SEEDS` in `android-app/src/org/fiercoin/wallet/Node.java`), so change it there too.
-  - UPnP is on by default in the Windows wallet and the server node. That comes from the build steps above (`--enable-upnp-default`), not from a patch.
+  - UPnP is on by default in the Windows wallet, the server and the home nodes. That comes from the build steps above (`--enable-upnp-default`), not from a patch.
 - **Syncing.** A node only counts as "still syncing" if its newest block is over 30 days old, instead of 24 hours. A node that's still syncing stops sharing the chain and handing out mining jobs, and a young network can go quiet for a while. (`fiercoin-tipage.patch`, in `src/validation.h`.)
 - **Addresses.** `firc1…` (bech32), `F…` (legacy), `f…` (script).
 - **Consensus.**

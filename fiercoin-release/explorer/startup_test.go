@@ -97,8 +97,7 @@ func embedded(t *testing.T, name string) []byte {
 func TestWebsiteOpensBeforeTheNodeLogin(t *testing.T) {
 	dir := t.TempDir()
 	conf := "server=1\ntxindex=1\nrpcbind=127.0.0.1\nrpcallowip=127.0.0.1\nfallbackfee=0.0001\n" +
-		"rpcport=" + strconv.Itoa(freePort(t)) + "\n" + // no node there, and no .cookie in dir
-		"# for the wrap bridge\nrpcpassword=bridgepass\n"
+		"rpcport=" + strconv.Itoa(freePort(t)) + "\n" // no node there, and no .cookie in dir
 	if err := os.WriteFile(filepath.Join(dir, "fiercoin.conf"), []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -118,8 +117,8 @@ func TestWebsiteOpensBeforeTheNodeLogin(t *testing.T) {
 	if resp.StatusCode != http.StatusServiceUnavailable || json.Unmarshal(body, &answer) != nil {
 		t.Fatalf("GET /api/status: %d %q, want 503 with a JSON error", resp.StatusCode, body)
 	}
-	if !strings.Contains(answer.Error, "rpcuser=") {
-		t.Errorf("GET /api/status: %q doesn't say that fiercoin.conf needs rpcuser= next to rpcpassword=", answer.Error)
+	if !strings.Contains(answer.Error, "login cookie") {
+		t.Errorf("GET /api/status: %q doesn't say the explorer is waiting for FierCoin's login cookie", answer.Error)
 	}
 	if resp.Header.Get("Access-Control-Allow-Origin") != "*" {
 		t.Errorf("GET /api/status: the phone apps can't read the answer (Access-Control-Allow-Origin %q)", resp.Header.Get("Access-Control-Allow-Origin"))
@@ -129,6 +128,20 @@ func TestWebsiteOpensBeforeTheNodeLogin(t *testing.T) {
 // Once the explorer has logged in to its node and read the blockchain, /api/ is answered from the
 // node as before.
 func TestAPIAnswersOnceTheNodeAnswers(t *testing.T) {
+	checkAPIAnswers(t, "explorer", "rpcuser=explorer\nrpcpassword=secret\n")
+}
+
+// A node given only an rpcpassword= (for the wrap bridge, say) makes no .cookie and takes that
+// password with an empty user name, as fiercoin-cli and the server's keeper send it. The explorer
+// must log in the same way instead of waiting for a cookie that never comes.
+func TestLogsInWithRPCPasswordAndNoRPCUser(t *testing.T) {
+	checkAPIAnswers(t, "", "# for the wrap bridge\nrpcpassword=secret\n")
+}
+
+// checkAPIAnswers runs the explorer with login (fiercoin.conf lines) against a fake node that takes
+// only the user name user and the password secret, and checks that /api/status answers from it.
+func checkAPIAnswers(t *testing.T, user, login string) {
+	t.Helper()
 	const hash = "8a5d3e8d4c1a3b1e2f9a0c7b6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e"
 	const txid = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"
 	block := `{"hash":"` + hash + `","confirmations":1,"height":0,"version":1,"merkleroot":"` + txid + `",` +
@@ -149,7 +162,7 @@ func TestAPIAnswersOnceTheNodeAnswers(t *testing.T) {
 		"getmempoolinfo":     `{"loaded":true,"size":0,"bytes":0}`,
 	}
 	node := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if u, p, _ := r.BasicAuth(); u != "explorer" || p != "secret" {
+		if u, p, _ := r.BasicAuth(); u != user || p != "secret" {
 			w.WriteHeader(http.StatusUnauthorized) // as fiercoind answers a wrong login
 			return
 		}
@@ -172,7 +185,7 @@ func TestAPIAnswersOnceTheNodeAnswers(t *testing.T) {
 	t.Cleanup(func() { node.Close() })
 
 	dir := t.TempDir()
-	conf := "server=1\ntxindex=1\nrpcuser=explorer\nrpcpassword=secret\nrpcport=" + strconv.Itoa(ln.Addr().(*net.TCPAddr).Port) + "\n"
+	conf := "server=1\ntxindex=1\n" + login + "rpcport=" + strconv.Itoa(ln.Addr().(*net.TCPAddr).Port) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "fiercoin.conf"), []byte(conf), 0o600); err != nil {
 		t.Fatal(err)
 	}

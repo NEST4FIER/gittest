@@ -3,7 +3,10 @@
 # are running, that the node got a private .onion address, and that welcome coins and the
 # keeper are set up. The keeper is tested on a private test network (regtest): these test
 # machines join the real FierCoin network, so keeper.off keeps them from ever mining on it.
-# Uses the server files from this branch. No secrets, no outside input.
+# Uses the server files from this branch, and checks that its node programs are the signed
+# release's. The update job installs the published server first (from the branch the pull request
+# goes into), then this branch's over it, and checks that the welcome wallet is still the same.
+# No secrets, no outside input.
 name: Test FierCoin server installer
 
 on:
@@ -30,6 +33,18 @@ jobs:
       - name: Never mine on the real network from a test machine
         run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
 
+      - name: The node programs are the signed release's PC programs, byte for byte
+        run: |
+          v=$(fiercoin-release/server/bin/fiercoind -version | head -1 | sed -n 's/^FierCoin Core version v//p')
+          r=fiercoin-release/swap/release/v$v
+          echo "The server's programs say version $v. Comparing them with $r."
+          gpg --batch --import fiercoin-release/swap/fiercoin-releases.asc
+          gpg --batch --verify "$r/SHA256SUMS.asc"   # only the FierCoin Releases key is in this keyring
+          (cd "$r" && sha256sum -c --ignore-missing SHA256SUMS.asc)
+          mkdir -p "$RUNNER_TEMP/release" && tar -xzf "$r/fiercoin-$v-x86_64-linux-gnu.tar.gz" -C "$RUNNER_TEMP/release" --strip-components=1
+          cmp "$RUNNER_TEMP/release/bin/fiercoind" fiercoin-release/server/bin/fiercoind
+          cmp "$RUNNER_TEMP/release/bin/fiercoin-cli" fiercoin-release/server/bin/fiercoin-cli
+
       - name: Run install.sh (first time)
         run: sudo env FIERCOIN_BASE="file://$PWD/fiercoin-release/server/bin" bash fiercoin-release/server/install.sh | tee install1.log
 
@@ -43,7 +58,8 @@ jobs:
           sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
           test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
           grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
-          curl -fsS http://127.0.0.1:8080/api/welcome | tee /dev/stderr | grep '"enabled":true' >/dev/null
+          w=; for _ in $(seq 1 30); do w=$(curl -fsS http://127.0.0.1:8080/api/welcome) && break; sleep 2; done   # the Explorer answers 503 until it's ready
+          echo "$w" >&2; grep '"enabled":true' <<<"$w" >/dev/null
           grep -E 'Welcome coins: +25 FIRC for each new wallet' install1.log
           grep -E 'send FIRC to: [a-z0-9]{20,}' install1.log
           grep -F 'Keeping blocks coming: off' install1.log
@@ -77,9 +93,9 @@ jobs:
           done
           test "$(cli getblockcount)" -gt 5000
           test "$(cli getblockhash 5000)" = d2b5156481532e868d93fa64484e5ac59d976b5cd1926fe06cee0545d0b85835
-          cli getnetworkinfo | grep '"subversion": "/FierCoinCore:0.21.4.3/"' >/dev/null
+          cli getnetworkinfo | grep '"subversion": "/FierCoinCore:0.21.4.4/"' >/dev/null
           # The Explorer shows the node's version, so a server update can be checked from outside.
-          curl -fsS http://127.0.0.1:8080/api/status | tee /dev/stderr | grep -q '"version":"/FierCoinCore:0.21.4.3/"'
+          curl -fsS http://127.0.0.1:8080/api/status | tee /dev/stderr | grep -q '"version":"/FierCoinCore:0.21.4.4/"'
           # Two fake block headers, mined locally for this release's tests and never broadcast: a
           # different block 1,000 (a pinned height) and a fork at 4,500 (below the last pin).
           out=$(cli submitheader 000000204b1e35c16ee3f345d69e098a2ccc1d7e7c2b8b007af8c9b6aaddbdde6d6644ccbcdb4605d92e7f29b92e3a63a65a2cb3cd63e70100670e6f984c32ba6f47bef143c5136bffff0f1e3e420200 2>&1 || true); echo "$out"; grep -q checkpoint-mismatch <<<"$out"
@@ -157,7 +173,8 @@ jobs:
           test "$(grep -c '^disablewallet' /var/lib/fiercoin/fiercoin.conf || true)" = 0
           grep -q '^fallbackfee=0.0001$' /var/lib/fiercoin/fiercoin.conf
           sudo fiercoin-cli -datadir=/var/lib/fiercoin listwallets | grep -q '"welcome"'
-          curl -fsS http://127.0.0.1:8080/api/welcome | grep '"enabled":true' >/dev/null
+          w=; for _ in $(seq 1 30); do w=$(curl -fsS http://127.0.0.1:8080/api/welcome) && break; sleep 2; done   # the Explorer answers 503 until it's ready
+          grep '"enabled":true' <<<"$w" >/dev/null
 
   # The owner already set up Tor's control port: leave it alone, don't add a second one.
   tor-customised:
@@ -183,3 +200,53 @@ jobs:
           test "$(grep -c '>>> FierCoin Tor control' /etc/tor/torrc)" = 0
           test "$(grep -Ec '^[[:space:]]*ControlPort' /etc/tor/torrc)" = 1
           grep -F 'already has its own ControlPort' install.log
+
+  # Updating a server that runs the published files today. The welcome wallet must open in the
+  # new programs as the same wallet (same seed, same top-up address). The server programs up to
+  # 0.21.4.3 kept it with Berkeley DB 5.3. The portable programs use 4.8, which opens it because
+  # the installer stops the old node normally first.
+  update:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Never mine on the real network from a test machine
+        run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
+
+      - name: Install the published server (from the branch this pull request goes into)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --quiet --depth=1 origin "$BASE"
+          mkdir -p "$RUNNER_TEMP/published"
+          git archive "$BASE" fiercoin-release/server | tar -x -C "$RUNNER_TEMP/published"
+          P="$RUNNER_TEMP/published/fiercoin-release/server"
+          sudo env FIERCOIN_BASE="file://$P/bin" bash "$P/install.sh" | tee install-old.log
+          echo "published version: $(/opt/fiercoin/fiercoind -version | head -1)"
+
+      - name: Note the welcome wallet
+        run: |
+          cli() { sudo fiercoin-cli -datadir=/var/lib/fiercoin "$@"; }
+          cli listwallets | grep -q '"welcome"'
+          cli -rpcwallet=welcome getwalletinfo | grep hdseedid | tee "$RUNNER_TEMP/seed.txt"
+          grep -Eo 'send FIRC to: [a-z0-9]+' install-old.log | tee "$RUNNER_TEMP/topup.txt"
+          test -s "$RUNNER_TEMP/seed.txt" && test -s "$RUNNER_TEMP/topup.txt"
+
+      - name: Update to this branch's files
+        run: sudo env FIERCOIN_BASE="file://$PWD/fiercoin-release/server/bin" bash fiercoin-release/server/install.sh | tee install-new.log
+
+      - name: The new programs run, with the same welcome wallet
+        run: |
+          cli() { sudo fiercoin-cli -datadir=/var/lib/fiercoin "$@"; }
+          systemctl is-active fiercoind fiercoin-explorer caddy fiercoin-keeper
+          echo "updated to: $(/opt/fiercoin/fiercoind -version | head -1)"
+          cli getnetworkinfo | grep '"subversion": "/FierCoinCore:0.21.4.4/"' >/dev/null
+          test "$(cli listwallets | grep -c '"welcome"')" = 1
+          a=$(cat "$RUNNER_TEMP/seed.txt"); b=$(cli -rpcwallet=welcome getwalletinfo | grep hdseedid)
+          echo "seed before: $a  after: $b"; test "$a" = "$b"
+          a=$(cat "$RUNNER_TEMP/topup.txt"); b=$(grep -Eo 'send FIRC to: [a-z0-9]+' install-new.log)
+          echo "top-up address before: $a  after: $b"; test "$a" = "$b"
+          w=; for _ in $(seq 1 30); do w=$(curl -fsS http://127.0.0.1:8080/api/welcome) && break; sleep 2; done   # the Explorer answers 503 until it's ready
+          grep '"enabled":true' <<<"$w" >/dev/null

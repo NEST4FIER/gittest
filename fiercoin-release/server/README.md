@@ -24,7 +24,9 @@ What it does:
 
 It is safe to run again to update; the blockchain is kept.
 
-The files in `bin/` are a stripped Linux build of FierCoin 0.21.4.3 and the Explorer (`../explorer`), which also serves the iPhone web wallet. The FierCoin programs are built with six patches, applied in this order:
+The files in `bin/` are FierCoin 0.21.4.4 and the Explorer (`../explorer`), which also serves the iPhone web wallet.
+
+`fiercoind` and `fiercoin-cli` are byte for byte the PC (x86_64) programs of the signed 0.21.4.4 release (`../swap/release/v0.21.4.4/`), the same files as the home-node kit's (`../home-node/bin/x86_64`). They were built inside Debian 11 with every library but the basic C library built in, so they need nothing else from Ubuntu. `fiercoind --version` says exactly `v0.21.4.4`. They are built with eight patches, applied in this order:
 
 1. `fiercoin-changes.patch`: the coin itself.
 2. `fiercoin-network.patch`: the built-in seed node `68.183.155.121:29333`, and a quick fallback to it.
@@ -32,11 +34,19 @@ The files in `bin/` are a stripped Linux build of FierCoin 0.21.4.3 and the Expl
 4. `fiercoin-checkpoints.patch` (0.21.4.1): blocks 1,000 to 5,000 are pinned (checkpoints). A synced node refuses any fork from before the newest pinned block, however much mining power is behind it, and a new node refuses any other block at a pinned height. Updating a server to it keeps its blockchain: no re-sync.
 5. `fiercoin-enforce-checkpoints.patch` (0.21.4.2): a node that was fed a fake branch before it had a pinned block drops that branch as soon as the pinned block arrives, and counts as "still syncing" until its chain has the newest pinned block. Updating keeps the blockchain here too.
 6. `fiercoin-pin5500.patch` (0.21.4.3): block 5,500 is pinned too, so this server refuses any fork from before block 5,500. Updating keeps the blockchain here too.
+7. `fiercoin-attribution.patch` (0.21.4.4): the copyright lines name the Litecoin Core developers next to FierCoin's, and the links point to the project's real pages instead of `fiercoin.org` and `github.com/fiercoin-project` (which the project doesn't own).
+8. `fiercoin-regtest-ports.patch` (0.21.4.4): the private test network (regtest) gets its own ports, 29444 and 29443, instead of Litecoin's 19444 and 19443. The real network still uses 29333.
 
-`fiercoind --version` says `v0.21.4.3-cc1e8fc-dirty`. The part after `0.21.4.3` only says how it was built: from patched source that wasn't committed and tagged first (`../BUILD-NOTES.md` explains).
+The last two patches don't change the coin's rules, so a 0.21.4.4 node and a 0.21.4.3 node work together like before.
 
-The last two patches in `../BUILD-NOTES.md` make version 0.21.4.4, and they aren't in this build yet. So its copyright lines leave out the Litecoin Core developers, its links point to `fiercoin.org` and `github.com/fiercoin-project` (which the project doesn't own), and its private test network (regtest) uses ports 19444 and 19443. Neither patch changes the coin's rules.
+**Updating from 0.21.4.3** keeps the blockchain and the welcome wallet. The old server programs were built on Ubuntu with Ubuntu's own libraries, so they kept the welcome wallet with a newer version of its database (Berkeley DB 5.3). 0.21.4.4 uses version 4.8, like the home nodes and the PC wallet. It opens a wallet the old programs made, but only if the old node closed it properly. The installer takes care of that: it stops the old node normally before it puts the new programs in place. Afterwards, `https://<ip-with-dashes>.sslip.io/api/status` shows `"version":"/FierCoinCore:0.21.4.4/"`, so you can check the update from any browser.
+
+If the old node didn't get to close the wallet (for example, a power cut during the update), 0.21.4.4 won't start. Then put 0.21.4.3 back once with the installer from before this update, and run the normal command again:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/3d5d6abf195552013d8f12e0ac8e9573ca9ca5a9/fiercoin-release/server/install.sh | FIERCOIN_BASE=https://raw.githubusercontent.com/NEST4FIER/gittest/3d5d6abf195552013d8f12e0ac8e9573ca9ca5a9/fiercoin-release/server/bin bash
+```
 
 Friends who want to help can run a home node (`../home-node/`), one command on a Raspberry Pi or an old PC. It's the node only, without the website, and it never installs on a computer that has this server on it.
 
-The node is built with UPnP (`--with-miniupnpc --enable-upnp-default`). That's why the installer installs `libminiupnpc17`. `../BUILD-NOTES.md` has the build steps. `fiercoin-keeper` is a plain bash script. `SHA256SUMS` lets the installer check the files.
+The node is built with UPnP (`--with-miniupnpc --enable-upnp-default`), built in like its other libraries. A cloud server has no router to open, so UPnP finds nothing there, and that's fine: the installer opens port 29333 in the server's firewall. `../BUILD-NOTES.md` has the build steps. `fiercoin-keeper` is a plain bash script. `SHA256SUMS` lets the installer check the files.
