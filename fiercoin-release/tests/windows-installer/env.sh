@@ -1,14 +1,24 @@
 # FierCoin Windows installer tests: shared helpers, sourced by every script in this folder.
 #
 # You can set these first (see README.md):
-#   NODE  a released Linux fiercoind to test against (default: the home-node kit's, 0.21.4.3 today)
+#   NODE  a released Linux fiercoind to test against (default: the home-node kit's, 0.21.4.3 today).
+#         It must be older than the new wallet: compat.sh stops otherwise.
 #   CLI   a Linux fiercoin-cli                        (default: the home-node kit's)
 #   WORK  a folder for the test data                  (default: ~/fiercoin-windows-installer-test)
-#         Each test deletes and remakes its own subfolder of it: compat, upgrade or window.
-# They may be relative to the folder you start the test from.
+#         Each test deletes and remakes its own subfolder of it: compat, upgrade or window. It
+#         won't delete one that these tests did not make.
+# A relative path is taken from the folder you start the test from. NODE and CLI may also be a
+# program's bare name: it is then looked up on your PATH, like the shell does.
 # The nodes use the ports 29810-29862 on 127.0.0.1. Nothing goes out to the internet.
 # Every test does: cd "$(dirname "$0")" && . ./env.sh, so $OLDPWD is the folder it was started from.
-for v in WORK NODE CLI; do case ${!v} in ""|/*) ;; *) printf -v "$v" '%s/%s' "$OLDPWD" "${!v}";; esac; done
+for v in WORK NODE CLI; do
+  case ${!v} in
+    ""|/*) ;;                                                     # not set, or a full path
+    */*) printf -v "$v" '%s/%s' "$OLDPWD" "${!v}" ;;              # a relative path
+    *) if [ "$v" = WORK ]; then printf -v "$v" '%s/%s' "$OLDPWD" "${!v}"
+       else printf -v "$v" '%s' "$(command -v -- "${!v}" || echo "${!v}")"; fi ;;   # a bare name
+  esac
+done
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
 WORK=${WORK:-$HOME/fiercoin-windows-installer-test}
 NODE=${NODE:-$HERE/../../home-node/bin/x86_64/fiercoind}
@@ -29,6 +39,23 @@ is() {
   else fail "$1: got '$2', expected '$3'"; fi
 }
 need() { local p; for p in "$@"; do command -v "$p" >/dev/null || { echo "This test needs '$p' (see README.md)."; exit 2; }; done; }
+# need_linux NODE CLI: the Linux programs these name must be there and able to run.
+need_linux() {
+  local v; for v in "$@"; do
+    [ -f "${!v}" ] && [ -x "${!v}" ] || { echo "$v must name a Linux program that can run (got '${!v}', see README.md)."; exit 2; }
+  done
+}
+# fresh_dir <folder>: deletes what a test left there last time and makes the folder again, empty.
+# It only deletes a folder these tests made (with the mark file, or the Wine folder of an older
+# run), never one of yours that has the same name.
+MARK=.fiercoin-installer-test
+fresh_dir() {
+  if [ -e "$1" ] && [ ! -e "$1/$MARK" ] && [ ! -d "$1/wine/drive_c" ]; then
+    echo "$1 was not made by these tests, so they won't delete it. Move it away, or set WORK to another folder."
+    exit 2
+  fi
+  rm -rf "$1" && mkdir -p "$1" && touch "$1/$MARK" || { echo "Could not make the folder $1."; exit 2; }
+}
 # wait_rpc <cli function>: waits until a node answers.
 wait_rpc() { local _; for _ in $(seq 1 180); do "$@" getblockcount >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
 # wait_is <wanted value> <command...>: waits until the command prints the wanted value.
@@ -39,12 +66,16 @@ running_version() { "$@" getnetworkinfo 2>/dev/null | tr -d '\r' | sed -n 's|.*"
 peer_version() { "$@" getpeerinfo 2>/dev/null | tr -d '\r' | sed -n 's|.*"subver": "/FierCoinCore:\([^/"]*\)/".*|\1|p' | head -1; }
 # version_ok <version>: NEW-VERSION must be four numbers, like 0.21.4.4.
 version_ok() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && return 0; echo "NEW-VERSION must be four numbers, like 0.21.4.4 (got '$1')."; return 1; }
+# vnum <what a program says>: its version number ("FierCoin Core version v0.21.4.2" gives 0.21.4.2).
+vnum() { echo "$1" | grep -oE 'v[0-9]+(\.[0-9]+){2,3}' | head -1 | tr -d v; }
+# older <version> <other version>: true if the first is older than the second.
+older() { [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -V | head -1)" = "$1" ]; }
 # check_older <what the old program says, for example "FierCoin Core version v0.21.4.2"> <new version>
 # An upgrade test means nothing unless the "old" installer really is older. Sets OLDNUM (0.21.4.2),
 # or stops the test.
 check_older() {
-  OLDNUM=$(echo "$1" | grep -oE 'v[0-9]+(\.[0-9]+){2,3}' | head -1 | tr -d v)
-  if [ -n "$OLDNUM" ] && [ "$OLDNUM" != "$2" ] && [ "$(printf '%s\n' "$OLDNUM" "$2" | sort -V | head -1)" = "$OLDNUM" ]; then
+  OLDNUM=$(vnum "$1")
+  if older "$OLDNUM" "$2"; then
     pass "the old installer is an older version ($1)"
   else
     fail "the old installer must be older than $2 (its program says '$1')"
