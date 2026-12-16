@@ -37,7 +37,7 @@ The Pi needs about 200 MB of memory and very little disk space: the whole FierCo
 
 ## What it sets up
 
-- **Programs:** FierCoin 0.21.4.2, built to run on any 64-bit Linux from about 2021 on, for regular PCs (x86_64) and Raspberry Pis (ARM64). It checks the downloads against `bin/SHA256SUMS` before installing.
+- **Programs:** FierCoin 0.21.4.3, built to run on any 64-bit Linux from about 2021 on, for regular PCs (x86_64) and Raspberry Pis (ARM64). It checks the downloads against `bin/SHA256SUMS` before installing.
 - **Files:** the programs go in `/opt/fiercoin` and the blockchain in `/var/lib/fiercoin`. Everything runs as its own `fiercoin` user, as a service that starts with the computer.
 - **Settings:**
   - no wallet, so it holds no coins
@@ -65,3 +65,8 @@ Only add nodes that are meant to stay on: a friend's Raspberry Pi is great, a la
 ## Rebuilding the programs
 
 `../BUILD-NOTES.md` explains how `bin/x86_64` and `bin/aarch64` are built: FierCoin's patches on Litecoin Core 0.21.4, compiled inside Debian 11, so the programs need only glibc 2.31.
+
+- **Today's programs** are FierCoin 0.21.4.3, built from the first six of those patches, up to `fiercoin-pin5500.patch` (it pins block 5,500). `fiercoind --version` says `v0.21.4.3-073a747-dirty` on a PC and `v0.21.4.3-cdc0925-dirty` on a Raspberry Pi. The part after `0.21.4.3` only says how they were built: from patched source that wasn't committed and tagged first.
+- **The same files as the signed release.** They are byte for byte the programs in the signed 0.21.4.3 release, `../swap/release/v0.21.4.3/`.
+- **Not in them yet:** the last two patches, which make 0.21.4.4. So their copyright lines leave out the Litecoin Core developers, their links point to `fiercoin.org` and `github.com/fiercoin-project` (which the project doesn't own), and their private test network (regtest) uses ports 19444 and 19443. Neither patch changes the coin's rules.
+- **Leftovers.** `bin/fiercoind` and `bin/fiercoin-cli`, directly in `bin/`, are a copy of the server's programs (`../server/bin`). The installer doesn't use them, and `bin/SHA256SUMS` doesn't list them.
