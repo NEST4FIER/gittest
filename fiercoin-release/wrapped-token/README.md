@@ -9,6 +9,28 @@ Similar in design to WBTC: a single custodian (you) holds the locked FIRC and a 
 | Custodian FierCoin address | `firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp` |
 | Name / symbol / decimals | Wrapped FierCoin / WFIRC / 8 (same as FIRC) |
 
+> **Moving to the new WrappedFierCoin (wFIER) contract.** `bridge/bridge.py` and `fiercoin-site/wrap.html` now work
+> with the new contract (`WrappedFierCoin.sol`), not the WFIRC contract described below. What changed:
+>
+> - **Mint:** the bridge calls `wrap(to, amount, depositId)`, where `depositId = depositIdFor(txid, 0)` (keccak256 of
+>   the deposit txid, as shown by fiercoind, and output 0). The contract refuses a second mint of the same id.
+> - **Reserves:** the contract mints only while `totalSupply + amount <= reportedReserves`. Someone with
+>   `RESERVE_REPORTER_ROLE` has to call `reportReserves` with what the custodian address holds; until then the bridge
+>   logs `WAITING FOR A RESERVES REPORT` and mints nothing. Keep that role in a separate wallet, off the server: the
+>   bridge warns if its own key holds it (or the admin role).
+> - **Unwrap:** users call `redeem(amount, fierAddress)`; the bridge reads `RedemptionRequested` events. Payouts are
+>   still listed for you to pay by hand, as before.
+> - **State file:** a state file now records which token contract it belongs to. The bridge refuses an old WFIRC state
+>   file. Keep the old one with the old bridge, and make a new one for the new token: set `STATE_FILE` and
+>   `PENDING_FILE` to new paths and run `--init-state`.
+> - **Custodian address:** if the old WFIRC and the new token share the custodian address, the FIRC behind the old
+>   tokens looks spare to the new bridge. Use a new custodian address for the new token, or unwrap all old WFIRC
+>   through the old bridge first. `--init-state` warns when the address already holds FIRC.
+> - **Website:** `wrap.html` sends nothing until `WFIRC_CONTRACT` (and `contractAddress`) are set to the new
+>   contract's address after it is deployed.
+>
+> The sections below still describe the old WFIRC contract's functions and events.
+
 ---
 
 ## Architecture

@@ -2,12 +2,20 @@
 """
 wFIERC Bridge — custodial bridge between FierCoin (FIRC) and BNB Smart Chain (WFIRC).
 
+This version works with the WrappedFierCoin contract (WrappedFierCoin.sol: wrap, redeem, reportReserves).
+The first token contract (WFIRC.sol: mint, burn) needs the bridge version before this one.
+
 Wrap:   a user sends FIRC to CUSTODIAN_FIRC_ADDR and the deposit's txid is mapped to
         an EVM address in PENDING_FILE. Once the deposit has CONFIRM_MIN confirmations
-        the bridge mints that deposit's amount to the EVM address, and writes the
-        deposit txid into the mint's Wrapped event.
-Unwrap: a user calls WFIRC.burn(amount, firc_addr). Once the burn is final on BSC the
-        bridge lists it as a payout due. You pay it from the custodian address (network
+        the bridge calls wrap() for that deposit's amount to the EVM address. The mint's
+        Wrapped event carries the deposit id, depositIdFor(deposit txid, 0), and the
+        contract never mints the same deposit id twice.
+        The contract only mints while its supply stays within the reserves last reported
+        with reportReserves(). Give that job (RESERVE_REPORTER_ROLE) to a wallet that is
+        not on this server: then even someone with the bridge key can mint no more than
+        you last reported. Until enough is reported, the bridge says so and waits.
+Unwrap: a user calls redeem(amount, firc_addr) on the contract. Once the redemption is
+        final on BSC the bridge lists it as a payout due. You pay it from the custodian address (network
         fee taken from the amount, change back to the custodian address), then record it
         with --mark-paid. The custodian key never has to be on this server. A burn naming
         the custodian address itself only destroys WFIRC.
@@ -42,7 +50,7 @@ Safety rules
 
 Configuration (environment variables, or KEY=VALUE lines in a file given with --env-file):
   CUSTODIAN_FIRC_ADDR     FierCoin address that receives FIRC for wrapping
-  WFIRC_CONTRACT_ADDRESS  WFIRC contract on BSC
+  WFIRC_CONTRACT_ADDRESS  the WrappedFierCoin contract on BSC
   BRIDGE_EVM_KEY          private key of the bridge wallet (holds MINTER_ROLE)
   BSC_RPC_URL             BSC JSON-RPC endpoint; it must answer eth_getLogs
                           (default https://bsc-rpc.publicnode.com)
@@ -91,8 +99,13 @@ TXID_RE = re.compile(r"^[0-9a-f]{64}$")
 TXID_IN_TEXT = re.compile(r"\b[0-9a-f]{64}\b")
 BSC_TX_RE = re.compile(r"^0x[0-9a-f]{64}$")
 MINTER_ROLE = Web3.keccak(text="MINTER_ROLE")
-WRAPPED_TOPIC = Web3.to_hex(Web3.keccak(text="Wrapped(address,string,uint256)"))
-UNWRAPPED_TOPIC = Web3.to_hex(Web3.keccak(text="Unwrapped(address,string,uint256)"))
+DEFAULT_ADMIN_ROLE = b"\x00" * 32
+RESERVE_REPORTER_ROLE = Web3.keccak(text="RESERVE_REPORTER_ROLE")
+WRAPPED_TOPIC = Web3.to_hex(Web3.keccak(text="Wrapped(address,uint256,bytes32,uint256)"))
+REDEEMED_TOPIC = Web3.to_hex(Web3.keccak(text="RedemptionRequested(uint256,address,uint256,string)"))
+# Deposit ids: the bridge mints a whole deposit transaction at once, so every id it makes uses output number 0,
+# with the txid's bytes in the order FierCoin shows them: depositIdFor(0x<txid as shown>, 0).
+DEPOSIT_VOUT = 0
 REMINDER_SECONDS = 3600
 # PublicNode returned event logs about 57-60 hours back when measured in December 2026; past
 # that a search comes back empty even though events happened. 300,000 blocks is about 37 hours
@@ -117,20 +130,36 @@ SHORT_HINT = ("If you have just paid a payout, run --mark-paid. If a payout or r
 # ── ABI (only the functions and events we use) ───────────────────────────────
 WFIRC_ABI = [
     {
-        "name": "mint", "type": "function", "stateMutability": "nonpayable",
+        "name": "wrap", "type": "function", "stateMutability": "nonpayable",
         "inputs": [
-            {"name": "to",       "type": "address"},
-            {"name": "amount",   "type": "uint256"},
-            {"name": "fromFirc", "type": "string"}
+            {"name": "to",            "type": "address"},
+            {"name": "amount",        "type": "uint256"},
+            {"name": "fierDepositId", "type": "bytes32"}
         ],
         "outputs": []
+    },
+    {
+        "name": "depositIdFor", "type": "function", "stateMutability": "pure",
+        "inputs": [
+            {"name": "fierTxId", "type": "bytes32"},
+            {"name": "vout",     "type": "uint32"}
+        ],
+        "outputs": [{"name": "", "type": "bytes32"}]
     },
     {
         "name": "totalSupply", "type": "function", "stateMutability": "view",
         "inputs": [], "outputs": [{"name": "", "type": "uint256"}]
     },
     {
-        "name": "custodianFiercoinAddr", "type": "function", "stateMutability": "view",
+        "name": "reportedReserves", "type": "function", "stateMutability": "view",
+        "inputs": [], "outputs": [{"name": "", "type": "uint256"}]
+    },
+    {
+        "name": "paused", "type": "function", "stateMutability": "view",
+        "inputs": [], "outputs": [{"name": "", "type": "bool"}]
+    },
+    {
+        "name": "custodyAddress", "type": "function", "stateMutability": "view",
         "inputs": [], "outputs": [{"name": "", "type": "string"}]
     },
     {
@@ -144,20 +173,31 @@ WFIRC_ABI = [
     {
         "name": "Wrapped", "type": "event", "anonymous": False,
         "inputs": [
-            {"name": "evmAddr",      "type": "address", "indexed": True},
-            {"name": "fiercoinAddr", "type": "string",  "indexed": False},
-            {"name": "amount",       "type": "uint256", "indexed": False}
+            {"name": "to",            "type": "address", "indexed": True},
+            {"name": "amount",        "type": "uint256", "indexed": False},
+            {"name": "fierDepositId", "type": "bytes32", "indexed": True},
+            {"name": "supplyAfter",   "type": "uint256", "indexed": False}
         ]
     },
     {
-        "name": "Unwrapped", "type": "event", "anonymous": False,
+        "name": "RedemptionRequested", "type": "event", "anonymous": False,
         "inputs": [
-            {"name": "evmAddr",      "type": "address", "indexed": True},
-            {"name": "fiercoinAddr", "type": "string",  "indexed": False},
-            {"name": "amount",       "type": "uint256", "indexed": False}
+            {"name": "id",          "type": "uint256", "indexed": True},
+            {"name": "holder",      "type": "address", "indexed": True},
+            {"name": "amount",      "type": "uint256", "indexed": False},
+            {"name": "fierAddress", "type": "string",  "indexed": False}
         ]
     }
 ]
+
+
+def deposit_id(txid):
+    """The id a deposit is minted under: depositIdFor(txid, DEPOSIT_VOUT), worked out here as the contract does."""
+    return Web3.keccak(bytes.fromhex(txid) + DEPOSIT_VOUT.to_bytes(32, "big"))
+
+
+def deposit_id_hex(txid):
+    return Web3.to_hex(deposit_id(txid))
 
 
 class Transient(RuntimeError):
@@ -291,11 +331,23 @@ def get_logs_split(w3, flt, start, end):
 
 
 def raw_event_fields(raw):
-    """(address in topic 1, amount) of a Wrapped or Unwrapped log, read without decoding its text."""
+    """(address, amount) of a Wrapped or RedemptionRequested log, read without decoding its text: the address is the
+    one it minted to (Wrapped, topic 1) or the holder who redeemed (RedemptionRequested, topic 2), and the amount is
+    the first data word of both."""
     data = bytes(raw["data"])
-    amount = int.from_bytes(data[32:64], "big") if len(data) >= 64 else 0
-    who = Web3.to_checksum_address("0x" + bytes(raw["topics"][1])[-20:].hex()) if len(raw["topics"]) > 1 else "?"
+    amount = int.from_bytes(data[0:32], "big") if len(data) >= 32 else 0
+    topics = raw["topics"]
+    at = 2 if topics and Web3.to_hex(topics[0]) == REDEEMED_TOPIC else 1
+    who = Web3.to_checksum_address("0x" + bytes(topics[at])[-20:].hex()) if len(topics) > at else "?"
     return who, amount
+
+
+def raw_deposit_id(raw):
+    """The deposit id (topic 2, 0x and 64 hex characters) of a Wrapped log, or None."""
+    topics = raw["topics"]
+    if len(topics) < 3 or Web3.to_hex(topics[0]) != WRAPPED_TOPIC:
+        return None
+    return Web3.to_hex(topics[2]).lower()
 
 
 def lookup_tx(w3, txhash):
@@ -490,6 +542,21 @@ def state_shape_problem(state):
     if not all(is_int(state["small_burns"].get(k, 0)) for k in ("count", "sats", "through_block")):
         return "small_burns is not a set of counts"
     return None
+
+
+def token_problem(state, path, contract_address):
+    """Why this state file must not be used with the token contract at contract_address, or None. A state file
+    from the old WFIRC token lists that token's deposits and burns; read with the new token it would miss or
+    repeat them."""
+    made_for = state.get("token_contract")
+    if made_for and made_for.lower() == contract_address.lower():
+        return None
+    if made_for:
+        return (f"the state file {path} was made for the token contract {made_for}, not {contract_address}. Use the "
+                f"state file that was made for this contract, or set STATE_FILE to a new path and run --init-state.")
+    return (f"the state file {path} was made for the old WFIRC token (it names no token contract). Keep it with the "
+            f"old bridge. For the new token, set STATE_FILE (and PENDING_FILE) to new paths and run --init-state "
+            f"to make a new state file.")
 
 
 def load_state(path):
@@ -707,6 +774,10 @@ class Bridge:
         self.firc_max_tip_age = cfg.get("firc_max_tip_age", FIRC_MAX_TIP_AGE)
         self.chain_id      = w3.eth.chain_id
         self.state         = state if state is not None else load_state(self.state_file)
+        if state is None:
+            problem = token_problem(self.state, self.state_file, contract.address)
+            if problem:
+                raise StateFileError(problem)
         self.processed     = set(self.state["processed_txids"])
         self._warned       = {}
         self._custodian_spk = None
@@ -716,6 +787,7 @@ class Bridge:
         self._lookup_misses = {}  # BSC tx -> polls in a row its sender could not be looked up
         self._no_block_time = {}  # BSC block -> when BSC last could not give its time
         self._sends_unchecked = False  # the last poll could not check the payouts against the custodian's payments
+        self._id_txid      = {}   # deposit id (0x hex) -> FierCoin txid, for the txids worked out so far
         if self.state["mint_watch_from"] is None:
             self.state["mint_watch_from"] = self.w3.eth.block_number + 1
             log.warning("The state file comes from an older version of the bridge; mints are checked from BSC block "
@@ -849,18 +921,17 @@ class Bridge:
 
     def find_mint_events(self, txid, start, end, to=None, amount=None):
         """(BSC tx hash, block) of every Wrapped event for this deposit between start and end, optionally only
-        those to `to` for `amount`."""
-        topics = [WRAPPED_TOPIC] + (["0x" + "0" * 24 + to[2:].lower()] if to else [])
+        those to `to` for `amount`. The deposit's id is in the event's topics, so BSC is asked for just those."""
+        dep = deposit_id_hex(txid)
+        topics = [WRAPPED_TOPIC, ("0x" + "0" * 24 + to[2:].lower()) if to else None, dep]
         flt = {"address": self.contract.address, "topics": topics}
         found = []
         while start <= end:
             stop = min(end, start + self.max_log_range - 1)
             for raw in get_logs_split(self.w3, flt, start, stop):
-                try:
-                    args = self.contract.events.Wrapped().process_log(raw)["args"]
-                except Exception:
+                if raw_deposit_id(raw) != dep:
                     continue
-                if args["fiercoinAddr"] == txid and (amount is None or args["amount"] == amount):
+                if amount is None or raw_event_fields(raw)[1] == amount:
                     found.append((Web3.to_hex(raw["transactionHash"]), raw["blockNumber"]))
             start = stop + 1
         return found
@@ -1005,7 +1076,7 @@ class Bridge:
                       "price would need %s gwei, more than MAX_GAS_PRICE (%s gwei). It keeps being sent as it is.",
                       txid, rec["bsc_tx"], gwei(price), gwei(self.max_gas_price), every=REMINDER_SECONDS)
             return
-        tx = self.contract.functions.mint(rec["to"], rec["amount"], txid).build_transaction({
+        tx = self.contract.functions.wrap(rec["to"], rec["amount"], deposit_id(txid)).build_transaction({
             "from": sender, "nonce": rec["nonce"], "gas": gas, "gasPrice": price, "chainId": self.chain_id})
         signed = self.account.sign_transaction(tx)
         new_tx = Web3.to_hex(signed.hash)
@@ -1146,7 +1217,9 @@ class Bridge:
                       "minted again", txid, found[0][0], every=REMINDER_SECONDS)
             return
 
-        fn = self.contract.functions.mint(evm_addr, amount_sats, txid)
+        if self.waiting_for_contract(txid, amount_sats):
+            return
+        fn = self.contract.functions.wrap(evm_addr, amount_sats, deposit_id(txid))
         try:
             gas = fn.estimate_gas({"from": self.account.address})
         except Exception as exc:
@@ -1205,7 +1278,33 @@ class Bridge:
         self.save()
         return True
 
-    # ── Unwrap: Unwrapped event → payout due ──────────────────────────────────
+    def waiting_for_contract(self, txid, amount_sats):
+        """True, with a clear message, while the contract would refuse this mint for a reason that is not a fault:
+        it is paused, or the reserves last reported do not cover the supply after it."""
+        if self.contract.functions.paused().call():
+            self.warn("paused", logging.WARNING,
+                      "The token contract is paused, so deposit %s (%s WFIRC) waits to be minted until it is unpaused.",
+                      txid, fmt_firc(amount_sats), every=REMINDER_SECONDS)
+            return True
+        reserves = self.contract.functions.reportedReserves().call()
+        supply = self.contract.functions.totalSupply().call()
+        if supply + amount_sats > reserves:
+            try:
+                held = f"{fmt_firc(self.custody_balance_sats())} FIRC"
+            except Exception:
+                held = "an amount fiercoind could not say just now"
+            self.warn(("reserves", txid, reserves), logging.WARNING,
+                      "WAITING FOR A RESERVES REPORT: deposit %s (%s WFIRC) is not minted yet. The contract mints only "
+                      "while its supply stays within the reserves last reported (%s FIRC), and after this mint the "
+                      "supply would be %s. The custodian address holds %s. From the wallet with the reserve-reporter "
+                      "job, call reportReserves with what the custodian address really holds (in sats: %s FIRC is %d); "
+                      "the bridge mints on its own once that is done.",
+                      txid, fmt_firc(amount_sats), fmt_firc(reserves), fmt_firc(supply + amount_sats), held,
+                      fmt_firc(supply + amount_sats), supply + amount_sats, every=REMINDER_SECONDS)
+            return True
+        return False
+
+    # ── Unwrap: RedemptionRequested event → payout due ────────────────────────
     def custodian_script(self):
         if self._custodian_spk is None:
             self._custodian_spk = self.firc.call("validateaddress", self.custodian)["scriptPubKey"]
@@ -1328,11 +1427,38 @@ class Bridge:
             return None
         return "deposit", text, (registered or "").lower() == to.lower(), confirmed
 
-    def wrapped_text(self, raw):
-        try:
-            return self.contract.events.Wrapped().process_log(raw)["args"]["fiercoinAddr"]
-        except Exception:
+    def txid_of_deposit_id(self, dep):
+        """The FierCoin txid whose deposit id is `dep`, among the txids the bridge knows (minted, being minted,
+        registered, or paid to the custodian address), or None. A passing fiercoind problem raises Transient."""
+        if not dep:
             return None
+        dep = dep.lower()
+        if dep not in self._id_txid:
+            try:
+                known = set(self.processed) | set(self.state["inflight_mints"]) | set(self.state["topups"])
+                known |= set(self.load_pending())
+                known |= set(self.firc.received_txids(self.custodian, 0))
+            except Exception as exc:
+                raise Transient(f"could not list the deposits to match a mint's deposit id ({exc}); trying again "
+                                f"next poll")
+            for txid in known:
+                if TXID_RE.match(txid):
+                    self._id_txid.setdefault(deposit_id_hex(txid), txid)
+        return self._id_txid.get(dep)
+
+    def wrapped_text(self, raw):
+        """The txid of the deposit a Wrapped event names, when the bridge knows it. A deposit id that matches no
+        known txid counts only once fiercoind has caught up (it may not have seen that deposit yet)."""
+        txid = self.txid_of_deposit_id(raw_deposit_id(raw))
+        if txid is None:
+            try:
+                behind = self.payments_complete()
+            except Exception as exc:
+                behind = f"fiercoind did not answer ({exc})"
+            if behind:
+                raise Transient(f"{behind}, so it cannot say yet which deposit mint {Web3.to_hex(raw['transactionHash'])}"
+                                f" names; trying again next poll")
+        return txid
 
     def check_mint(self, key, bsc_tx, raw, ours, out):
         """A Wrapped event: fine when this bridge sent it (recorded, if the state file did not know it yet), otherwise
@@ -1388,7 +1514,8 @@ class Bridge:
             if to_registered:
                 backed = txid  # the depositor got their WFIRC, and the deposit's FIRC is held for it
         rec = {"bsc_tx": bsc_tx, "to": to, "amount": amount, "block": block, "log_index": raw["logIndex"],
-               "sender": sender, "via": via, "text": (text or "")[:120], "acked": False, "found_at": time.time()}
+               "sender": sender, "via": via, "text": (text or "")[:120], "deposit_id": raw_deposit_id(raw),
+               "acked": False, "found_at": time.time()}
         if match and not backed:
             rec["claims"] = match[1]  # names a deposit, with its amount, but went to an address it is not registered to
         whose = (" — this bridge's own key" if sender == self.own_address
@@ -1498,25 +1625,26 @@ class Bridge:
                     or key in self.state["rejected_unwraps"]:
                 continue
             try:
-                args = self.contract.events.Unwrapped().process_log(raw)["args"]
+                args = self.contract.events.RedemptionRequested().process_log(raw)["args"]
             except Exception:
                 burner, amount = raw_event_fields(raw)
                 self.reject_burn(key, burner, amount, "its FierCoin address is not readable text", raw, index, out)
                 continue
-            burner, amount = args["evmAddr"], args["amount"]
-            kind, detail = self.classify_burn(args["fiercoinAddr"], amount)
+            burner, amount, firc_text = args["holder"], args["amount"], args["fierAddress"]
+            kind, detail = self.classify_burn(firc_text, amount)
             if kind == "destroy":
                 self.reject_burn(key, burner, amount, "it names the custodian address, so it only destroyed WFIRC",
-                                 raw, index, out, args["fiercoinAddr"], refund=False)
+                                 raw, index, out, firc_text, refund=False)
                 continue
             if kind == "reject":
-                self.reject_burn(key, burner, amount, detail, raw, index, out, args["fiercoinAddr"])
+                self.reject_burn(key, burner, amount, detail, raw, index, out, firc_text)
                 continue
             rec = {"firc_addr": detail, "amount": amount, "evm_addr": burner, "block": raw["blockNumber"],
-                   "log_index": index, "status": "new", "recorded_at": int(time.time())}
+                   "log_index": index, "status": "new", "recorded_at": int(time.time()),
+                   "redemption_id": args["id"]}  # the contract's number for it (settleRedemption takes it)
             self.burn_time(rec)  # now, while BSC nodes still keep its block; tried again later if it cannot say
-            if detail != args["fiercoinAddr"].strip():
-                rec["firc_addr_as_given"] = args["fiercoinAddr"].strip()[:120]
+            if detail != firc_text.strip():
+                rec["firc_addr_as_given"] = firc_text.strip()[:120]
             hold_kind, why = self.hold_for(burner, (raw["blockNumber"], index))
             if hold_kind:
                 rec.update(status="hold", hold_kind=hold_kind, hold=why)
@@ -1576,7 +1704,7 @@ class Bridge:
                       "payouts are listed until you deal with it: see 'Burn scan gap' in the README.",
                       final - start, start, every=REMINDER_SECONDS)
             return False
-        flt = {"address": self.contract.address, "topics": [[WRAPPED_TOPIC, UNWRAPPED_TOPIC]]}
+        flt = {"address": self.contract.address, "topics": [[WRAPPED_TOPIC, REDEEMED_TOPIC]]}
         while start <= final:
             end = min(final, start + self.max_log_range - 1)
             raw_logs = get_logs_split(self.w3, flt, start, end)
@@ -1868,7 +1996,8 @@ class Bridge:
             log.error("Could not read the deposits or the custodian balance: %s", exc)
         for key, rec in s["unbacked_mints"].items():
             what = (f"minted deposit {rec['deposit']} exactly, so FIRC is held for it" if rec.get("deposit")
-                    else f"its FierCoin text: {rec['text']!r}" if rec.get("text") else "")
+                    else f"it names deposit {rec['text']}" if rec.get("text")
+                    else f"its deposit id: {rec['deposit_id']}" if rec.get("deposit_id") else "")
             if rec.get("acked"):
                 log.info("Mint outside this bridge, dealt with: %s WFIRC to %s in BSC tx %s (sent by %s)%s",
                          fmt_firc(rec["amount"]), rec["to"], rec["bsc_tx"], rec.get("sender") or "an unknown address",
@@ -2025,6 +2154,9 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
             state = load_state(path)
         except StateFileError as exc:
             fail("%s", exc)
+        problem = token_problem(state, path, contract.address)
+        if problem:
+            fail("%s", problem)
         log.info("Updating the existing state file %s", path)
         if args.unwrap_start_block is not None and state["last_unwrap_block"]:
             fail("--unwrap-start-block only applies while the state file has no burn-scan position; use "
@@ -2048,7 +2180,14 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
             fail("Not creating the state file: %s. Without a complete list of past deposits the bridge could mint "
                  "them again.", problem)
         state = new_state()
+        state["token_contract"] = contract.address  # this state file belongs to this token contract only
         state["processed_txids"] = existing
+        if custody > supply:
+            note(logging.WARNING,
+                 f"The custodian address already holds {fmt_firc(custody)} FIRC, more than the {fmt_firc(supply)} "
+                 f"tokens in circulation. If some of it backs tokens of the old WFIRC contract, this bridge will count "
+                 f"it as spare FIRC and could pay unwraps from it. Use a new custodian address for the new token, or "
+                 f"unwrap all old WFIRC through the old bridge before starting this one.")
         for txid in existing:
             note(logging.INFO, f"Existing deposit recorded as already minted: {txid}")
         if existing:
@@ -2229,9 +2368,9 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
         if receipt.blockNumber > final:
             fail("BSC tx %s is not final yet; wait a minute, then run this again.", h)
         logs = [lg for lg in receipt.logs if lg["address"] == contract.address and lg["topics"]
-                and Web3.to_hex(lg["topics"][0]) in (WRAPPED_TOPIC, UNWRAPPED_TOPIC)]
+                and Web3.to_hex(lg["topics"][0]) in (WRAPPED_TOPIC, REDEEMED_TOPIC)]
         if not logs:
-            fail("BSC tx %s has no WFIRC burn or mint in it.", h)
+            fail("BSC tx %s has no WFIRC unwrap (redeem) or mint in it.", h)
         scan_logs.extend(logs)
         scanned.append(h)
     if scan_logs:
@@ -2532,6 +2671,12 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
             txid = r.get("claims") or (r.get("text", "").strip().lower()
                                        if TXID_RE.match(r.get("text", "").strip().lower()) and not r.get("deposit")
                                        else None)
+            if not txid and r.get("deposit_id") and not r.get("deposit"):
+                try:
+                    txid = helper.txid_of_deposit_id(r["deposit_id"])
+                except Exception as exc:
+                    fail("Could not match mint %s's deposit id to a deposit (%s). Try again in a minute.",
+                         r["bsc_tx"], exc)
             if not txid:
                 fail("Mint %s does not name a deposit with that deposit's amount, so it cannot be recorded as one.",
                      r["bsc_tx"])
@@ -2804,14 +2949,21 @@ def main():
     log.info("State file: %s", cfg["state_file"])
 
     contract = w3.eth.contract(address=Web3.to_checksum_address(contract_addr), abi=WFIRC_ABI)
+    test_txid = "11" * 32
     try:
-        on_chain_custodian = contract.functions.custodianFiercoinAddr().call()
+        on_chain_custody = contract.functions.custodyAddress().call()
+        on_chain_id = contract.functions.depositIdFor(bytes.fromhex(test_txid), DEPOSIT_VOUT).call()
     except Exception:
-        log.error("WFIRC_CONTRACT_ADDRESS %s is not the WFIRC contract on chain %d", contract_addr, chain_id)
+        log.error("WFIRC_CONTRACT_ADDRESS %s is not the WrappedFierCoin contract on chain %d (the old WFIRC token "
+                  "needs the old bridge)", contract_addr, chain_id)
         sys.exit(1)
-    if on_chain_custodian != custodian:
-        log.error("CUSTODIAN_FIRC_ADDR (%s) differs from the contract's custodian address (%s)",
-                  custodian, on_chain_custodian)
+    if custodian not in [a.strip() for a in on_chain_custody.split(",")]:
+        log.error("CUSTODIAN_FIRC_ADDR (%s) is not among the contract's custody addresses (%s)",
+                  custodian, on_chain_custody)
+        sys.exit(1)
+    if bytes(on_chain_id) != bytes(deposit_id(test_txid)):
+        log.error("The contract works out deposit ids differently from this bridge, so its mints could not be "
+                  "matched to deposits. Not starting.")
         sys.exit(1)
 
     if state_cmd:
@@ -2841,6 +2993,11 @@ def main():
         log.info("Bridge EVM address: %s", account.address)
         if not contract.functions.hasRole(MINTER_ROLE, account.address).call():
             log.error("Bridge address %s does not hold MINTER_ROLE; mints will fail until it does", account.address)
+        for role, name in ((RESERVE_REPORTER_ROLE, "RESERVE_REPORTER_ROLE"), (DEFAULT_ADMIN_ROLE, "DEFAULT_ADMIN_ROLE")):
+            if contract.functions.hasRole(role, account.address).call():
+                log.warning("Bridge address %s also holds %s. The reserves limit only protects you if the key on "
+                            "this server cannot also raise it: give that job to a separate wallet kept off the "
+                            "server, then take it away from this one.", account.address, name)
 
     try:
         info = firc.call("getblockchaininfo")
