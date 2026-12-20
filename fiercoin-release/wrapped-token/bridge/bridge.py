@@ -64,7 +64,8 @@ Configuration (environment variables, or KEY=VALUE lines in a file given with --
   POLL_INTERVAL           seconds between polls (default 30)
   STATE_FILE              bridge state (default bridge-state.json next to this file)
   PENDING_FILE            txid -> EVM address map (default wrap-pending.json next to this file)
-  MAX_LOG_RANGE           most BSC blocks per eth_getLogs call (default 2000)
+  MAX_LOG_RANGE           most BSC blocks per eth_getLogs call (default 2000; use 100
+                          with Base's public servers, which refuse bigger reads)
   UNWRAP_CONFIRMATIONS    BSC blocks behind the head treated as final when the RPC
                           has no "finalized" tag (default 15)
   MIN_UNWRAP_SATS         smallest burn listed for payout (default 10000000 = 0.1 FIRC)
@@ -311,7 +312,27 @@ def is_range_error(exc):
     if "beyond current head" in text:
         return False
     return any(words in text for words in ("max results", "more than", "too many results", "response size",
-                                           "block range", "range too", "range is too"))
+                                           "block range", "range too", "range is too",
+                                           # Base's public server answers a big range with HTTP 413
+                                           "413 client error", "payload too large", "entity too large"))
+
+
+def chain_final_block(w3, confs):
+    """The newest final block: the node's "finalized" block, or confs blocks behind the head when it has none."""
+    try:
+        return w3.eth.get_block("finalized")["number"]
+    except Exception:
+        return w3.eth.block_number - confs
+
+
+def supply_at(contract, block):
+    """Token supply at a block; 0 at a block before the contract was deployed (no code there, so nothing minted)."""
+    try:
+        return contract.functions.totalSupply().call(block_identifier=block)
+    except Exception:
+        if not contract.w3.eth.get_code(contract.address, block_identifier=block):
+            return 0
+        raise
 
 
 def get_logs_split(w3, flt, start, end):
@@ -914,10 +935,7 @@ class Bridge:
 
     # ── BSC helpers ───────────────────────────────────────────────────────────
     def final_block(self):
-        try:
-            return self.w3.eth.get_block("finalized")["number"]
-        except Exception:
-            return self.w3.eth.block_number - self.unwrap_confs
+        return chain_final_block(self.w3, self.unwrap_confs)
 
     def find_mint_events(self, txid, start, end, to=None, amount=None):
         """(BSC tx hash, block) of every Wrapped event for this deposit between start and end, optionally only
@@ -942,7 +960,7 @@ class Bridge:
         at_block, the supply at at_block, and what is owed. at_block is the last block the burn scan has read, so the
         supply there matches the burns in the state file; burns after it (added with --scan-tx) are still WFIRC in
         that supply. Negative means the peg is short."""
-        supply = self.contract.functions.totalSupply().call(block_identifier=at_block)
+        supply = supply_at(self.contract, at_block)
         owed = owed_sats(self.state, at_block) - sum(self.state["payouts_due"][k]["amount"] for k in exclude
                                                     if self.state["payouts_due"][k]["block"] <= at_block)
         inflight = sum(r["amount"] for r in self.state["inflight_mints"].values())
@@ -1694,8 +1712,9 @@ class Bridge:
         if start > final + AHEAD_MARGIN:
             self.warn(("scan-ahead", start), logging.ERROR,
                       "The burn-scan position (BSC block %d) is past the newest final BSC block (%d), so nothing is "
-                      "being checked and no mints are sent. Stop the bridge and run --move-burn-scan with the right "
-                      "block.", start, final, every=REMINDER_SECONDS)
+                      "being checked and no mints are sent. Stop the bridge and run --move-burn-scan with a block at "
+                      "or before %d (and before the token was deployed, if it is new).", start, final, final,
+                      every=REMINDER_SECONDS)
             return False
         if final - start > LOG_RETENTION_BLOCKS:
             self.warn(("retention", start), logging.CRITICAL,
@@ -2202,13 +2221,18 @@ def change_state(args, cfg, w3, contract, firc, path, fail, note, notes):
     if args.unwrap_start_block is not None and not 1 <= args.unwrap_start_block <= head + 1:
         fail("--unwrap-start-block must be a BSC block number from 1 to %d.", head + 1)
     if not state["last_unwrap_block"]:
-        state["last_unwrap_block"] = args.unwrap_start_block if args.unwrap_start_block is not None else head
+        # Start at the newest final block, not the head: the burn scan only reads final blocks, and on chains where
+        # "final" runs far behind the head (on Base it can be hours) a start at the head sits past it and stalls.
+        # Starting earlier only means a few more blocks are read.
+        start = (args.unwrap_start_block if args.unwrap_start_block is not None
+                 else max(1, min(head, chain_final_block(w3, cfg["unwrap_confs"]))))
+        state["last_unwrap_block"] = start
         # mints up to the head were covered by the supply check when the state file was created
         state["mint_watch_from"] = head + 1
         if not is_new and args.unwrap_start_block is None:
-            note(logging.WARNING, f"This state file had no burn-scan position, so burns are checked from the current "
-                                  f"BSC block {head}. Burns before it are not checked: if anyone may have burned WFIRC "
-                                  f"before now, ask for help.")
+            note(logging.WARNING, f"This state file had no burn-scan position, so burns are checked from the newest "
+                                  f"final block {start}. Burns before it are not checked: if anyone may have burned "
+                                  f"WFIRC before now, ask for help.")
 
     helper = Bridge(w3, contract, None, firc, cfg, state=state, own_address=own_address)
     at_block = state["last_unwrap_block"] - 1
