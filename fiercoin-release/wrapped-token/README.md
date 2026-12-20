@@ -178,12 +178,28 @@ Put the settings in `/etc/fiercoin-bridge.env` (mode 600):
 | `POLL_INTERVAL` | No | `30` | Seconds between polls |
 | `STATE_FILE` | No | `bridge-state.json` next to `bridge.py` | Bridge state |
 | `PENDING_FILE` | No | `wrap-pending.json` next to `bridge.py` | Deposit txid → EVM address map. The explorer adds website wraps to it: use the same full path for both (see *Explorer*) |
-| `MAX_LOG_RANGE` | No | `2000` | Most BSC blocks per `eth_getLogs` call |
+| `MAX_LOG_RANGE` | No | `2000` | Most BSC blocks per `eth_getLogs` call (use `100` on Base) |
 | `UNWRAP_CONFIRMATIONS` | No | `15` | BSC blocks behind the head treated as final when the RPC has no `finalized` tag |
 | `MIN_UNWRAP_SATS` | No | `10000000` | Smallest burn listed for payout (0.1 FIRC) |
 | `MAX_GAS_PRICE` | No | `5000000000` | Highest gas price, in wei (5 gwei), a stuck mint is signed again with |
 | `FIERCOIN_SETTLE_SECONDS` | No | `600` | Seconds since fiercoind started before the bridge trusts its list of the custodian address's payments |
 | `FIERCOIN_MIN_PEERS` | No | `1` | Other FierCoin nodes fiercoind must be connected to before the bridge trusts that list. Leave it at 1 on the real server (your own FierCoin wallet, on a PC or phone, counts as one); `0` is only for a private test network |
+
+#### On Base
+
+The variable names still say BSC, but the bridge works on any EVM chain. For the token on Base (chain 8453):
+
+```
+BSC_RPC_URL=https://mainnet.base.org
+BSC_CHAIN_ID=8453
+MAX_LOG_RANGE=100
+```
+
+- `MAX_LOG_RANGE=100`: Base's public servers refuse bigger `eth_getLogs` reads (HTTP 413, "Payload Too Large"). The bridge also splits a read in half when it gets that answer, but a small setting avoids the extra calls.
+- Base marks blocks final well behind the newest one, and how far behind varies (on Base Sepolia it was up to about 2.5 hours during the test). The bridge only reads final blocks, so mints and burn listings wait for that. `--init-state` starts the burn scan at the newest final block, not the newest block, so it doesn't sit "ahead" and stall.
+- Raise `MAX_GAS_PRICE` only if mints get stuck: Base gas is far below 5 gwei.
+
+These settings were tried on Base Sepolia (chain 84532) on 20 December 2026: a 1 FIRC wrap, mint, redeem and payout all went through.
 
 ### Run
 
@@ -192,7 +208,7 @@ B=/opt/fiercoin-bridge/bridge.py
 PY=/opt/bridge-venv/bin/python3
 
 # once: create the state file. Every deposit already confirmed is recorded as minted,
-# and the burn scan starts at the current block.
+# and the burn scan starts at the newest final block.
 $PY $B --env-file /etc/fiercoin-bridge.env --init-state
 
 # check everything without sending: supply, custody, peg, deposits waiting, payouts due
@@ -413,6 +429,7 @@ Optional settings, as more `Environment=` lines in the same file:
 | `WRAP_ORIGINS` | `https://nest4fier.github.io` | Websites whose pages may start and register wraps, comma separated, each as `https://host` (no path). The explorer's own pages always may |
 | `WRAP_MAX_WAITING` | `1000` | Most requests waiting for their payment at one time |
 | `BSC_RPC_URL` | `https://bsc-dataseed.binance.org/` | BSC JSON-RPC endpoint, for `/api/wrap/supply` only |
+| `BSC_CHAIN_ID` | `56` | The token's chain, shown by `/api/wrap/custodian` (`8453` for Base) |
 
 The explorer keeps its requests in `wrap-requests.json` in its data folder (`/var/lib/fiercoin/wrap-requests.json` on the server), mode 600. Back it up, and the pending file, with the bridge's state file. A request is kept 30 days, paid or not, so its amount is not handed out again. If the pending file is lost, or put back from an older copy, the explorer writes again every registration of its own from those 30 days that the file doesn't have (its log says `… is back in the pending file …`; the bridge never mints a deposit twice). It can't do that for registrations made by hand: put those back yourself (from your copy, or with `-wrap-register` again). An older copy also undoes the stops you made after it (see the end of *Deposits the explorer leaves alone*): put one back only while the bridge is stopped, and stop those registrations again before you start the bridge. Keep a note of each stop you make, off the server: that note is what tells you which to redo. If only the pending file was put back, the explorer's log also says `… is registered again …` for each stop it undid; if `wrap-requests.json` came from the same older backup, it can't tell, and says nothing. `journalctl -u fiercoin-explorer | grep 'stopped or changed by hand'` lists the stops of website wraps it saw. If the requests file cannot be read, website wraps pause and the log says why: fix the file by hand, then restart the explorer. Don't delete it: the payments of requests still waiting could then not be matched.
 

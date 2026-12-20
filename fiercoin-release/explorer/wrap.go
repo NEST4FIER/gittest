@@ -85,6 +85,7 @@ type wrapSettings struct {
 	Contract    string   // WFIRC_CONTRACT_ADDRESS
 	Custodian   string   // CUSTODIAN_FIRC_ADDR: where deposits are sent
 	BSCRPC      string   // BSC_RPC_URL, for the supply
+	ChainID     string   // BSC_CHAIN_ID: the token's chain (56 BNB Smart Chain, 8453 Base)
 	PendingFile string   // PENDING_FILE: the bridge's list of deposits and where to mint them
 	RequestFile string   // where wrap requests are kept
 	Origins     []string // WRAP_ORIGINS: websites whose pages may post here (besides the explorer's own)
@@ -96,6 +97,7 @@ func wrapSettingsFromEnv(datadir string) wrapSettings {
 		Contract:    strings.TrimSpace(os.Getenv("WFIRC_CONTRACT_ADDRESS")),
 		Custodian:   strings.TrimSpace(os.Getenv("CUSTODIAN_FIRC_ADDR")),
 		BSCRPC:      getEnvOrDefault("BSC_RPC_URL", "https://bsc-dataseed.binance.org/"),
+		ChainID:     strings.TrimSpace(getEnvOrDefault("BSC_CHAIN_ID", "56")),
 		PendingFile: strings.TrimSpace(os.Getenv("PENDING_FILE")),
 		RequestFile: filepath.Join(datadir, "wrap-requests.json"),
 	}
@@ -1153,7 +1155,7 @@ func (w *wrapAPI) custodian(rw http.ResponseWriter, r *http.Request) {
 	writeJSON(rw, map[string]interface{}{
 		"fiercoin_address": w.set.Custodian,
 		"contract_address": w.set.Contract,
-		"bsc_chain_id":     "56",
+		"bsc_chain_id":     w.set.ChainID,
 		"website_wraps":    w.off() == "", // wraps can be asked for on the website (POST /api/wrap/request)
 		"min_firc":         wrapMinSats / satsPerFIRC,
 	})
