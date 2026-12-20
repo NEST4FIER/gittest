@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wrap FierCoin &rarr; wFIERC on BSC</title>
-<meta name="description" content="Wrap your FierCoin (FIRC) into wFIERC on BNB Smart Chain to use in DeFi. 1:1 custodial bridge.">
+<title>Wrap FierCoin &rarr; wFIERC on Base</title>
+<meta name="description" content="Wrap your FierCoin (FIRC) into wFIERC on Base to use in DeFi. 1:1 custodial bridge.">
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="site.css">
 <style>
@@ -65,13 +65,13 @@ details.paid .field { margin:10px 0 10px; }
 
   <header style="text-align:center;padding:0 0 20px;">
     <h1 style="margin-bottom:6px;">Wrapped FierCoin</h1>
-    <p class="tag">Use FIRC in DeFi on BNB Smart Chain &mdash; backed 1:1 by real coins in custody.</p>
+    <p class="tag">Use FIRC in DeFi on Base &mdash; backed 1:1 by real coins in custody.</p>
   </header>
 
   <!-- live stats -->
   <div class="stat-row" id="stats-row">
     <div class="stat"><div class="num" id="stat-supply">—</div><div class="lbl">wFIERC circulating</div></div>
-    <div class="stat"><div class="num">56</div><div class="lbl">BSC chain ID</div></div>
+    <div class="stat"><div class="num">8453</div><div class="lbl">Base chain ID</div></div>
     <div class="stat"><div class="num" id="stat-contract" style="font-size:12px;word-break:break-all;">loading…</div><div class="lbl">Contract address</div></div>
   </div>
 
@@ -85,13 +85,13 @@ details.paid .field { margin:10px 0 10px; }
 
     <!-- WRAP TAB -->
     <div class="tab-pane on" id="tab-wrap">
-      <h2>Send FIRC, receive wFIERC on BNB Smart Chain</h2>
+      <h2>Send FIRC, receive wFIERC on Base</h2>
       <div id="wrap-msg"></div>
 
       <div id="wrap-ask">
         <p style="font-size:14px;color:var(--muted);margin-top:0;">First say where your wFIERC should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
         <div class="field">
-          <label for="evm-addr">Your BSC (EVM) address</label>
+          <label for="evm-addr">Your Base (EVM) address</label>
           <input id="evm-addr" type="text" placeholder="0x&hellip; exactly as MetaMask shows it" spellcheck="false" autocomplete="off">
         </div>
         <div class="field">
@@ -157,7 +157,7 @@ details.paid .field { margin:10px 0 10px; }
         <span id="wallet-addr" style="font-size:13px;color:var(--muted);margin-left:12px;"></span>
       </div>
       <button class="btn" id="burn-btn" onclick="doBurn()" disabled>Burn wFIERC</button>
-      <p style="font-size:13px;color:var(--muted);margin-top:12px;">Once your burn is final on BNB Smart Chain, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
+      <p style="font-size:13px;color:var(--muted);margin-top:12px;">Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
     </div>
 
     <!-- HOW IT WORKS TAB -->
@@ -165,26 +165,26 @@ details.paid .field { margin:10px 0 10px; }
       <h2>Architecture</h2>
       <div style="font-size:14px;line-height:1.7;">
 
-        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIERC):</strong> You give your BSC address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code>mint()</code> on the WFIRC contract and your wFIERC arrives in MetaMask.</div></div>
+        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIERC):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code>mint()</code> on the WFIRC contract and your wFIERC arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
 
-        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIERC → FIRC):</strong> You call <code>burn(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on BSC, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIERC, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
+        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIERC → FIRC):</strong> You call <code>redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIERC, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
 
         <div class="step"><div class="num">3</div><div><strong>1:1 backing:</strong> Every wFIERC in circulation is backed by real FIRC locked in the custodian wallet. The bridge operator (the FierCoin server) is the sole custodian. This is a centralised trust model, the same as WBTC with Bitgo.</div></div>
 
-        <div class="step"><div class="num">4</div><div><strong>Add wFIERC to MetaMask:</strong> Network: BNB Smart Chain (chain 56). Contract: <span id="how-contract" style="font-family:monospace;word-break:break-all;color:var(--fire);">see above</span>. Symbol: WFIRC. Decimals: 8.</div></div>
+        <div class="step"><div class="num">4</div><div><strong>Add wFIERC to MetaMask:</strong> Network: Base (chain 8453). Contract: <span id="how-contract" style="font-family:monospace;word-break:break-all;color:var(--fire);">see above</span>. Symbol: MetaMask fills it in from the contract. Decimals: 8.</div></div>
 
       </div>
 
       <h2 style="margin-top:20px;">Smart contract</h2>
-      <p style="font-size:13px;">The contract is an OpenZeppelin ERC-20 with a <code>MINTER_ROLE</code> held only by the bridge backend. Source: <code>fiercoin-release/wrapped-token/contracts/WFIRC.sol</code> in the FierCoin repository.</p>
+      <p style="font-size:13px;">The contract is an OpenZeppelin ERC-20 (WrappedFierCoin) with a <code>MINTER_ROLE</code> held only by the bridge backend. It mints only while the FIRC reserves last reported for the custodian address cover every token, and each FierCoin deposit can be minted once.</p>
 
-      <h2 style="margin-top:20px;">BSC chain ID: 56</h2>
+      <h2 style="margin-top:20px;">Base chain ID: 8453</h2>
       <div class="info-box" style="font-size:13px;">
-        <strong>Add BNB Smart Chain to MetaMask manually:</strong><br>
-        RPC URL: <code>https://bsc-dataseed.binance.org/</code><br>
-        Chain ID: <code>56</code><br>
-        Symbol: <code>BNB</code><br>
-        Block explorer: <code>https://bscscan.com</code>
+        <strong>Add Base to MetaMask manually:</strong><br>
+        RPC URL: <code>https://mainnet.base.org</code><br>
+        Chain ID: <code>8453</code><br>
+        Symbol: <code>ETH</code><br>
+        Block explorer: <code>https://basescan.org</code>
       </div>
     </div>
 
@@ -214,7 +214,7 @@ function drawQR(el, text) {
 <script>
 /* ── State ─────────────────────────────────────────────────────── */
 const API  = "https://68-183-155-121.sslip.io";
-let   contractAddress = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0"; // deployed on BSC
+let   contractAddress = "SET_NEW_WFIER_CONTRACT_ADDRESS"; // deployed on Base: the same address as WFIRC_CONTRACT below
 // The bridge's deposit address. The page shows it only with the exact amount of a wrap request, and
 // shows no other address, whatever a server says: if it is ever moved, change it here.
 const CUSTODIAN = "firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp";
@@ -234,7 +234,10 @@ async function loadInfo() {
     const r = await fetch(API + "/api/wrap/custodian");
     if (!r.ok) throw new Error("bridge not configured");
     const d = await r.json();
-    if (String(d.contract_address).toLowerCase() !== WFIRC_CONTRACT.toLowerCase()) {
+    if (unwrapBlocked) {
+      showMsg("unwrap-msg", "err", unwrapBlocked);
+      setBurnButton();
+    } else if (String(d.contract_address).toLowerCase() !== WFIRC_CONTRACT.toLowerCase()) {
       unwrapBlocked = "The bridge's server names another wFIERC contract than this page knows, so this page won't burn. " +
         "Please tell the bridge operator.";
       showMsg("unwrap-msg", "err", unwrapBlocked);
@@ -268,7 +271,7 @@ async function loadInfo() {
 
 /* ── Wrap ───────────────────────────────────────────────────────── */
 // A wrap starts with a request: the server answers with the exact amount to send (the amount asked
-// for plus a tag in the last six decimals), which ties the deposit to this BSC address. The request's
+// for plus a tag in the last six decimals), which ties the deposit to this Base address. The request's
 // number is kept in this browser, so the page can show the deposit's progress later.
 const REQ_KEY = "wfierc.wrap.request";
 let wrapReq   = null;
@@ -286,7 +289,7 @@ async function askForWrap() {
   const evm    = document.getElementById("evm-addr").value.trim();
   const amount = document.getElementById("wrap-amount").value.trim().replace(",", ".");
   if (!/^0x[0-9a-fA-F]{40}$/.test(evm)) {
-    return showMsg("wrap-msg", "err", "Enter your BSC address: 0x and 40 more letters and digits, copied from MetaMask.");
+    return showMsg("wrap-msg", "err", "Enter your Base address: 0x and 40 more letters and digits, copied from MetaMask.");
   }
   if (!/^[0-9]{1,8}(\.[0-9]{1,8})?$/.test(amount) || Number(amount) < 1) {
     return showMsg("wrap-msg", "err", "Enter an amount of at least 1 FIRC, like 12.5.");
@@ -369,9 +372,9 @@ function showStatus(d) {
       ? "Your deposit is registered and has " + c + " confirmations: the bridge mints your wFIERC now. "
       : "Your deposit is registered (" + c + " of 6 confirmations). The bridge mints your wFIERC at 6, about 15 minutes after you paid. ");
     const a = document.createElement("a");
-    a.href = "https://bscscan.com/token/" + (d.contract_address || contractAddress) + "?a=" + d.evm_address;
+    a.href = "https://basescan.org/token/" + (d.contract_address || contractAddress) + "?a=" + d.evm_address;
     a.target = "_blank"; a.rel = "noopener";
-    a.textContent = "Your wFIERC on BscScan";
+    a.textContent = "Your wFIERC on BaseScan";
     el.append(a);
     const t = document.createElement("small");
     t.style.display = "block";
@@ -487,20 +490,23 @@ async function resumeWrap() {
 }
 
 /* ── Unwrap ─────────────────────────────────────────────────────── */
-// The WFIRC contract this page burns on. A burn goes only to this contract, whatever a server says:
-// if it is ever moved, change it here.
-const WFIRC_CONTRACT = "0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0";
-const BSC_CHAIN_ID = "0x38";            // BNB Smart Chain, 56
-const BURN_SELECTOR = "7641e6f3";       // keccak256("burn(uint256,string)")[0:4]
+// The WrappedFierCoin contract this page redeems on. A redeem goes only to this contract, whatever a server says:
+// if it is ever moved, change it here. Put the new contract's address here once it is deployed on Base;
+// until then this page sends nothing. (The old WFIRC contract, on BNB Smart Chain, was 0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0.)
+const WFIRC_CONTRACT = "SET_NEW_WFIER_CONTRACT_ADDRESS";
+const CHAIN_ID = "0x2105";              // Base, 8453
+const BURN_SELECTOR = "24b76fd5";       // keccak256("redeem(uint256,string)")[0:4]
 const BALANCE_OF_SELECTOR = "70a08231"; // keccak256("balanceOf(address)")[0:4]
-const UNWRAPPED_TOPIC = "0x54ccfce06f97e7598e1f4d1e8ecb114f432d252040a28388898be1c7d51acbd3"; // keccak256("Unwrapped(address,string,uint256)")
+const UNWRAPPED_TOPIC = "0x603e0c50f3394d237d95615a50bc4b0e094974f0777f7dbb61390b20bbc53d25"; // keccak256("RedemptionRequested(uint256,address,uint256,string)")
 // The bridge's MIN_UNWRAP_SATS (its default, 0.1 FIRC): a smaller burn is not paid out, only set aside
 // for a refund by hand. If the bridge's setting is changed, change it here too.
 const MIN_UNWRAP_SATS = 10000000n;
 const SATS = 100000000n;
-let unwrapBlocked = "";  // why this page won't burn (the server names another contract)
+// why this page won't burn (no contract set yet, or the server names another contract)
+let unwrapBlocked = /^0x[0-9a-fA-F]{40}$/.test(WFIRC_CONTRACT) ? "" :
+  "Unwrapping is paused on this page while the bridge moves to the new wFIERC contract. Please check back soon.";
 let burning = false;     // a burn is being asked for, sent or waited on
-let walletOnBsc = false;
+let walletOnBase = false;
 let walletAsk = 0;       // the newest wallet check; older ones' answers are dropped
 let walletEvents = false;
 
@@ -651,7 +657,7 @@ async function readBalance(wallet) {
 }
 
 function setBurnButton() {
-  document.getElementById("burn-btn").disabled = burning || !connectedWallet || !walletOnBsc || !!unwrapBlocked;
+  document.getElementById("burn-btn").disabled = burning || !connectedWallet || !walletOnBase || !!unwrapBlocked;
 }
 
 function setWallet(account) {
@@ -664,7 +670,7 @@ function setWallet(account) {
 // Checks the wallet's network and balance, and says so (not while a burn is under way: its messages stay).
 async function refreshWallet() {
   const ask = ++walletAsk;
-  walletOnBsc = false;
+  walletOnBase = false;
   setBurnButton();
   if (!connectedWallet) {
     if (!burning) showMsg("unwrap-msg", "err", "MetaMask is not connected to this page. Press Connect MetaMask to burn.");
@@ -672,19 +678,19 @@ async function refreshWallet() {
   }
   let chain = "", balance = null;
   try { chain = await walletChain(); } catch (_) {}
-  if (chain === BSC_CHAIN_ID) {
+  if (chain === CHAIN_ID) {
     try { balance = await readBalance(connectedWallet); } catch (_) {}
   }
   if (ask !== walletAsk) return;
-  walletOnBsc = chain === BSC_CHAIN_ID;
+  walletOnBase = chain === CHAIN_ID;
   setBurnButton();
   if (burning) return;
   if (unwrapBlocked) return showMsg("unwrap-msg", "err", unwrapBlocked);
-  if (!walletOnBsc) {
+  if (!walletOnBase) {
     return showMsg("unwrap-msg", "err",
-      "MetaMask is not on BNB Smart Chain. Switch it to BNB Smart Chain (or press Connect MetaMask again) to burn.");
+      "MetaMask is not on Base. Switch it to Base (or press Connect MetaMask again) to burn.");
   }
-  showMsg("unwrap-msg", "ok", "Wallet connected on BNB Smart Chain." +
+  showMsg("unwrap-msg", "ok", "Wallet connected on Base." +
     (balance === null ? "" : " It holds " + fmtSats(balance) + " wFIERC."));
 }
 
@@ -706,7 +712,7 @@ async function connectWallet() {
     window.ethereum.on("chainChanged", () => refreshWallet());
   }
   try {
-    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: BSC_CHAIN_ID }] });
+    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_ID }] });
   } catch (err) {
     const code = err && (err.code || (err.data && err.data.originalError && err.data.originalError.code));
     if (code === 4902) {
@@ -714,11 +720,11 @@ async function connectWallet() {
         await window.ethereum.request({
           method: "wallet_addEthereumChain",
           params: [{
-            chainId: BSC_CHAIN_ID,
-            chainName: "BNB Smart Chain",
-            rpcUrls: ["https://bsc-dataseed.binance.org/"],
-            nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 },
-            blockExplorerUrls: ["https://bscscan.com"]
+            chainId: CHAIN_ID,
+            chainName: "Base",
+            rpcUrls: ["https://mainnet.base.org"],
+            nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+            blockExplorerUrls: ["https://basescan.org"]
           }]
         });
       } catch (_) {}
@@ -727,7 +733,7 @@ async function connectWallet() {
   await refreshWallet(); // the network MetaMask is really on decides, whatever the requests above answered
 }
 
-// burn(uint256 amount, string destFiercoinAddr), ABI-encoded.
+// redeem(uint256 amount, string fierAddress), ABI-encoded (it burns the tokens and asks for the FIRC).
 function encodeBurn(sats, fircAddr) {
   const word = n => n.toString(16).padStart(64, "0");
   let hex = "";
@@ -765,16 +771,16 @@ async function burnOnce() {
   const from = connectedWallet;
   let chain = "";
   try { chain = await walletChain(); } catch (_) {}
-  if (chain !== BSC_CHAIN_ID) {
-    walletOnBsc = false;
+  if (chain !== CHAIN_ID) {
+    walletOnBase = false;
     return showMsg("unwrap-msg", "err",
-      "MetaMask is not on BNB Smart Chain. Switch it to BNB Smart Chain (or press Connect MetaMask again) to burn.");
+      "MetaMask is not on Base. Switch it to Base (or press Connect MetaMask again) to burn.");
   }
   let balance;
   try {
     balance = await readBalance(from);
   } catch (e) {
-    return showMsg("unwrap-msg", "err", "Couldn't read your wFIERC balance on BNB Smart Chain. Try again in a moment.");
+    return showMsg("unwrap-msg", "err", "Couldn't read your wFIERC balance on Base. Try again in a moment.");
   }
   if (sats > balance) {
     return showMsg("unwrap-msg", "err", "This wallet holds " + fmtSats(balance) + " wFIERC, less than " +
@@ -788,9 +794,9 @@ async function burnOnce() {
   }
   // MetaMask may have been moved to another network, or another account, while the question was open
   try { chain = await walletChain(); } catch (_) { chain = ""; }
-  if (chain !== BSC_CHAIN_ID || connectedWallet !== from) {
-    return showMsg("unwrap-msg", "err", chain !== BSC_CHAIN_ID
-      ? "MetaMask is not on BNB Smart Chain any more, so nothing was sent. Switch it back to BNB Smart Chain to burn."
+  if (chain !== CHAIN_ID || connectedWallet !== from) {
+    return showMsg("unwrap-msg", "err", chain !== CHAIN_ID
+      ? "MetaMask is not on Base any more, so nothing was sent. Switch it back to Base to burn."
       : "Another account was chosen in MetaMask, so nothing was sent. Press Burn again to burn from it.");
   }
   showMsg("unwrap-msg", "info", "Confirm the burn in MetaMask…");
@@ -799,7 +805,7 @@ async function burnOnce() {
     hash = await window.ethereum.request({
       method: "eth_sendTransaction",
       // chainId: MetaMask refuses to send it on any other network
-      params: [{ from: from, to: WFIRC_CONTRACT, data: encodeBurn(sats, dest.addr), chainId: BSC_CHAIN_ID }]
+      params: [{ from: from, to: WFIRC_CONTRACT, data: encodeBurn(sats, dest.addr), chainId: CHAIN_ID }]
     });
   } catch (e) {
     return showMsg("unwrap-msg", "err", e && e.code === 4001
@@ -807,7 +813,7 @@ async function burnOnce() {
       : "The burn failed before it was sent (" + why(e) + "), so nothing was burned.");
   }
   hash = String(hash);
-  showMsg("unwrap-msg", "info", "Burn sent (BNB Smart Chain transaction " + hash + "). Waiting for it to be in a block…");
+  showMsg("unwrap-msg", "info", "Burn sent (Base transaction " + hash + "). Waiting for it to be in a block…");
   let receipt = null;
   for (let i = 0; i < 100 && !receipt; i++) { // about 5 minutes
     try { receipt = await window.ethereum.request({ method: "eth_getTransactionReceipt", params: [hash] }); } catch (_) {}
@@ -816,18 +822,18 @@ async function burnOnce() {
   const burned = receipt && receipt.status === "0x1" && Array.isArray(receipt.logs) && receipt.logs.some(l =>
     l && String(l.address).toLowerCase() === WFIRC_CONTRACT.toLowerCase() && l.topics && l.topics[0] === UNWRAPPED_TOPIC);
   if (burned) {
-    showMsg("unwrap-msg", "ok", "Burned " + amount + " wFIERC (BNB Smart Chain transaction " + hash + "). " +
-      "The bridge lists your burn once it is final on BNB Smart Chain, and its operator then sends " + amount +
+    showMsg("unwrap-msg", "ok", "Burned " + amount + " wFIERC (Base transaction " + hash + "). " +
+      "The bridge lists your burn once it is final on Base, and its operator then sends " + amount +
       " FIRC, less the FierCoin network fee, to " + dest.addr + " by hand. That can take hours rather than minutes. " +
       "Keep the transaction id in case you need to ask about it.");
   } else if (receipt && receipt.status === "0x1") {
-    showMsg("unwrap-msg", "err", "Transaction " + hash + " went through without burning wFIERC on BNB Smart Chain " +
+    showMsg("unwrap-msg", "err", "Transaction " + hash + " went through without burning wFIERC on Base " +
       "(was MetaMask on another network?), so nothing was burned and nothing will be paid out.");
   } else if (receipt) {
-    showMsg("unwrap-msg", "err", "The burn failed on BNB Smart Chain (transaction " + hash + "), so nothing was burned.");
+    showMsg("unwrap-msg", "err", "The burn failed on Base (transaction " + hash + "), so nothing was burned.");
   } else {
-    showMsg("unwrap-msg", "info", "The burn is sent (BNB Smart Chain transaction " + hash + ") but isn't in a block yet. " +
-      "Look it up on bscscan.com: once it succeeds, the bridge's operator sends " + amount + " FIRC, less the FierCoin " +
+    showMsg("unwrap-msg", "info", "The burn is sent (Base transaction " + hash + ") but isn't in a block yet. " +
+      "Look it up on basescan.org: once it succeeds, the bridge's operator sends " + amount + " FIRC, less the FierCoin " +
       "network fee, to " + dest.addr + " by hand.");
   }
 }

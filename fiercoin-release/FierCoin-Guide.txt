@@ -436,8 +436,7 @@ HONEST WARNINGS
 TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
-FierCoin version:    0.21.4.4 (the PC wallet)
-                     0.21.4.3 (the server and home nodes)
+FierCoin version:    0.21.4.4 (the PC wallet, the server and the home nodes)
                      0.21.4.1 (the Android app)
 Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000, 5,000 and (since 0.21.4.3) 5,500
                      are pinned: no other block is accepted at those heights, and a node

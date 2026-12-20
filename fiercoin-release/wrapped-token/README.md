@@ -9,6 +9,28 @@ Similar in design to WBTC: a single custodian (you) holds the locked FIRC and a 
 | Custodian FierCoin address | `firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp` |
 | Name / symbol / decimals | Wrapped FierCoin / WFIRC / 8 (same as FIRC) |
 
+> **Moving to the new WrappedFierCoin (wFIER) contract.** `bridge/bridge.py` and `fiercoin-site/wrap.html` now work
+> with the new contract (`WrappedFierCoin.sol`), not the WFIRC contract described below. What changed:
+>
+> - **Mint:** the bridge calls `wrap(to, amount, depositId)`, where `depositId = depositIdFor(txid, 0)` (keccak256 of
+>   the deposit txid, as shown by fiercoind, and output 0). The contract refuses a second mint of the same id.
+> - **Reserves:** the contract mints only while `totalSupply + amount <= reportedReserves`. Someone with
+>   `RESERVE_REPORTER_ROLE` has to call `reportReserves` with what the custodian address holds; until then the bridge
+>   logs `WAITING FOR A RESERVES REPORT` and mints nothing. Keep that role in a separate wallet, off the server: the
+>   bridge warns if its own key holds it (or the admin role).
+> - **Unwrap:** users call `redeem(amount, fierAddress)`; the bridge reads `RedemptionRequested` events. Payouts are
+>   still listed for you to pay by hand, as before.
+> - **State file:** a state file now records which token contract it belongs to. The bridge refuses an old WFIRC state
+>   file. Keep the old one with the old bridge, and make a new one for the new token: set `STATE_FILE` and
+>   `PENDING_FILE` to new paths and run `--init-state`.
+> - **Custodian address:** if the old WFIRC and the new token share the custodian address, the FIRC behind the old
+>   tokens looks spare to the new bridge. Use a new custodian address for the new token, or unwrap all old WFIRC
+>   through the old bridge first. `--init-state` warns when the address already holds FIRC.
+> - **Website:** `wrap.html` sends nothing until `WFIRC_CONTRACT` (and `contractAddress`) are set to the new
+>   contract's address after it is deployed.
+>
+> The sections below still describe the old WFIRC contract's functions and events.
+
 ---
 
 ## Architecture
@@ -156,12 +178,28 @@ Put the settings in `/etc/fiercoin-bridge.env` (mode 600):
 | `POLL_INTERVAL` | No | `30` | Seconds between polls |
 | `STATE_FILE` | No | `bridge-state.json` next to `bridge.py` | Bridge state |
 | `PENDING_FILE` | No | `wrap-pending.json` next to `bridge.py` | Deposit txid → EVM address map. The explorer adds website wraps to it: use the same full path for both (see *Explorer*) |
-| `MAX_LOG_RANGE` | No | `2000` | Most BSC blocks per `eth_getLogs` call |
+| `MAX_LOG_RANGE` | No | `2000` | Most BSC blocks per `eth_getLogs` call (use `100` on Base) |
 | `UNWRAP_CONFIRMATIONS` | No | `15` | BSC blocks behind the head treated as final when the RPC has no `finalized` tag |
 | `MIN_UNWRAP_SATS` | No | `10000000` | Smallest burn listed for payout (0.1 FIRC) |
 | `MAX_GAS_PRICE` | No | `5000000000` | Highest gas price, in wei (5 gwei), a stuck mint is signed again with |
 | `FIERCOIN_SETTLE_SECONDS` | No | `600` | Seconds since fiercoind started before the bridge trusts its list of the custodian address's payments |
 | `FIERCOIN_MIN_PEERS` | No | `1` | Other FierCoin nodes fiercoind must be connected to before the bridge trusts that list. Leave it at 1 on the real server (your own FierCoin wallet, on a PC or phone, counts as one); `0` is only for a private test network |
+
+#### On Base
+
+The variable names still say BSC, but the bridge works on any EVM chain. For the token on Base (chain 8453):
+
+```
+BSC_RPC_URL=https://mainnet.base.org
+BSC_CHAIN_ID=8453
+MAX_LOG_RANGE=100
+```
+
+- `MAX_LOG_RANGE=100`: Base's public servers refuse bigger `eth_getLogs` reads (HTTP 413, "Payload Too Large"). The bridge also splits a read in half when it gets that answer, but a small setting avoids the extra calls.
+- Base marks blocks final well behind the newest one, and how far behind varies (on Base Sepolia it was up to about 2.5 hours during the test). The bridge only reads final blocks, so mints and burn listings wait for that. `--init-state` starts the burn scan at the newest final block, not the newest block, so it doesn't sit "ahead" and stall.
+- Raise `MAX_GAS_PRICE` only if mints get stuck: Base gas is far below 5 gwei.
+
+These settings were tried on Base Sepolia (chain 84532) on 20 December 2026: a 1 FIRC wrap, mint, redeem and payout all went through.
 
 ### Run
 
@@ -170,7 +208,7 @@ B=/opt/fiercoin-bridge/bridge.py
 PY=/opt/bridge-venv/bin/python3
 
 # once: create the state file. Every deposit already confirmed is recorded as minted,
-# and the burn scan starts at the current block.
+# and the burn scan starts at the newest final block.
 $PY $B --env-file /etc/fiercoin-bridge.env --init-state
 
 # check everything without sending: supply, custody, peg, deposits waiting, payouts due

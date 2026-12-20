@@ -1,9 +1,10 @@
 # FierCoin Windows installer tests: shared helpers, sourced by every script in this folder.
 #
 # You can set these first (see README.md):
-#   NODE  a released Linux fiercoind to test against (default: the home-node kit's, 0.21.4.3 today).
+#   NODE  a released Linux fiercoind to test against (default: the signed 0.21.4.3 release's, the
+#         version the server and home nodes ran before 0.21.4.4; unpacked into $WORK the first time).
 #         It must be older than the new wallet: compat.sh stops otherwise.
-#   CLI   a Linux fiercoin-cli                        (default: the home-node kit's)
+#   CLI   a Linux fiercoin-cli                        (default: the same release's)
 #   WORK  a folder for the test data                  (default: ~/fiercoin-windows-installer-test)
 #         Each test deletes and remakes its own subfolder of it: compat, upgrade or window. It
 #         won't delete one that these tests did not make.
@@ -21,8 +22,14 @@ for v in WORK NODE CLI; do
 done
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd) || exit 2
 WORK=${WORK:-$HOME/fiercoin-windows-installer-test}
-NODE=${NODE:-$HERE/../../home-node/bin/x86_64/fiercoind}
-CLI=${CLI:-$HERE/../../home-node/bin/x86_64/fiercoin-cli}
+OLDREL=$WORK/linux-0.21.4.3
+if [ -z "${NODE:-}" ] || [ -z "${CLI:-}" ]; then
+  [ -x "$OLDREL/bin/fiercoind" ] || { mkdir -p "$OLDREL" &&
+    tar -xzf "$HERE/../../swap/release/v0.21.4.3/fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz" -C "$OLDREL" --strip-components=1; } ||
+    { echo "Could not unpack the 0.21.4.3 release into $OLDREL (see README.md)."; exit 2; }
+fi
+NODE=${NODE:-$OLDREL/bin/fiercoind}
+CLI=${CLI:-$OLDREL/bin/fiercoin-cli}
 export WORK NODE CLI   # run-all.sh's tests get the same full paths
 export WINEDEBUG=-all                        # keep Wine quiet
 # No pop-ups asking to install Mono or Gecko, and no menu entries or icons in your Linux desktop

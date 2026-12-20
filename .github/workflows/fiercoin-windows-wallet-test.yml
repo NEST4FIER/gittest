@@ -57,8 +57,8 @@ jobs:
 
       - name: The guide names the same PC wallet version
         run: |
-          grep -F "$WALLET_VERSION (the PC wallet)" fiercoin-release/FierCoin-Guide.txt
-          grep -F "$WALLET_VERSION (the PC wallet)" fiercoin-site/download/FierCoin-Guide.txt
+          grep -F "$WALLET_VERSION (the PC wallet" fiercoin-release/FierCoin-Guide.txt
+          grep -F "$WALLET_VERSION (the PC wallet" fiercoin-site/download/FierCoin-Guide.txt
 
   windows:
     name: Install, upgrade and sync on ${{ matrix.runner }}

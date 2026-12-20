@@ -28,14 +28,13 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 [ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = "24.04" ] || die "Please use Ubuntu 24.04 (this server is ${PRETTY_NAME:-unknown})."
 [[ "$WELCOME" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "FIERCOIN_WELCOME must be a number of FIRC, like 25."
 
-say "Installing the libraries FierCoin needs"
+say "Installing the web server, Tor and the firewall"
 export DEBIAN_FRONTEND=noninteractive
 # On a brand-new server, Ubuntu's automatic updates may be using apt: wait for them (up to 10 min).
 APT="apt-get -o DPkg::Lock::Timeout=600"
 $APT update -qq
-$APT install -y -qq curl ca-certificates ufw caddy tor \
-  libboost-filesystem1.83.0 libboost-thread1.83.0 libdb5.3++t64 libevent-2.1-7t64 \
-  libevent-core-2.1-7t64 libevent-pthreads-2.1-7t64 libfmt9 libminiupnpc17 libsqlite3-0 libssl3t64 >/dev/null
+# FierCoin's programs need no other packages: every library but the C library is built in.
+$APT install -y -qq curl ca-certificates ufw caddy tor >/dev/null
 
 say "Downloading FierCoin"
 TMP=$(mktemp -d)

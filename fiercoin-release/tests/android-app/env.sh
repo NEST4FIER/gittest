@@ -1,16 +1,23 @@
 # FierCoin Android app tests: shared helpers, sourced by every script in this folder.
 #
 # You can set these first (see README.md):
-#   NODE          a released Linux fiercoind to test against (default: the home-node kit's, 0.21.4.3 today)
-#   CLI           a Linux fiercoin-cli                        (default: the home-node kit's)
+#   NODE          a released Linux fiercoind to test against (default: the signed 0.21.4.3 release's,
+#                 the version the server and home nodes ran before 0.21.4.4; unpacked into $WORK the first time)
+#   CLI           a Linux fiercoin-cli                        (default: the same release's)
 #   WORK          a folder for the test data                  (default: ~/fiercoin-android-app-test)
 #   QEMU          the ARM64 emulator                          (default: qemu-aarch64-static, or the copy setup.sh fetched)
 #   ANDROID_ROOT  Android's own system files                  (default: $WORK/android-root, made by setup.sh)
 # The nodes use the ports 29870-29899 on 127.0.0.1. Nothing goes out to the internet, except in live.sh.
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORK=${WORK:-$HOME/fiercoin-android-app-test}
-NODE=${NODE:-$HERE/../../home-node/bin/x86_64/fiercoind}
-CLI=${CLI:-$HERE/../../home-node/bin/x86_64/fiercoin-cli}
+OLDREL=$WORK/linux-0.21.4.3
+if [ -z "${NODE:-}" ] || [ -z "${CLI:-}" ]; then
+  [ -x "$OLDREL/bin/fiercoind" ] || { mkdir -p "$OLDREL" &&
+    tar -xzf "$HERE/../../swap/release/v0.21.4.3/fiercoin-0.21.4.3-x86_64-linux-gnu.tar.gz" -C "$OLDREL" --strip-components=1; } ||
+    { echo "Could not unpack the 0.21.4.3 release into $OLDREL (see README.md)."; exit 2; }
+fi
+NODE=${NODE:-$OLDREL/bin/fiercoind}
+CLI=${CLI:-$OLDREL/bin/fiercoin-cli}
 ANDROID_ROOT=${ANDROID_ROOT:-$WORK/android-root}
 QEMU=${QEMU:-$(command -v qemu-aarch64-static || echo "$WORK/qemu/usr/bin/qemu-aarch64-static")}
 APP_SRC=$HERE/../../android-app/src/org/fiercoin/wallet

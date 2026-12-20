@@ -4,8 +4,8 @@
 #   ./compat.sh NEW.apk
 #
 # The app's node runs on this computer the way it runs on a phone (QEMU, Android's own system files,
-# the app's own options), next to a released Linux node ($NODE in env.sh: 0.21.4.3 today, the
-# version the network runs).
+# the app's own options), next to a released Linux node ($NODE in env.sh: by default the signed
+# 0.21.4.3 release, the version the network ran before 0.21.4.4).
 #   Part 1, on a private test network ("regtest"): the Linux node mines a chain, the phone node
 #     syncs it, makes its wallet the way the app does, and coins go both ways (the app's normal
 #     Send and its other way to send). The Linux node accepts the blocks the phone mines, also
