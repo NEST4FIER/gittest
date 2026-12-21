@@ -11,7 +11,7 @@
 #      node sync the live chain from the real FierCoin network, which also shows that the new
 #      wallet works with the nodes that run today. Starts the wallet window program
 #      (fiercoin-qt.exe) on a private test network. Then uninstalls, and checks that the wallet
-#      file is left alone.
+#      file and the rest of the data folder are left alone.
 # The node never mines here and takes no incoming connections. No secrets, no outside input.
 name: Test FierCoin Windows wallet
 
@@ -90,16 +90,20 @@ jobs:
 
       - name: Make a wallet with the published version
         if: github.event_name == 'pull_request'
+        timeout-minutes: 5
         run: |
           DIR="/c/Program Files/FierCoin"
-          fail() { echo "FAIL: $*"; exit 1; }
+          # On a FAIL, stop the node first: a program left running keeps the step from ending.
+          fail() { echo "FAIL: $*"; cli -rpcclienttimeout=30 stop >/dev/null 2>&1 || true; exit 1; }
           cli() { local out; out=$("$DIR/daemon/fiercoin-cli.exe" "$@") || return 1; printf '%s\n' "${out//$'\r'/}"; }
           out=$("$DIR/daemon/fiercoind.exe" --version); echo "published version: ${out%%$'\r'*}"
           if [ "${out%%$'\r'*}" = "FierCoin Core version v$WALLET_VERSION" ]; then
             echo "(The published installer is already $WALLET_VERSION: this run installs over the same version, it is not an upgrade.)"
+            # A warning also shows on the pull request's page, so a green check isn't read as an upgrade test.
+            echo "::warning title=Not an upgrade::The published installer is already $WALLET_VERSION, so this run did not test an upgrade."
           fi
           # No connections: making a wallet doesn't need the network.
-          "$DIR/daemon/fiercoind.exe" -connect=0 -listen=0 -upnp=0 -dnsseed=0 -printtoconsole=0 &
+          "$DIR/daemon/fiercoind.exe" -connect=0 -listen=0 -upnp=0 -dnsseed=0 -printtoconsole=0 >"$RUNNER_TEMP/node-1.txt" 2>&1 & node=$!
           for _ in $(seq 1 120); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
           cli getblockcount >/dev/null || fail "the published version did not start"
           cli -named createwallet wallet_name=main load_on_startup=true
@@ -107,7 +111,11 @@ jobs:
           cli getwalletinfo | grep hdseedid >"$RUNNER_TEMP/seed.txt"
           echo "wallet 'main' made; address $(cat "$RUNNER_TEMP/address.txt")"
           cli stop
-          wait
+          wait "$node" || fail "the published version did not end cleanly (exit code $?)"
+
+      - name: Say that a run started by hand tests no upgrade
+        if: github.event_name != 'pull_request'
+        run: echo "::warning title=Not an upgrade::A run started by hand installs only this branch's installer, so it did not test an upgrade."
 
       - name: Install this branch's installer over it
         shell: pwsh
@@ -129,6 +137,14 @@ jobs:
           if grep -qiE 'fiercoin\.org|fiercoin-project' <<<"$out"; then fail "an old link is back"; fi
           out=$("$DIR/daemon/fiercoin-cli.exe" --version | tr -d '\r')
           [ "$(head -1 <<<"$out")" = "FierCoin Core RPC client version v$WALLET_VERSION" ] || fail "fiercoin-cli.exe: the version line is wrong"
+          # These two have no --version: their help starts with the version line.
+          out=$("$DIR/daemon/fiercoin-tx.exe" -help | tr -d '\r') || fail "fiercoin-tx.exe -help did not run"
+          echo "${out%%$'\n'*}"
+          [ "$(head -1 <<<"$out")" = "FierCoin Core fiercoin-tx utility version v$WALLET_VERSION" ] || fail "fiercoin-tx.exe: the version line is wrong"
+          # fiercoin-wallet.exe ends with exit code 1 after its help (as in Litecoin Core), so only its text counts.
+          out=$("$DIR/daemon/fiercoin-wallet.exe" -help | tr -d '\r') || true
+          echo "${out%%$'\n'*}"
+          [ "$(head -1 <<<"$out")" = "FierCoin Core fiercoin-wallet version v$WALLET_VERSION" ] || fail "fiercoin-wallet.exe: the version line is wrong"
           grep -qF 'The Litecoin Core developers' "$DIR/COPYING.txt" || fail "the license does not name the Litecoin Core developers"
 
       - name: Windows shows the right file details and the right entry in its list of apps
@@ -148,10 +164,10 @@ jobs:
       - name: The old wallet opens, and the node syncs the live chain from the real network
         run: |
           DIR="/c/Program Files/FierCoin"
-          fail() { echo "FAIL: $*"; exit 1; }
+          fail() { echo "FAIL: $*"; cli -rpcclienttimeout=30 stop >/dev/null 2>&1 || true; exit 1; }
           cli() { local out; out=$("$DIR/daemon/fiercoin-cli.exe" "$@") || return 1; printf '%s\n' "${out//$'\r'/}"; }
           # A test machine: no incoming connections and no UPnP. The node finds the network by itself.
-          "$DIR/daemon/fiercoind.exe" -listen=0 -upnp=0 -printtoconsole=0 &
+          "$DIR/daemon/fiercoind.exe" -listen=0 -upnp=0 -printtoconsole=0 >"$RUNNER_TEMP/node-2.txt" 2>&1 & node=$!
           for _ in $(seq 1 120); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
           cli getblockcount >/dev/null || fail "the node did not start"
           if [ -f "$RUNNER_TEMP/address.txt" ]; then
@@ -194,37 +210,60 @@ jobs:
           out=$(cli submitheader 000000204b1e35c16ee3f345d69e098a2ccc1d7e7c2b8b007af8c9b6aaddbdde6d6644ccbcdb4605d92e7f29b92e3a63a65a2cb3cd63e70100670e6f984c32ba6f47bef143c5136bffff0f1e3e420200 2>&1 || true); echo "$out"; grep -q checkpoint-mismatch <<<"$out" || fail "a fake block 1,000 was not refused"
           out=$(cli submitheader 00000020125edcea67203dc0333c77aaef342d02c75838615e875cc6da4706c092c9a918659cf456f8f507a8c0f8c597daf8b254dfbb77697b970bcf905df52ca3ca818668c5136bffff0f1e49910300 2>&1 || true); echo "$out"; grep -q bad-fork-prior-to-checkpoint <<<"$out" || fail "a fake fork at 4,500 was not refused"
           cli stop
-          wait
+          wait "$node" || fail "the node did not end cleanly (exit code $?)"
 
       - name: The wallet window program starts on real Windows
+        timeout-minutes: 5
         run: |
           DIR="/c/Program Files/FierCoin"
-          fail() { echo "FAIL: $*"; exit 1; }
+          fail() { echo "FAIL: $*"; cli -rpcclienttimeout=30 stop >/dev/null 2>&1 || true; exit 1; }
           mkdir -p "$RUNNER_TEMP/qt-regtest"; D=$(cygpath -w "$RUNNER_TEMP/qt-regtest")
           cli() { local out; out=$("$DIR/daemon/fiercoin-cli.exe" -regtest "-datadir=$D" -rpcport=29899 "$@") || return 1; printf '%s\n' "${out//$'\r'/}"; }
           # A private test network in a folder of its own: the window then starts without asking anything.
-          "$DIR/fiercoin-qt.exe" -regtest "-datadir=$D" -server -rpcport=29899 -splash=0 -connect=0 -listen=0 -upnp=0 -dnsseed=0 &
+          "$DIR/fiercoin-qt.exe" -regtest "-datadir=$D" -server -rpcport=29899 -splash=0 -connect=0 -listen=0 -upnp=0 -dnsseed=0 >"$RUNNER_TEMP/qt.txt" 2>&1 & qt=$!
           for _ in $(seq 1 120); do cli getblockcount >/dev/null 2>&1 && break; sleep 1; done
           info=$(cli getnetworkinfo) || fail "the wallet window program did not start (its node did not answer)"
           grep -F '"subversion"' <<<"$info" || true   # shows it in the log
           grep -qF "\"subversion\": \"/FierCoinCore:$WALLET_VERSION/\"" <<<"$info" || fail "the wallet window's node is not version $WALLET_VERSION"
+          # The version as the program writes it in full, with any "-dirty" ending: the line must be exact.
+          log="$RUNNER_TEMP/qt-regtest/regtest/debug.log"
+          grep -m1 -F "FierCoin Core version v" "$log" || fail "the wallet window program wrote no version line in $log"
+          grep -qF "FierCoin Core version v$WALLET_VERSION (release build)" "$log" || fail "the wallet window program's version text is not exactly v$WALLET_VERSION"
           cli stop
-          wait
+          wait "$qt" || fail "the wallet window program did not end cleanly (exit code $?)"
 
       - name: Uninstalling removes the programs and leaves the wallet alone
         shell: pwsh
         run: |
-          Start-Process -FilePath 'C:\Program Files\FierCoin\uninstall.exe' -ArgumentList '/S' -Wait
-          # The uninstaller finishes from a temporary copy of itself: wait until the programs, the
-          # daemon folder and the entry in the list of apps are all gone.
-          $apps = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FierCoin Core (64-bit)'
-          for ($i = 0; $i -lt 60; $i++) {
-            if (-not (Test-Path 'C:\Program Files\FierCoin\fiercoin-qt.exe') -and -not (Test-Path 'C:\Program Files\FierCoin\daemon') -and -not (Test-Path $apps)) { break }
-            Start-Sleep -Seconds 1
+          $data = "$env:APPDATA\FierCoin"
+          # Every file in the data folder (the wallet, the chain, the settings) with its checksum.
+          function Get-DataFiles {
+            Get-ChildItem -LiteralPath $data -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
+              '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash, $_.FullName.Substring($data.Length)
+            }
           }
+          $before = @(Get-DataFiles)
+          if ($before.Count -eq 0) { throw "There is nothing in $data to compare with" }
+          $p = Start-Process -FilePath 'C:\Program Files\FierCoin\uninstall.exe' -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "The uninstaller ended with exit code $($p.ExitCode)" }
+          # The uninstaller hands its work to a copy of itself (%TEMP%\~nsu*.tmp\Un.exe) and ends at
+          # once. Wait for that copy too, so the checks below see all that it did.
+          $copies = @(Get-CimInstance Win32_Process | Where-Object { $_.ParentProcessId -eq $p.Id -or $_.ExecutablePath -like '*\~nsu*.tmp\*' })
+          if ($copies.Count -eq 0) { 'The copy of the uninstaller had already ended.' }
+          foreach ($c in $copies) {
+            "Waiting for the uninstaller's copy: $($c.ExecutablePath) (process $($c.ProcessId))"
+            Wait-Process -Id $c.ProcessId -Timeout 120 -ErrorAction SilentlyContinue
+            if (Get-Process -Id $c.ProcessId -ErrorAction SilentlyContinue) { throw 'The uninstaller was still running after 2 minutes' }
+          }
+          $apps = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\FierCoin Core (64-bit)'
           if (Test-Path 'C:\Program Files\FierCoin\fiercoin-qt.exe') { throw 'The uninstaller left the wallet program behind' }
           if (Test-Path 'C:\Program Files\FierCoin\daemon') { throw 'The uninstaller left the daemon folder behind' }
           if (Test-Path $apps) { throw 'FierCoin is still in the list of apps' }
-          $wallet = "$env:APPDATA\FierCoin\wallets\main\wallet.dat"
+          $wallet = "$data\wallets\main\wallet.dat"
           if (-not (Test-Path $wallet)) { throw "The wallet file is gone: $wallet" }
-          "The programs are gone. The wallet file is still there: $wallet"
+          $changed = @(Compare-Object $before @(Get-DataFiles))
+          if ($changed.Count -gt 0) {
+            $changed | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
+            throw "The uninstaller changed the data folder ($($changed.Count) line(s) differ)"
+          }
+          "The programs are gone. The wallet file is still there, and none of the $($before.Count) files in the data folder changed."
