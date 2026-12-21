@@ -38,12 +38,12 @@ func freePort(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// startExplorer runs the explorer as the server's fiercoin-explorer service does, on a free local
-// port, and returns its website's address. It is stopped when the test ends.
-func startExplorer(t *testing.T, datadir string) string {
+// startExplorer runs the explorer as the server's fiercoin-explorer service does (plus any extra
+// options), on a free local port, and returns its website's address. It is stopped when the test ends.
+func startExplorer(t *testing.T, datadir string, extra ...string) string {
 	t.Helper()
 	addr := "127.0.0.1:" + strconv.Itoa(freePort(t))
-	args := []string{"-datadir=" + datadir, "-listen", addr, "-nobrowser"}
+	args := append([]string{"-datadir=" + datadir, "-listen", addr, "-nobrowser"}, extra...)
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
 	cmd.Env = append(os.Environ(), "FIERCOIN_EXPLORER_TEST_MAIN=1", "FIERCOIN_EXPLORER_TEST_ARGS="+strings.Join(args, "\n"))
 	var out bytes.Buffer
@@ -138,9 +138,51 @@ func TestLogsInWithRPCPasswordAndNoRPCUser(t *testing.T) {
 	checkAPIAnswers(t, "", "# for the wrap bridge\nrpcpassword=secret\n")
 }
 
+// A developer runs the explorer with -regtest against a node on FierCoin's private test network.
+// Since 0.21.4.4 that node answers RPC on FierCoin's own port, 29443, not on Litecoin's 19443
+// (fiercoin-regtest-ports.patch). The explorer must find it there, and log in with the cookie the
+// node writes in its regtest folder.
+func TestRegtestFindsTheNodeOnFierCoinsOwnPort(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:29443")
+	if err != nil {
+		t.Skipf("port 29443 is in use here (%v), so this test can't stand in for a test-network node", err)
+	}
+	serveFakeNode(t, ln, "__cookie__")
+
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "regtest"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "regtest", ".cookie"), []byte("__cookie__:secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitForAPIStatus(t, startExplorer(t, dir, "-regtest"))
+}
+
 // checkAPIAnswers runs the explorer with login (fiercoin.conf lines) against a fake node that takes
 // only the user name user and the password secret, and checks that /api/status answers from it.
 func checkAPIAnswers(t *testing.T, user, login string) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serveFakeNode(t, ln, user)
+
+	dir := t.TempDir()
+	conf := "server=1\ntxindex=1\n" + login + "rpcport=" + strconv.Itoa(ln.Addr().(*net.TCPAddr).Port) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "fiercoin.conf"), []byte(conf), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := waitForAPIStatus(t, startExplorer(t, dir))
+	if st.Blocks == nil || *st.Blocks != 0 || st.Indexed == nil || *st.Indexed != 0 || st.Version != "/FierCoinCore:0.21.4.3/" {
+		t.Errorf("GET /api/status: blocks %v, indexed %v, version %q; want 0, 0 and the node's version", st.Blocks, st.Indexed, st.Version)
+	}
+}
+
+// serveFakeNode answers on ln as a FierCoin node holding only its first block, and only to the
+// user name user with the password secret. It stops when the test ends.
+func serveFakeNode(t *testing.T, ln net.Listener, user string) {
 	t.Helper()
 	const hash = "8a5d3e8d4c1a3b1e2f9a0c7b6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e"
 	const txid = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"
@@ -177,38 +219,32 @@ func checkAPIAnswers(t *testing.T, user, login string) {
 		w.WriteHeader(http.StatusNotFound)
 		io.WriteString(w, `{"result":null,"error":{"code":-32601,"message":"Method not found"},"id":"explorer"}`)
 	})}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
 	go node.Serve(ln)
 	t.Cleanup(func() { node.Close() })
+}
 
-	dir := t.TempDir()
-	conf := "server=1\ntxindex=1\n" + login + "rpcport=" + strconv.Itoa(ln.Addr().(*net.TCPAddr).Port) + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "fiercoin.conf"), []byte(conf), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	addr := startExplorer(t, dir)
+// apiStatus is the part of /api/status these tests read.
+type apiStatus struct {
+	Blocks  *int   `json:"blocks"`
+	Indexed *int   `json:"indexed"`
+	Version string `json:"version"`
+}
 
-	var st struct {
-		Blocks  *int   `json:"blocks"`
-		Indexed *int   `json:"indexed"`
-		Version string `json:"version"`
-	}
+// waitForAPIStatus waits up to 10 seconds for the explorer's /api/status to answer 200 (it answers
+// 503 while it waits for its node), and returns the answer.
+func waitForAPIStatus(t *testing.T, addr string) apiStatus {
+	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(100 * time.Millisecond) {
 		resp, body := fetchWebsite(t, addr, "/api/status")
 		if resp.StatusCode == http.StatusOK {
+			var st apiStatus
 			if err := json.Unmarshal(body, &st); err != nil {
 				t.Fatalf("GET /api/status: %q", body)
 			}
-			break
+			return st
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("GET /api/status: still %d %q", resp.StatusCode, body)
 		}
-	}
-	if st.Blocks == nil || *st.Blocks != 0 || st.Indexed == nil || *st.Indexed != 0 || st.Version != "/FierCoinCore:0.21.4.3/" {
-		t.Errorf("GET /api/status: blocks %v, indexed %v, version %q; want 0, 0 and the node's version", st.Blocks, st.Indexed, st.Version)
 	}
 }
