@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wrap FierCoin &rarr; wFIERC on Base</title>
-<meta name="description" content="Wrap your FierCoin (FIRC) into wFIERC on Base to use in DeFi. 1:1 custodial bridge.">
+<title>Wrap FierCoin &rarr; wFIER on Base</title>
+<meta name="description" content="Wrap your FierCoin (FIRC) into wFIER on Base to use in DeFi. 1:1 custodial bridge.">
 <link rel="icon" href="logo.png">
 <link rel="stylesheet" href="site.css">
 <style>
@@ -70,7 +70,7 @@ details.paid .field { margin:10px 0 10px; }
 
   <!-- live stats -->
   <div class="stat-row" id="stats-row">
-    <div class="stat"><div class="num" id="stat-supply">—</div><div class="lbl">wFIERC circulating</div></div>
+    <div class="stat"><div class="num" id="stat-supply">—</div><div class="lbl">wFIER circulating</div></div>
     <div class="stat"><div class="num">8453</div><div class="lbl">Base chain ID</div></div>
     <div class="stat"><div class="num" id="stat-contract" style="font-size:12px;word-break:break-all;">loading…</div><div class="lbl">Contract address</div></div>
   </div>
@@ -78,18 +78,18 @@ details.paid .field { margin:10px 0 10px; }
   <!-- tabs -->
   <section>
     <div class="tab-row">
-      <button class="on" onclick="showTab('wrap')">Wrap &rarr; wFIERC</button>
+      <button class="on" onclick="showTab('wrap')">Wrap &rarr; wFIER</button>
       <button onclick="showTab('unwrap')">Unwrap &rarr; FIRC</button>
       <button onclick="showTab('how')">How it works</button>
     </div>
 
     <!-- WRAP TAB -->
     <div class="tab-pane on" id="tab-wrap">
-      <h2>Send FIRC, receive wFIERC on Base</h2>
+      <h2>Send FIRC, receive wFIER on Base</h2>
       <div id="wrap-msg"></div>
 
       <div id="wrap-ask">
-        <p style="font-size:14px;color:var(--muted);margin-top:0;">First say where your wFIERC should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
+        <p style="font-size:14px;color:var(--muted);margin-top:0;">First say where your wFIER should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
         <div class="field">
           <label for="evm-addr">Your Base (EVM) address</label>
           <input id="evm-addr" type="text" placeholder="0x&hellip; exactly as MetaMask shows it" spellcheck="false" autocomplete="off">
@@ -117,7 +117,7 @@ details.paid .field { margin:10px 0 10px; }
         <p style="text-align:center;margin:0 0 16px;"><a class="btn alt" id="webwallet-link" href="#" target="_blank" rel="noopener">Pay with the FierCoin web wallet</a></p>
        </div>
         <div class="info-box" id="pay-to">
-          <div class="lbl">Your wFIERC goes to</div>
+          <div class="lbl">Your wFIER goes to</div>
           <span id="pay-evm" class="mono"></span>
           <small id="pay-expires"></small>
         </div>
@@ -142,21 +142,21 @@ details.paid .field { margin:10px 0 10px; }
 
     <!-- UNWRAP TAB -->
     <div class="tab-pane" id="tab-unwrap">
-      <h2>Burn wFIERC, receive FIRC on the native chain</h2>
+      <h2>Burn wFIER, receive FIRC on the native chain</h2>
       <div id="unwrap-msg"></div>
       <div class="field">
         <label>Your FierCoin address (to receive FIRC)</label>
         <input id="firc-addr" type="text" placeholder="firc1q…" spellcheck="false" autocomplete="off">
       </div>
       <div class="field">
-        <label>Amount (wFIERC, at least 0.1)</label>
+        <label>Amount (wFIER, at least 0.1)</label>
         <input id="unwrap-amount" type="text" inputmode="decimal" placeholder="1.5" spellcheck="false" autocomplete="off">
       </div>
       <div style="margin-bottom:14px;">
         <button class="btn alt" id="connect-btn" onclick="connectWallet()">Connect MetaMask</button>
         <span id="wallet-addr" style="font-size:13px;color:var(--muted);margin-left:12px;"></span>
       </div>
-      <button class="btn" id="burn-btn" onclick="doBurn()" disabled>Burn wFIERC</button>
+      <button class="btn" id="burn-btn" onclick="doBurn()" disabled>Burn wFIER</button>
       <p style="font-size:13px;color:var(--muted);margin-top:12px;">Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
     </div>
 
@@ -165,13 +165,13 @@ details.paid .field { margin:10px 0 10px; }
       <h2>Architecture</h2>
       <div style="font-size:14px;line-height:1.7;">
 
-        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIERC):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code>wrap()</code> on the wFIER contract and your wFIERC arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
+        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIER):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code>wrap()</code> on the wFIER contract and your wFIER arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
 
-        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIERC → FIRC):</strong> You call <code>redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIERC, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
+        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIER → FIRC):</strong> You call <code>redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIER, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
 
-        <div class="step"><div class="num">3</div><div><strong>1:1 backing:</strong> Every wFIERC in circulation is backed by real FIRC locked in the custodian wallet. The bridge operator (the FierCoin server) is the sole custodian. This is a centralised trust model, the same as WBTC with Bitgo.</div></div>
+        <div class="step"><div class="num">3</div><div><strong>1:1 backing:</strong> Every wFIER in circulation is backed by real FIRC locked in the custodian wallet. The bridge operator (the FierCoin server) is the sole custodian. This is a centralised trust model, the same as WBTC with Bitgo.</div></div>
 
-        <div class="step"><div class="num">4</div><div><strong>Add wFIERC to MetaMask:</strong> Network: Base (chain 8453). Contract: <span id="how-contract" style="font-family:monospace;word-break:break-all;color:var(--fire);">see above</span>. Symbol: MetaMask fills it in from the contract. Decimals: 8.</div></div>
+        <div class="step"><div class="num">4</div><div><strong>Add wFIER to MetaMask:</strong> Network: Base (chain 8453). Contract: <span id="how-contract" style="font-family:monospace;word-break:break-all;color:var(--fire);">see above</span>. Symbol: MetaMask fills it in from the contract. Decimals: 8.</div></div>
 
       </div>
 
@@ -238,7 +238,7 @@ async function loadInfo() {
       showMsg("unwrap-msg", "err", unwrapBlocked);
       setBurnButton();
     } else if (String(d.contract_address).toLowerCase() !== WFIRC_CONTRACT.toLowerCase()) {
-      unwrapBlocked = "The bridge's server names another wFIERC contract than this page knows, so this page won't burn. " +
+      unwrapBlocked = "The bridge's server names another wFIER contract than this page knows, so this page won't burn. " +
         "Please tell the bridge operator.";
       showMsg("unwrap-msg", "err", unwrapBlocked);
       setBurnButton();
@@ -369,12 +369,12 @@ function showStatus(d) {
     const c = d.confirmations;
     el.className = "msg ok";
     el.append(c >= 6
-      ? "Your deposit is registered and has " + c + " confirmations: the bridge mints your wFIERC now. "
-      : "Your deposit is registered (" + c + " of 6 confirmations). The bridge mints your wFIERC at 6, about 15 minutes after you paid. ");
+      ? "Your deposit is registered and has " + c + " confirmations: the bridge mints your wFIER now. "
+      : "Your deposit is registered (" + c + " of 6 confirmations). The bridge mints your wFIER at 6, about 15 minutes after you paid. ");
     const a = document.createElement("a");
     a.href = "https://basescan.org/token/" + (d.contract_address || contractAddress) + "?a=" + d.evm_address;
     a.target = "_blank"; a.rel = "noopener";
-    a.textContent = "Your wFIERC on BaseScan";
+    a.textContent = "Your wFIER on BaseScan";
     el.append(a);
     const t = document.createElement("small");
     t.style.display = "block";
@@ -504,7 +504,7 @@ const MIN_UNWRAP_SATS = 10000000n;
 const SATS = 100000000n;
 // why this page won't burn (no contract set yet, or the server names another contract)
 let unwrapBlocked = /^0x[0-9a-fA-F]{40}$/.test(WFIRC_CONTRACT) ? "" :
-  "Unwrapping is paused on this page while the bridge moves to the new wFIERC contract. Please check back soon.";
+  "Unwrapping is paused on this page while the bridge moves to the new wFIER contract. Please check back soon.";
 let burning = false;     // a burn is being asked for, sent or waited on
 let walletOnBase = false;
 let walletAsk = 0;       // the newest wallet check; older ones' answers are dropped
@@ -636,7 +636,7 @@ function checkFircAddress(text) {
     return { err: "That isn't a FierCoin address. FierCoin addresses start with firc1 (or F, f or 3)." };
   }
   if (addr === CUSTODIAN) {
-    return { err: "That is the bridge's own address. A burn naming it is not paid out: it only destroys your wFIERC. Enter your own FierCoin address." };
+    return { err: "That is the bridge's own address. A burn naming it is not paid out: it only destroys your wFIER. Enter your own FierCoin address." };
   }
   return { addr: addr };
 }
@@ -652,7 +652,7 @@ async function walletChain() {
 async function readBalance(wallet) {
   const data = "0x" + BALANCE_OF_SELECTOR + wallet.slice(2).toLowerCase().padStart(64, "0");
   const r = await window.ethereum.request({ method: "eth_call", params: [{ to: WFIRC_CONTRACT, data: data }, "latest"] });
-  if (!/^0x[0-9a-fA-F]{64}$/.test(r)) throw new Error("no answer from the wFIERC contract");
+  if (!/^0x[0-9a-fA-F]{64}$/.test(r)) throw new Error("no answer from the wFIER contract");
   return BigInt(r);
 }
 
@@ -691,7 +691,7 @@ async function refreshWallet() {
       "MetaMask is not on Base. Switch it to Base (or press Connect MetaMask again) to burn.");
   }
   showMsg("unwrap-msg", "ok", "Wallet connected on Base." +
-    (balance === null ? "" : " It holds " + fmtSats(balance) + " wFIERC."));
+    (balance === null ? "" : " It holds " + fmtSats(balance) + " wFIER."));
 }
 
 async function connectWallet() {
@@ -760,11 +760,11 @@ async function burnOnce() {
   if (dest.err) return showMsg("unwrap-msg", "err", dest.err);
   const sats = parseFircAmount(document.getElementById("unwrap-amount").value);
   if (sats === null || sats === 0n) {
-    return showMsg("unwrap-msg", "err", "Enter an amount in wFIERC, like 1.5 (at most 8 decimals).");
+    return showMsg("unwrap-msg", "err", "Enter an amount in wFIER, like 1.5 (at most 8 decimals).");
   }
   if (sats < MIN_UNWRAP_SATS) {
     return showMsg("unwrap-msg", "err", "The bridge pays out burns of " + fmtSats(MIN_UNWRAP_SATS) +
-      " wFIERC or more. A smaller burn is not paid out, so this page doesn't send one.");
+      " wFIER or more. A smaller burn is not paid out, so this page doesn't send one.");
   }
   if (unwrapBlocked) return showMsg("unwrap-msg", "err", unwrapBlocked);
   if (!connectedWallet || !window.ethereum) return showMsg("unwrap-msg", "err", "Connect MetaMask first.");
@@ -780,14 +780,14 @@ async function burnOnce() {
   try {
     balance = await readBalance(from);
   } catch (e) {
-    return showMsg("unwrap-msg", "err", "Couldn't read your wFIERC balance on Base. Try again in a moment.");
+    return showMsg("unwrap-msg", "err", "Couldn't read your wFIER balance on Base. Try again in a moment.");
   }
   if (sats > balance) {
-    return showMsg("unwrap-msg", "err", "This wallet holds " + fmtSats(balance) + " wFIERC, less than " +
+    return showMsg("unwrap-msg", "err", "This wallet holds " + fmtSats(balance) + " wFIER, less than " +
       fmtSats(sats) + ".");
   }
   const amount = fmtSats(sats);
-  if (!confirm("Burn " + amount + " wFIERC?\n\nThe bridge's operator then sends " + amount +
+  if (!confirm("Burn " + amount + " wFIER?\n\nThe bridge's operator then sends " + amount +
                " FIRC, less the FierCoin network fee, by hand to:\n\n" + dest.addr +
                "\n\nCheck this address: a burn can't be undone.")) {
     return showMsg("unwrap-msg", "info", "Nothing was burned.");
@@ -822,12 +822,12 @@ async function burnOnce() {
   const burned = receipt && receipt.status === "0x1" && Array.isArray(receipt.logs) && receipt.logs.some(l =>
     l && String(l.address).toLowerCase() === WFIRC_CONTRACT.toLowerCase() && l.topics && l.topics[0] === UNWRAPPED_TOPIC);
   if (burned) {
-    showMsg("unwrap-msg", "ok", "Burned " + amount + " wFIERC (Base transaction " + hash + "). " +
+    showMsg("unwrap-msg", "ok", "Burned " + amount + " wFIER (Base transaction " + hash + "). " +
       "The bridge lists your burn once it is final on Base, and its operator then sends " + amount +
       " FIRC, less the FierCoin network fee, to " + dest.addr + " by hand. That can take hours rather than minutes. " +
       "Keep the transaction id in case you need to ask about it.");
   } else if (receipt && receipt.status === "0x1") {
-    showMsg("unwrap-msg", "err", "Transaction " + hash + " went through without burning wFIERC on Base " +
+    showMsg("unwrap-msg", "err", "Transaction " + hash + " went through without burning wFIER on Base " +
       "(was MetaMask on another network?), so nothing was burned and nothing will be paid out.");
   } else if (receipt) {
     showMsg("unwrap-msg", "err", "The burn failed on Base (transaction " + hash + "), so nothing was burned.");
