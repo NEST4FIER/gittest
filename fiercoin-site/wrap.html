@@ -165,7 +165,7 @@ details.paid .field { margin:10px 0 10px; }
       <h2>Architecture</h2>
       <div style="font-size:14px;line-height:1.7;">
 
-        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIERC):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code>mint()</code> on the WFIRC contract and your wFIERC arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
+        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIERC):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code>wrap()</code> on the wFIER contract and your wFIERC arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
 
         <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIERC → FIRC):</strong> You call <code>redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIERC, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
 
@@ -214,10 +214,10 @@ function drawQR(el, text) {
 <script>
 /* ── State ─────────────────────────────────────────────────────── */
 const API  = "https://68-183-155-121.sslip.io";
-let   contractAddress = "SET_NEW_WFIER_CONTRACT_ADDRESS"; // deployed on Base: the same address as WFIRC_CONTRACT below
+let   contractAddress = "0xBd450459D86bACC61D590EAbfa025A592E7a29c8"; // deployed on Base: the same address as WFIRC_CONTRACT below
 // The bridge's deposit address. The page shows it only with the exact amount of a wrap request, and
 // shows no other address, whatever a server says: if it is ever moved, change it here.
-const CUSTODIAN = "firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp";
+const CUSTODIAN = "firc1qr59zyxgxd3kujd3k4qcrxyfayvwjc99k46f8u5";
 let   connectedWallet = "";
 
 /* ── Tabs ───────────────────────────────────────────────────────── */
@@ -491,9 +491,9 @@ async function resumeWrap() {
 
 /* ── Unwrap ─────────────────────────────────────────────────────── */
 // The WrappedFierCoin contract this page redeems on. A redeem goes only to this contract, whatever a server says:
-// if it is ever moved, change it here. Put the new contract's address here once it is deployed on Base;
-// until then this page sends nothing. (The old WFIRC contract, on BNB Smart Chain, was 0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0.)
-const WFIRC_CONTRACT = "SET_NEW_WFIER_CONTRACT_ADDRESS";
+// if it is ever moved, change it here. It is the wFIER contract on Base, deployed in December 2026.
+// (The old WFIRC contract, on BNB Smart Chain, was 0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0.)
+const WFIRC_CONTRACT = "0xBd450459D86bACC61D590EAbfa025A592E7a29c8";
 const CHAIN_ID = "0x2105";              // Base, 8453
 const BURN_SELECTOR = "24b76fd5";       // keccak256("redeem(uint256,string)")[0:4]
 const BALANCE_OF_SELECTOR = "70a08231"; // keccak256("balanceOf(address)")[0:4]
