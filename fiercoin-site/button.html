@@ -54,7 +54,7 @@ main { padding-bottom: clamp(26px, 5vw, 60px); }
 .linkbox { margin: 0 0 14px; padding: 13px 15px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: #0b0a07; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; color: var(--fg-text); }
 /* The code scrolls inside its own box, and never makes the page wider. The box is as high as whole lines, so no
    line is cut in half: 8 on a phone, 9 on a computer. */
-.codebox { --lines: 8; height: calc(var(--lines) * 1.6em + 19px); margin: 0 0 14px; padding: 13px 15px; overflow: auto; word-break: break-all; resize: vertical; font: 13px/1.6 var(--fg-font-mono); }
+.codebox { --lines: 8; height: calc(var(--lines) * 1.6em + 17px); margin: 0 0 14px; padding: 13px 15px; overflow: auto; word-break: break-all; resize: vertical; font: 13px/1.6 var(--fg-font-mono); }
 @media (min-width: 640px) { .codebox { --lines: 9; } }
 main .fg-btn { padding-left: 28px; padding-right: 28px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
