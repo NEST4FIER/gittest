@@ -22,8 +22,7 @@
   .balance2, button { text-wrap: balance; }  /* lines of about the same length */
   .soft { color: var(--fg-text-soft); }
   .warncard { border-color: var(--fg-line-strong); }
-  /* A long balance takes two lines: the card grows (it only can when nothing is cut off), and FIRC stays in one piece */
-  .fcard { overflow: visible; }
+  /* A long balance takes two lines: the card grows, and FIRC stays in one piece */
   .fc-bal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
   .fc-bal .unit { margin-left: 0; }
   .check > div:first-child { padding-top: 4px; }
@@ -41,7 +40,6 @@
   .pill::after { top: -9px; bottom: -9px; }
   .fc-copy::after { left: -8px; right: -8px; top: -16px; bottom: -14px; }
   nav button { min-width: 44px; }
-  nav button:focus-visible, .actions button:focus-visible, summary:focus-visible { outline-offset: -3px; }
   /* People can set bigger letters in their phone: then the bar, the tabs and the address on the card may take two lines */
   .top, nav, .headrow { flex-wrap: wrap; }
   .topicons { margin-left: auto; }
@@ -73,11 +71,6 @@
   /* Mining */
   .minewrap { text-align: center; }
   #mineStatus { margin: 0; }
-  /* Gold until it works: the open screen is "on" too, so say which "on" makes the pickaxe green */
-  .minebtn .pick { stroke: var(--fg-gold); }
-  .minebtn .pick .h { fill: var(--fg-gold); }
-  .minebtn.on .pick { stroke: var(--fg-ok); }
-  .minebtn.on .pick .h { fill: var(--fg-ok); }
   #mineStats .item-main { color: var(--fg-gold-pale); text-align: right; }
   #mineStats .item-sub { font-size: 15px; }
 

@@ -3,6 +3,7 @@
    pay/index.html all use this file. Phones: 640 px wide or less. */
 
 :root { color-scheme: dark; }
+html { scroll-padding-top: 52px; } /* the Tab key stops below the menu bar, not behind it */
 .ex { font-size: 16px; line-height: 1.55; }
 
 /* ---------- The bar on top: "FierCoin" with a small "Explorer" under it ---------- */

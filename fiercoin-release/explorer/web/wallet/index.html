@@ -27,8 +27,6 @@
   #pill:not(.ok) { border-color: var(--fg-line); background: none; color: var(--fg-text-soft); } /* connecting, offline: neither gold nor green */
   .tabs { top: env(safe-area-inset-top); padding: 0 4px; background: #000; } /* solid: text that scrolls by must not shine through */
   .tabs button { flex: 1 1 auto; padding: 6px 3px 7px; }
-  /* These buttons fill their box, so the keyboard frame goes inside it */
-  .tabs button:focus-visible, .actions button:focus-visible, .menu button:focus-visible { outline-offset: -3px; }
 
   /* ---------- Text, buttons and fields ---------- */
   p { margin: 14px 0; text-wrap: pretty; }
@@ -109,7 +107,7 @@
 
   /* ---------- Balance ---------- */
   /* The card: a pale light from the top right, a warm one from the bottom left, and fine lines that fade out between them */
-  .fcard { isolation: isolate; overflow: visible; background:
+  .fcard { isolation: isolate; background:
     radial-gradient(66% 49% at 100% 0, rgba(255, 239, 172, .15), rgba(255, 239, 172, 0)),
     radial-gradient(58% 40% at 0 100%, rgba(242, 193, 78, .09), rgba(242, 193, 78, 0)),
     linear-gradient(150deg, #1c1b15 0%, #0c0b08 47%, #0a0905 100%); }
@@ -145,11 +143,6 @@
 
   /* ---------- Mining: four numbers with thin gold lines between them ---------- */
   button.mine-btn { margin-bottom: 27px; }
-  /* Gold until it works: the open screen is "on" too, so say which "on" makes the pickaxe green */
-  .mine-btn .pick { stroke: var(--fg-gold); }
-  .mine-btn .pick .h { fill: var(--fg-gold); }
-  .mine-btn.on .pick { stroke: var(--fg-ok); }
-  .mine-btn.on .pick .h { fill: var(--fg-ok); }
   .stats { display: grid; grid-template-columns: 1fr 1fr; margin: 20px -16px -17px; }
   .stats div { position: relative; padding: 17px 12px 12px; border-top: 1px solid var(--fg-line-faint); text-align: center; }
   .stats div:nth-child(even)::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 1px; background: linear-gradient(180deg, rgba(212, 173, 92, 0), rgba(212, 173, 92, .6), rgba(212, 173, 92, 0)); }

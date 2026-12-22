@@ -30,7 +30,6 @@
 .tool-hero .tag { margin-bottom: 0; text-wrap: balance; }
 .tool-hero .fg-divider { margin: clamp(37px, 4.4vw, 48px) auto clamp(36px, 4.4vw, 48px); }
 main { padding-bottom: clamp(26px, 5vw, 60px); }
-.fg-divider { overflow: visible; } /* a browser cuts off what stands out of an <hr>, here the points of the diamond */
 
 /* The coin's small "w" and the arrows are in the body font. They must not push their line apart. */
 main .fg-plain { line-height: 0; }
@@ -81,7 +80,6 @@ main .fg-plain { line-height: 0; }
 main .fg-btn { padding-left: 28px; padding-right: 28px; }
 @media (max-width: 359px) { main .fg-btn { padding-left: 16px; padding-right: 16px; } }
 main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
-#burn-btn:disabled { opacity: .62; } /* waits for the wallet: dimmed, but still easy to read */
 .wallet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .wallet-line > span { font-size: 14px; color: var(--fg-muted); }
 
@@ -142,7 +140,6 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
 @media print {
   .fg-skip, .fg-top, .fg-tabs, .fg-footer { display: none !important; }
   .fg-base, .tool-hero, .tool-hero *, main, main :not(canvas, img) { background: #fff !important; color: #111 !important; box-shadow: none !important; text-shadow: none !important; }
-  .fg-divider::after { box-shadow: none; }
 }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>

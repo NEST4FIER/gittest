@@ -23,6 +23,7 @@ b, strong { font-weight: 600; }
 ::selection { background: var(--fg-gold); color: var(--fg-ink); }
 :focus { outline: none; }
 :focus-visible { outline: 2px solid var(--fg-gold-pale); outline-offset: 2px; }
+nav button:focus-visible, .tabs button:focus-visible, .actions button:focus-visible, .menu button:focus-visible, summary:focus-visible { outline-offset: -3px; } /* they fill their box, so the frame goes inside it */
 .hidden { display: none !important; }
 .center { text-align: center; }
 .muted, .sub, .note, .status { color: var(--fg-muted); }
@@ -109,7 +110,7 @@ input[type="file"] { min-height: 0; }
 
 /* ---------- The wallet as a card. Tap it to get paid. ---------- */
 
-.fcard { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; aspect-ratio: 1.586; max-width: 400px; margin: 16px auto 10px; padding: 17px 18px 15px; overflow: hidden; border: 1px solid rgba(212, 173, 92, .5); border-radius: 16px; cursor: pointer; color: var(--fg-text);
+.fcard { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; aspect-ratio: 1.586; max-width: 400px; margin: 16px auto 10px; padding: 17px 18px 15px; border: 1px solid rgba(212, 173, 92, .5); border-radius: 16px; cursor: pointer; color: var(--fg-text);
   background:
     radial-gradient(120% 95% at 100% 0%, rgba(242, 193, 78, .16) 0%, rgba(242, 193, 78, 0) 58%),
     repeating-radial-gradient(circle at 112% -22%, rgba(212, 173, 92, 0) 0, rgba(212, 173, 92, 0) 6px, rgba(212, 173, 92, .085) 6.5px, rgba(212, 173, 92, 0) 7.5px),
@@ -180,8 +181,8 @@ input[type="file"] { min-height: 0; }
 .pick { width: 32px; height: 32px; margin: 0 0 9px; fill: none; stroke: var(--fg-gold); stroke-width: 1.5; stroke-linecap: round; }
 .pick .h { fill: var(--fg-gold); stroke: none; }
 .minebtn.on, .mine-btn.on, button.minebtn.on, button.mine-btn.on { border-color: var(--fg-ok); background: radial-gradient(circle at 50% 28%, #14201a 0%, #0a0f0c 68%); box-shadow: 0 0 0 6px #0a0906, 0 0 0 7px rgba(143, 209, 158, .42), 0 0 34px 8px rgba(143, 209, 158, .12); color: var(--fg-text); }
-.on .pick { stroke: var(--fg-ok); }
-.on .pick .h { fill: var(--fg-ok); }
+.minebtn.on .pick, .mine-btn.on .pick { stroke: var(--fg-ok); }
+.minebtn.on .pick .h, .mine-btn.on .pick .h { fill: var(--fg-ok); }
 .minebtn.on::after, .mine-btn.on::after { content: ""; position: absolute; left: -7px; right: -7px; top: -7px; bottom: -7px; border: 1px solid rgba(143, 209, 158, .6); border-radius: 50%; animation: fa-ripple 3.2s ease-out infinite; pointer-events: none; }
 @keyframes fa-ripple { from { transform: scale(1); opacity: .8; } 70%, to { transform: scale(1.16); opacity: 0; } }
 

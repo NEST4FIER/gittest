@@ -29,7 +29,6 @@
 .tool-hero h1 { margin: 0 0 14px; font-size: clamp(24px, 7.7vw, 42px); }
 .tool-hero .tag { margin-bottom: 0; text-wrap: balance; }
 .tool-hero .fg-divider { margin: clamp(37px, 4.4vw, 48px) auto clamp(36px, 4.4vw, 48px); }
-.fg-divider { overflow: visible; } /* a browser cuts off what stands out of an <hr>, here the points of the diamond */
 main { padding-bottom: clamp(26px, 5vw, 60px); }
 
 .part + .part { margin-top: clamp(46px, 6vw, 68px); }
@@ -74,7 +73,6 @@ main:has(#o-try[style*="none"]) .linkbox { color: var(--fg-muted); }
 @media print {
   .fg-skip, .fg-top, .fg-tabs, .fg-footer { display: none !important; }
   .fg-base, .tool-hero, .tool-hero *, main, main :not(.preview, .preview *) { background: #fff !important; color: #111 !important; box-shadow: none !important; text-shadow: none !important; }
-  .fg-divider::after { box-shadow: none; }
 }
 </style>
 </head>
