@@ -697,7 +697,7 @@ func main() {
 	confPath := filepath.Join(*datadir, "fiercoin.conf")
 	netdir, port := "", 29332
 	if *regtest {
-		netdir, port = "regtest", 19443
+		netdir, port = "regtest", 29443 // FierCoin's own test-network port since 0.21.4.4 (Litecoin's is 19443)
 	}
 	if !*regtest {
 		changed, err := ensureConf(confPath)
