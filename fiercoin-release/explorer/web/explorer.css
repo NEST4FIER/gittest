@@ -313,7 +313,10 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
 .ex-pay .addr { padding: 12px 10px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: #0b0a07; font: 14px/1.55 var(--fg-font-mono); color: var(--fg-text); word-break: break-all; text-wrap: balance; }
 .ex-pay .row { display: flex; gap: 10px; }
 .ex-pay .row .btn { flex: 1 1 0; padding: 10px 6px; min-height: 46px; font-size: 12px; letter-spacing: .1em; }
-.ex-pay .btn { width: 100%; margin-top: 12px; }
+.ex-pay .btn { width: 100%; margin-top: 12px; text-wrap: balance; }
+/* Paid: the gold button is now "Back to the shop", so the pay button steps back to an outline. */
+.ex-pay .card:has(.status.paid) > .btn { border-color: var(--fg-line-strong); background: rgba(6, 6, 4, .9); box-shadow: none; text-shadow: none; color: var(--fg-gold); }
+.ex-pay .card:has(.status.paid) > .btn:hover { background: rgba(242, 193, 78, .1); color: var(--fg-gold-pale); filter: none; }
 .ex-pay .status { margin-top: 14px; padding: 14px 12px; border: 1px solid rgba(159, 195, 234, .3); border-radius: var(--fg-r-s); background: #0d1115; color: var(--fg-info); }
 .ex-pay .status:not(.paid)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--fg-info); vertical-align: 1px; animation: ex-wait 2.4s ease-in-out infinite; }
 @keyframes ex-wait { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
