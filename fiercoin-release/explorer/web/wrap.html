@@ -4,36 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wrap FIRC &ndash; FierCoin Explorer</title>
-<link rel="icon" href="logo.png">
-<style>
-  :root { --bg:#16110f; --card:#231a16; --line:#3a2b24; --text:#fff4ea; --muted:#c9b3a3; --fire:#ff8f00; --red:#d84315; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
-  a { color:var(--fire); text-decoration:none; }
-  a:hover { text-decoration:underline; }
-  .top { background:#1d1512; border-bottom:1px solid var(--line); }
-  .wrap { max-width:720px; margin:0 auto; padding:14px 16px; }
-  .brand { display:flex; align-items:center; gap:10px; color:var(--text); font-weight:800; font-size:20px; }
-  .brand img { width:36px; height:36px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-top:18px; }
-  .card h1 { font-size:22px; margin:0 0 10px; color:var(--fire); }
-  .muted { color:var(--muted); }
-  .btn { display:inline-block; margin:8px 0 14px; border-radius:10px; padding:12px 20px; font-weight:700; font-size:16px; color:#fff; background:linear-gradient(180deg,var(--fire),var(--red)); }
-  .btn:hover { text-decoration:none; filter:brightness(1.08); }
-  .mono { font-family:ui-monospace, Consolas, monospace; font-size:13px; word-break:break-all; }
-</style>
+<meta name="description" content="Wrapping FIRC into wFIER on Base, and unwrapping it back, is done on the FierCoin website.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="logo-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="logo-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="logo-192.png">
+<link rel="preload" href="fonts/cinzel-fier.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fier-gold.css">
+<link rel="stylesheet" href="explorer.css">
 </head>
-<body>
+<body class="fg-base ex">
 <!-- Wrapping and unwrapping happen on the website's wrap page (fiercoin-site/wrap.html). This page only links there. -->
-<div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin Explorer</a></div></div>
-<div class="wrap">
-  <div class="card">
-    <h1>Wrap FIRC &harr; wFIERC</h1>
-    <p>Wrapping FIRC into wFIERC on BNB Smart Chain, and unwrapping it back, is done on the FierCoin website.</p>
-    <a class="btn" href="https://nest4fier.github.io/gittest/fiercoin/wrap.html">Open the wrap page &rarr;</a>
-    <p class="muted">It opens <span class="mono">https://nest4fier.github.io/gittest/fiercoin/wrap.html</span>. Check that address in your browser before you send FIRC or connect MetaMask.</p>
+<a class="fg-skip" href="#main">Skip to content</a>
+<div class="fg-top"><div class="fg-top__row">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="34" height="34"><span class="ex-brand__name">FierCoin <small>Explorer</small></span></a>
+  <a class="fg-pill" href="https://nest4fier.github.io/gittest/fiercoin/#start"><span>Get the <span class="ex-wide">free </span>wallet</span></a>
+</div></div>
+<nav class="fg-tabs" aria-label="Explorer"><div class="fg-tabs__row"><a href="index.html#/">Blocks</a><a href="index.html#/rich">Rich list</a><a href="index.html#/vaults">Vaults</a><a href="index.html#/network">Network</a></div></nav>
+
+<main class="ex-main" id="main" tabindex="-1">
+  <div class="fg-card fg-card--jewel ex-wrap">
+    <div class="fg-coin"><img src="logo.svg" alt="" width="112" height="112"></div>
+    <h1>Wrap FIRC <span class="fg-plain">&harr; wFIER</span></h1>
+    <p>Wrapping FIRC into wFIER on Base, and unwrapping it back, is done on the FierCoin website.</p>
+    <a class="fg-btn" href="https://nest4fier.github.io/gittest/fiercoin/wrap.html">Open the wrap page <span class="fg-plain" aria-hidden="true">&rarr;</span></a>
+    <p class="fg-note fg-note--info">It opens <span class="fg-mono">https://nest4fier.github.io/<wbr>gittest/<wbr>fiercoin/<wbr>wrap.html</span>. Check that address in your browser before you send FIRC or connect MetaMask.</p>
     <p><a href="index.html">&larr; Back to the explorer</a></p>
   </div>
-</div>
+</main>
+
+<footer class="fg-footer">
+  <hr class="fg-divider">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="40" height="40">FierCoin</a>
+  <p class="fg-footer__motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
+  <nav class="fg-footer__links" aria-label="More">
+    <a href="https://nest4fier.github.io/gittest/fiercoin/">FierCoin website</a>
+    <a href="https://nest4fier.github.io/gittest/fiercoin/#start">Get the free wallet</a>
+    <a href="/wallet/">Web wallet</a>
+    <a href="https://nest4fier.github.io/gittest/fiercoin/download/FierCoin-Guide.txt">Guide</a>
+    <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a>
+  </nav>
+  <p class="fg-footer__small">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license).</p>
+</footer>
 </body>
 </html>
