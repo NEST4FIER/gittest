@@ -1451,7 +1451,7 @@ function txRow(t, mined, tip) {
   const what = mined ? 'Mined' : t.delta >= 0 ? 'Received' : 'Sent';
   const when = t.time ? new Date(t.time * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Just now';
   const amt = t.delta === undefined ? '' : `<span class="${t.delta >= 0 ? 'in' : 'out'}">${t.delta >= 0 ? '+' : ''}${fmt(t.delta)}</span>`;
-  return `<a class="tx" href="/#/tx/${esc(t.txid)}" target="_blank"><span class="txl"><span class="pie${conf >= need ? ' full' : ''}" style="background:conic-gradient(var(--ok) ${pct}%, var(--pie-track) 0)"></span><span>${what}<br><span class="muted small">${esc(when)}</span></span></span><span style="text-align:right">${amt}<span class="tag ${cls}">${tag}</span></span></a>`;
+  return `<a class="tx" href="/#/tx/${esc(t.txid)}" target="_blank"><span class="txl"><span class="pie${conf >= need ? ' full' : ''}" style="background-image:conic-gradient(var(--ok) ${pct}%, var(--pie-track) 0)"></span><span>${what}<br><span class="muted small">${esc(when)}</span></span></span><span style="text-align:right">${amt}<span class="tag ${cls}">${tag}</span></span></a>`;
 }
 async function loadHistory() {
   if (!wallet) return;

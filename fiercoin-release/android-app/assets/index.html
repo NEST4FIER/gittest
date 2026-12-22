@@ -650,7 +650,7 @@ function activityRow(t) {
   // Confirmation "pie": fills up as blocks confirm the payment (6 = safe; mined coins: 100 = spendable)
   const need = (t.category === 'immature' || t.category === 'generate') ? 100 : 6;
   const c = Math.max(0, t.confirmations || 0), pct = Math.min(100, Math.round(c / need * 100));
-  pie.style.background = 'conic-gradient(var(--ok) ' + pct + '%, var(--pie-track) 0)';
+  pie.style.backgroundImage = 'conic-gradient(var(--ok) ' + pct + '%, var(--pie-track) 0)';
   if (t.category === 'orphan') { pie.className += ' lost'; tag.className += ' bad'; tag.textContent = 'Lost'; }
   else if (t.category === 'immature') { tag.className += ' wait'; tag.textContent = 'Spendable in ' + Math.max(0, 100 - c) + ' blocks'; }
   else if (c >= need) { pie.className += ' full'; tag.textContent = 'Confirmed'; }
