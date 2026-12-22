@@ -194,8 +194,9 @@ section[id] { scroll-margin-top: 40px; }
 .share__pic figcaption { margin: 12px auto 0; max-width: 30em; font-size: 14px; line-height: 1.6; text-align: center; text-wrap: balance; color: var(--fg-muted); }
 .copybox { margin: 0 0 14px; padding: clamp(16px, 2.6vw, 24px); border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: var(--fg-onyx-2); font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-text); }
 @media (max-width: 760px) { .share { grid-template-columns: minmax(0, 1fr); } .sbtn { min-height: 50px; } }
-@media (max-width: 480px) { .copybox { padding: 16px 12px; font-size: 14px; } } /* so that a web address fits on one line */
+@media (max-width: 480px) { .copybox { padding: 16px 12px; font-size: 13.5px; } } /* so that a web address fits on one line */
 @media (max-width: 374px) { .sbtn { font-size: 11px; letter-spacing: .05em; } }
+@media (max-width: 359px) { #linkText { font-size: 13.5px; } .copybox { font-size: 13px; } }
 
 /* ---------- Accept: the shop sign. White with dark letters, on the screen and on paper ---------- */
 
@@ -206,6 +207,7 @@ section[id] { scroll-margin-top: 40px; }
 .sign p { margin: 0 0 6px; font-size: 16px; line-height: 1.5; text-wrap: balance; }
 .sign b { font-weight: 700; color: inherit; }
 .sign .sign__small { margin: 0; font-size: 14px; }
+@media (max-width: 359px) { .sign h3 { font-size: 26px; } }
 
 /* On paper only the sign is there: the rest of the page takes no room, so it is always one page. */
 @media print {
@@ -229,3 +231,4 @@ section[id] { scroll-margin-top: 40px; }
   .cmd::after { content: ""; position: absolute; top: 6px; right: 14px; width: 34px; height: 47px; background: linear-gradient(90deg, rgba(12, 11, 8, 0), var(--fg-onyx-2)); pointer-events: none; } /* the line fades out: there is more */
   .cmd .fg-btn { width: auto; min-height: 48px; }
 }
+@media (max-width: 359px) { .steps .fg-code { font-size: 13px; } }
