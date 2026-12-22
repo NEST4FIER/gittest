@@ -74,6 +74,7 @@ main .fg-plain { line-height: 0; }
 @media (max-width: 389px) { .field > label { letter-spacing: .12em; } }
 main .fg-btn { padding-left: 28px; padding-right: 28px; }
 main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
+#burn-btn:disabled { opacity: .62; } /* waits for the wallet: dimmed, but still easy to read */
 .wallet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .wallet-line > span { font-size: 14px; color: var(--fg-muted); }
 
@@ -99,7 +100,8 @@ main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
 @media (max-width: 359px) { .pay-line { gap: 8px; } .pay-line .copy { min-width: 88px; padding-left: 10px; padding-right: 10px; } }
 .mono { font-family: var(--fg-font-mono); overflow-wrap: anywhere; }
 #qr-canvas { display: flex; justify-content: center; margin: 20px auto 0; text-align: center; }
-#qr-canvas > canvas, #qr-canvas > img { box-sizing: content-box; max-width: none; padding: 14px; border-radius: var(--fg-r-s); background: #fff; }
+/* A camera needs a white margin around the code, about four of its little squares wide. */
+#qr-canvas > canvas, #qr-canvas > img { box-sizing: content-box; max-width: none; padding: 24px; border-radius: var(--fg-r-s); background: #fff; }
 #qr-caption { margin: 12px auto 16px; font-size: 13px; text-align: center; color: var(--fg-muted); text-wrap: balance; }
 .pay-web { margin: 0 0 22px; text-align: center; }
 @media (max-width: 640px) { .pay-web .fg-btn { width: 100%; padding-left: 8px; padding-right: 8px; font-size: 12.5px; letter-spacing: .07em; text-wrap: balance; } }
@@ -116,7 +118,7 @@ main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
 .paid > :not(summary) { margin-left: 16px; margin-right: 16px; }
 .paid > small { display: block; margin-top: 10px; margin-bottom: 16px; font-size: 13px; color: var(--fg-muted); }
 #other-wrap { margin: 0; font-size: 15px; }
-#other-wrap a { display: inline-block; margin: 6px 0; line-height: 1.5; }
+#other-wrap a { display: inline-block; margin: -5px 0; padding: 11px 0; line-height: 1.5; } /* 44 px high for a finger */
 #next-wrap { margin: 0; }
 
 /* ---------- How it works ---------- */
@@ -132,8 +134,8 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
 /* On paper: dark letters on white, without the menus. */
 @media print {
   .fg-skip, .fg-top, .fg-tabs, .fg-footer { display: none !important; }
-  body.fg-base, .tool-hero, .stat-row, .tab-row, .tab-row button, .info-box, .msg, .paid { background: #fff !important; color: #111 !important; }
-  main, main *, .tool-hero * { color: #111 !important; text-shadow: none !important; }
+  .fg-base, .tool-hero, .tool-hero *, main, main :not(canvas, img) { background: #fff !important; color: #111 !important; box-shadow: none !important; text-shadow: none !important; }
+  .fg-divider::after { box-shadow: none; }
 }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>

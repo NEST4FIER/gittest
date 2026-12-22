@@ -66,14 +66,14 @@ main .fg-btn { padding-left: 28px; padding-right: 28px; }
 .preview:empty::before { content: ""; position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; background: var(--fg-gold-label); transform: rotate(45deg); opacity: .6; }
 
 /* Without an address there is nothing to copy yet (the script then hides "Try it"): the copy buttons wait, dimmed. */
-main:has(#o-try[style*="none"]) .copies { opacity: .5; }
+main:has(#o-try[style*="none"]) .copies { opacity: .62; }
 main:has(#o-try[style*="none"]) .linkbox { color: var(--fg-muted); }
 
-/* On paper: dark letters on white, without the menus. */
+/* On paper: dark letters on white, without the menus. Only the shop's own button keeps its colours. */
 @media print {
   .fg-skip, .fg-top, .fg-tabs, .fg-footer { display: none !important; }
-  body.fg-base, .tool-hero, .linkbox, .codebox, .err, .fg-field, .fg-card { background: #fff !important; }
-  main, main :not(.preview, .preview *), .tool-hero * { color: #111 !important; text-shadow: none !important; }
+  .fg-base, .tool-hero, .tool-hero *, main, main :not(.preview, .preview *) { background: #fff !important; color: #111 !important; box-shadow: none !important; text-shadow: none !important; }
+  .fg-divider::after { box-shadow: none; }
 }
 </style>
 </head>
