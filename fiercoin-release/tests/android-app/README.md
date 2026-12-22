@@ -14,11 +14,9 @@ They run on an ordinary Linux computer. The app's node is an ARM64 Android progr
 | `check-apk.py` | Reads every file in the app (as plain text and as UTF-16, both byte orders) and the app file itself. Reads the app's ID, version and signature. Runs the node and reads what it prints. With `--older-than`, compares it with the published app. | have the app ID `org.fiercoin.wallet`, a higher version number than the published app, the same permissions; a node that says exactly `v<version>` (no commit hash or `-dirty`), credits "The FierCoin Core and Litecoin Core developers" and carries the real links; no old link anywhere; FierCoin's MIT license and the complete qrcode-generator and jsQR licenses; if signed, FierCoin's own certificate |
 | `compat.sh` | Runs the app's node next to a released Linux node (by default the signed 0.21.4.3 release, the version the server and home nodes ran before 0.21.4.4). On a private test network the Linux node mines a chain and the two send coins both ways. Then each opens a copy of the other's wallet file. Then they connect with the real network's settings. | sync the chain, make its wallet the way the app does, pay and get paid (the normal Send and the PSBT way), mine blocks the old node accepts (also with the app's built-in miner), look things up for the in-app explorer, read the old node's wallet file and write one the old node can read, and stay connected |
 | `upgrade.sh` | Does what an update does on a phone: the published app's node makes the wallet "phone" (with coins and a history), then the new app's node starts on the same data folder. Then the old node starts once more on what the new one wrote. | open the old wallet by itself with the same seed, address, coins and history, spend the coins, mine into the wallet, restart cleanly, and change no file format |
-| `live.sh` | Needs the internet. Runs the node with the app's own options and seed nodes (from `Node.java`). | join the real network, sync past block 5,500, have the pinned blocks 5,000 and 5,500, refuse two fake block headers, and make the app's wallet with a `firc1` address |
+| `live.sh` | Needs the internet. Runs the node with the app's own options and seed nodes (from `Node.java`). With the published app too, that app's node also syncs the real chain, and the new node then takes over its folder: once after the old one was turned off, once after it was cut off while running (Android does that when somebody updates without turning FierCoin off). | join the real network, sync past block 5,500, have the pinned blocks 5,000 and 5,500, refuse two fake block headers, and make the app's wallet with a `firc1` address; on the published app's data, start without a complaint and have the same newest block, wallet seed and address, both times |
 
 `run-all.sh` runs them all and prints one line per test.
-
-`waiting-app.sh 0.21.4.4` prints which app in `../../android-app/next/` has to be tested: the signed one, if it is the waiting app with the owner's signature, else the unsigned one. The pull request check asks it, so a new app that waits next to an older signed one is tested too.
 
 ## How to run them
 
@@ -43,7 +41,7 @@ To run one test alone:
 python3 check-apk.py NEW.apk 0.21.4.4 --older-than PUBLISHED.apk
 ./compat.sh NEW.apk
 ./upgrade.sh PUBLISHED.apk NEW.apk
-./live.sh NEW.apk
+./live.sh NEW.apk PUBLISHED.apk
 ```
 
 Once the owner has signed the app, run `python3 check-apk.py SIGNED.apk 0.21.4.4 --signed` again: it then also checks that the app is signed with FierCoin's own certificate, which phones need to accept it as an update. (With `apksigner` installed, from Android's build tools, it checks the signature itself too.)

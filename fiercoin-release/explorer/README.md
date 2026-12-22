@@ -17,8 +17,19 @@ A small block explorer website, like Litecoin's explorers, that reads from a loc
 - **Starting up:** the website opens at once. Until the explorer has logged in to the node and read the blockchain, its pages (the explorer's, the web wallet's, the Pay page) are served, and `/api/` answers 503 with what it is waiting for, so `curl https://<server>/api/status` shows the reason from anywhere (for example `could not find FierCoin's login cookie`). It logs in as `fiercoin-cli` does: with `rpcuser=` and `rpcpassword=` from `fiercoin.conf`, else with the node's `.cookie`, else with `rpcpassword=` and an empty user name, which is what a node given only `rpcpassword=` takes (it then makes no `.cookie`). Explorers before December 2026 opened the website only once they were ready, so while one waited for its node, the server's Caddy answered every page, the iPhone web wallet's included, with a blank 502.
 - **Website address:** it serves on `:8080` by default. Change it with `-listen :8090`.
 
-Build for Windows:
+Build it the way GitHub's "explorer" check does (`.github/workflows/fiercoin-mesh-test.yml`, on Linux). With Go 1.24.7, the version in `go.mod`, these commands give the same bytes as the published programs. Run them in this folder:
 
 ```sh
-GOOS=windows GOARCH=amd64 go build -ldflags "-s -w" -o FierCoin-Explorer.exe .
+# Windows: the website's download (fiercoin-site/download/FierCoin-Explorer.exe)
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o FierCoin-Explorer.exe .
+# Linux: the server's copy (fiercoin-release/server/bin/fiercoin-explorer)
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o fiercoin-explorer .
 ```
+
+Then check them against the published fingerprints. Each line should end in `OK`:
+
+```sh
+(grep ' FierCoin-Explorer.exe$' ../../fiercoin-site/download/SHA256SUMS.txt; grep ' fiercoin-explorer$' ../server/bin/SHA256SUMS) | sha256sum -c -
+```
+
+Leave out one of the settings, or use another Go version, and the program still works, but its bytes differ, so its fingerprint won't match the published one.

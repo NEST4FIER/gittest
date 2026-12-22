@@ -83,6 +83,7 @@ wrapped-token/
   bridge/
     bridge.py             # bridge service
     fix_double_mint.py    # one-time repair after the December 2026 double mint
+    test_bridge.py        # bridge tests (a fake chain, no server needed)
     requirements.txt
   hardhat.config.js
   package.json
@@ -149,6 +150,13 @@ python3 -m venv /opt/bridge-venv
 /opt/bridge-venv/bin/pip install -r requirements.txt
 ```
 
+To run the bridge's tests (on any computer; they use a fake chain and change nothing):
+
+```bash
+/opt/bridge-venv/bin/pip install pytest
+/opt/bridge-venv/bin/python3 -m pytest -q test_bridge.py
+```
+
 The FierCoin node needs a wallet watching the custodian address:
 
 ```bash
@@ -195,6 +203,7 @@ BSC_CHAIN_ID=8453
 MAX_LOG_RANGE=100
 ```
 
+- `BSC_RPC_URL=https://mainnet.base.org` (Base's own public server), not `https://base-rpc.publicnode.com`. PublicNode passes each question to one of several copies of the chain, and on 22 December 2026 they disagreed about the newest final block: some answers were about 5,000 blocks behind the newest block, others about 262,000 blocks (days) behind. The bridge skips a poll whenever an answer goes back like that (see `The BSC server answered from a copy that is behind` below), so it still works, but it waits more. `mainnet.base.org` gave the same final block every time it was asked. It answers `request limit reached` when asked too often; the bridge just tries again on the next poll.
 - `MAX_LOG_RANGE=100`: Base's public servers refuse bigger `eth_getLogs` reads (HTTP 413, "Payload Too Large"). The bridge also splits a read in half when it gets that answer, but a small setting avoids the extra calls.
 - Base marks blocks final well behind the newest one, and how far behind varies (on Base Sepolia it was up to about 2.5 hours during the test). The bridge only reads final blocks, so mints and burn listings wait for that. `--init-state` starts the burn scan at the newest final block, not the newest block, so it doesn't sit "ahead" and stall.
 - Raise `MAX_GAS_PRICE` only if mints get stuck: Base gas is far below 5 gwei.
@@ -257,6 +266,9 @@ Refunds work the same way for a burn that could not be paid out (wrong address, 
 | `DO NOT PAY` / `DO NOT REFUND` | That payout or refund is on hold. Each line shows who burned it | Do not pay it. Holds for the peg lift by themselves, and so do holds because a payment may already have paid it, once that payment is recorded for another burn; others need your `--release-hold` or `--reject-payout` (each line says which) |
 | `PEG BROKEN` / `REFUSING to mint` | WFIRC supply plus everything owed for burns is more than the FIRC held | If you just paid a burn, run `--mark-paid`. If a payout or refund was paid with the fee on top, or its change went to another address, put that much FIRC back and `--record-topup`. Otherwise stop and find out why before paying anything |
 | `CHECK BY HAND` | A mint's nonce was used but the mint cannot be confirmed | Follow the message: look up every transaction it names on BscScan, then `--mark-processed` (any of them shows Success) or `--drop-inflight` (none is there, or all show Fail) |
+| `The BSC server answered from a copy that is behind … skipping this check` (WARNING, at most once an hour) | The server at `BSC_RPC_URL` gave a final block older than one it gave before. Public servers are several copies of the chain behind one address, and one copy can lag. The bridge skips that poll (no burns read, no mints sent) and asks again on the next one | Nothing. If it comes back every hour, change `BSC_RPC_URL` in `/etc/fiercoin-bridge.env` to a server that answers the same each time (on Base: `https://mainnet.base.org`, see *On Base*), then `systemctl restart fiercoin-bridge` |
+| `The burn-scan position … is past the newest final BSC block the server has named so far` (WARNING) | Usually the same thing just after a start: the first answers came from a copy that is behind | Nothing, unless the ERROR below follows within about half an hour |
+| `The burn-scan position … is past every final BSC block the server has named` (ERROR) | For half an hour, no answer has named a final block anywhere near the burn-scan position: the position was most likely mistyped (`--unwrap-start-block` or `--move-burn-scan`). Nothing is checked and no mints are sent | Stop the bridge and run `--move-burn-scan` with the block the message names (or earlier). Ask for help if you are not sure which block |
 | `Burn scanning is paused` | The bridge was stopped longer than BSC keeps logs; no mints are sent and no payouts listed | See *Burn scan gap* below |
 | `Found a mint of deposit … by this bridge's key that the state file did not record` | An older backup of the state file was put back, or a second copy of the bridge ran | Nothing to undo: that deposit is recorded as minted. Make sure only one bridge runs |
 | `The bridge wallet … sent … transaction(s) that this bridge did not send` | Something else used the bridge key: you (moving BNB), a second copy of the bridge, or someone who has the key. Mints waited until the mint check had read those blocks | If it was not you and no second copy runs, treat the key as stolen: step 2 of *An outside mint, step by step* |

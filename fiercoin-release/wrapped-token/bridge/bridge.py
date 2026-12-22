@@ -53,7 +53,8 @@ Configuration (environment variables, or KEY=VALUE lines in a file given with --
   WFIRC_CONTRACT_ADDRESS  the WrappedFierCoin contract on BSC
   BRIDGE_EVM_KEY          private key of the bridge wallet (holds MINTER_ROLE)
   BSC_RPC_URL             BSC JSON-RPC endpoint; it must answer eth_getLogs
-                          (default https://bsc-rpc.publicnode.com)
+                          (default https://bsc-rpc.publicnode.com; on Base use https://mainnet.base.org,
+                          which names the same final block each time it is asked)
   BSC_CHAIN_ID            expected chain id (default 56)
   FIERCOIN_RPC_URL        fiercoind JSON-RPC URL (default http://127.0.0.1:29332)
   FIERCOIN_WALLET         fiercoind wallet watching the custodian address, needed when
@@ -117,7 +118,9 @@ PAYOUT_FEE_ALLOWANCE = 1_000_000  # a payout may be up to 0.01 FIRC short when t
 DUST_SATS = 100_000               # burns that cannot be paid and are smaller than this are only counted
 REJECTED_SHOWN = 20               # rejected burns listed by --dry-run (all of them are in the state file)
 STUCK_SECONDS = 600               # a mint not mined after this long is signed again at a higher gas price
-AHEAD_MARGIN = 1_000              # a burn-scan position this far past the final block is a mistake
+AHEAD_MARGIN = 1_000              # a burn-scan position this far past every final block seen is a mistake
+AHEAD_GRACE = 1_800               # ... once it has stayed so for this many seconds (a lagging server's answers come first)
+LAG_WARN_SECONDS = 3_600          # how often the "server answered from a copy that is behind" warning is repeated
 OLDEST_MARGIN = 20_000            # --move-burn-scan oldest: this many blocks (2.5 hours) inside what BSC nodes keep
 LOOKUP_TRIES = 10                 # polls a mint's sender lookup may fail before the mint is recorded without it
 PAID_TIME_MARGIN = 7_200          # a payment counts as possibly a burn's own from 2 hours before the burn on (clocks)
@@ -300,17 +303,28 @@ def is_rate_limit(exc):
     if response is not None and getattr(response, "status_code", None) == 429:
         return True
     text = str(exc).lower()
-    return "too many requests" in text or "rate limit" in text
+    # "request limit reached" (code -32011) is what https://mainnet.base.org answers when asked too often
+    return "too many requests" in text or "rate limit" in text or "request limit" in text
+
+
+# How servers say they do not have the blocks asked about yet (a copy behind the others, behind a load balancer):
+# geth, op-geth and reth "block range extends beyond current head block" (PublicNode and mainnet.base.org run op-geth),
+# Nethermind and Alchemy "One of the blocks specified in filter ... cannot be found", and "header not found",
+# "unknown block" or "block not found" from others. A smaller range does not help, and the answer is not "no events".
+NOT_THERE_YET = ("beyond current head", "cannot be found", "header not found", "unknown block", "block not found")
+
+
+def is_not_there_yet(exc):
+    text = str(exc).lower()
+    return any(words in text for words in NOT_THERE_YET)
 
 
 def is_range_error(exc):
     """True when the node refused eth_getLogs because the range or the answer was too big (never for rate
     limiting, or for a node behind the head, which a smaller range does not help)."""
-    if is_rate_limit(exc):
+    if is_rate_limit(exc) or is_not_there_yet(exc):
         return False
     text = str(exc).lower()
-    if "beyond current head" in text:
-        return False
     return any(words in text for words in ("max results", "more than", "too many results", "response size",
                                            "block range", "range too", "range is too",
                                            # Base's public server answers a big range with HTTP 413
@@ -336,12 +350,16 @@ def supply_at(contract, block):
 
 
 def get_logs_split(w3, flt, start, end):
-    """eth_getLogs over [start, end], halving the range when the node refuses it as too big."""
+    """eth_getLogs over [start, end], halving the range when the node refuses it as too big. A node that says it does
+    not have those blocks yet raises Transient, so that answer is never taken as "no events"."""
     try:
         return w3.eth.get_logs(dict(flt, fromBlock=start, toBlock=end))
     except Exception as exc:
-        if "beyond current head" in str(exc).lower():
-            raise Transient("the BSC node that answered is a few blocks behind; trying again next poll") from exc
+        if is_not_there_yet(exc):
+            raise Transient(f"the BSC server that answered does not have blocks {start}-{end} yet (a copy behind the "
+                            f"others); trying again next poll") from exc
+        if is_rate_limit(exc):
+            raise Transient(f"the BSC server is limiting how often it answers ({exc}); trying again next poll") from exc
         if not is_range_error(exc):
             raise
         if start == end:
@@ -481,6 +499,7 @@ def new_state():
         "processed_txids":   [],
         "inflight_mints":    {},
         "last_unwrap_block": 0,
+        "highest_final":     0,    # newest final block any answer from the BSC server has named
         "mint_watch_from":   0,    # mints from this BSC block on are checked against bridge_mint_txs
         "bridge_mint_txs":   [],   # BSC tx hashes of the mints this bridge made
         "mint_tx_of":        {},   # deposit txid -> BSC tx of this bridge's mint of it
@@ -519,6 +538,8 @@ def state_shape_problem(state):
             return f"{key} is not a {'list' if kind is list else 'JSON object'}"
     if not is_int(state["last_unwrap_block"]) or state["last_unwrap_block"] < 0:
         return "last_unwrap_block is not a block number"
+    if not is_int(state["highest_final"]) or state["highest_final"] < 0:
+        return "highest_final is not a block number"
     if state["mint_watch_from"] is not None and not is_int(state["mint_watch_from"]):
         return "mint_watch_from is not a block number"
     if not all(isinstance(t, str) for t in state["processed_txids"] + state["bridge_mint_txs"]):
@@ -809,6 +830,7 @@ class Bridge:
         self._no_block_time = {}  # BSC block -> when BSC last could not give its time
         self._sends_unchecked = False  # the last poll could not check the payouts against the custodian's payments
         self._id_txid      = {}   # deposit id (0x hex) -> FierCoin txid, for the txids worked out so far
+        self._ahead_since  = None # when the burn-scan position was first seen past every final block seen
         if self.state["mint_watch_from"] is None:
             self.state["mint_watch_from"] = self.w3.eth.block_number + 1
             log.warning("The state file comes from an older version of the bridge; mints are checked from BSC block "
@@ -1709,12 +1731,40 @@ class Bridge:
                       "--unwrap-start-block <the BSC block to check burns from>", every=REMINDER_SECONDS)
             return False
         final = self.final_block()
-        if start > final + AHEAD_MARGIN:
-            self.warn(("scan-ahead", start), logging.ERROR,
-                      "The burn-scan position (BSC block %d) is past the newest final BSC block (%d), so nothing is "
-                      "being checked and no mints are sent. Stop the bridge and run --move-burn-scan with a block at "
-                      "or before %d (and before the token was deployed, if it is new).", start, final, final,
-                      every=REMINDER_SECONDS)
+        # A public server can be several copies of the chain behind a load balancer, and a copy can name a final block
+        # far behind the others (PublicNode on Base, December 2026: days behind, for some answers only). Final blocks
+        # never go back, so an answer below the newest one seen came from such a copy: this poll is skipped.
+        seen = self.state["highest_final"]
+        if final > seen:
+            self.state["highest_final"] = seen = final  # saved with the next save
+        if start > seen + AHEAD_MARGIN:
+            # Past every final block any answer has named. That is a mistyped position, unless only lagging copies
+            # have answered since the bridge started: the ERROR waits until a fresh one had time to answer.
+            if self._ahead_since is None:
+                self._ahead_since = time.time()
+            if time.time() - self._ahead_since >= AHEAD_GRACE:
+                self.warn(("scan-ahead", start), logging.ERROR,
+                          "The burn-scan position (BSC block %d) is past every final BSC block the server has named "
+                          "(the newest is %d), so nothing is being checked and no mints are sent. Stop the bridge and "
+                          "run --move-burn-scan with a block at or before %d (and before the token was deployed, if it "
+                          "is new).", start, seen, seen, every=REMINDER_SECONDS)
+            else:
+                self.warn("scan-ahead-wait", logging.WARNING,
+                          "The burn-scan position (BSC block %d) is past the newest final BSC block the server has "
+                          "named so far (%d). That happens when the server answers from a copy that is behind; the "
+                          "bridge asks again each poll. Nothing to do unless an ERROR about it follows.", start, seen,
+                          every=LAG_WARN_SECONDS)
+            return False
+        self._ahead_since = None
+        if final < seen:
+            if seen - final > AHEAD_MARGIN:
+                self.warn("lagging-server", logging.WARNING,
+                          "The BSC server answered from a copy that is behind (final block %d, but it already named "
+                          "%d); skipping this check, trying again next poll. Nothing to do; if this comes back every "
+                          "hour, use a server that answers the same each time (see 'On Base' in the README).",
+                          final, seen, every=LAG_WARN_SECONDS)
+            else:
+                log.debug("The BSC server named final block %d, below %d named before; skipping this poll", final, seen)
             return False
         if final - start > LOG_RETENTION_BLOCKS:
             self.warn(("retention", start), logging.CRITICAL,

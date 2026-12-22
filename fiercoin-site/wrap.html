@@ -251,7 +251,7 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
         <span id="wallet-addr" class="mono"></span>
       </div>
       <button class="fg-btn" id="burn-btn" onclick="doBurn()" disabled><span>Burn <span class="fg-plain">wFIER</span></span></button>
-      <p class="hint">Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
+      <p class="hint">You need a little ETH on Base, in the wallet that holds your wFIER, to pay the network fee for the burn. Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
     </div>
 
     <!-- HOW IT WORKS TAB -->
@@ -374,8 +374,9 @@ async function loadInfo() {
     const r = await fetch(API + "/api/wrap/supply");
     if (r.ok) {
       const d = await r.json();
-      document.getElementById("stat-supply").textContent =
-        d.firc.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:8}) + " FIRC";
+      const tile = document.getElementById("stat-supply");
+      tile.textContent = d.firc.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:8}) + " ";
+      tile.insertAdjacentHTML("beforeend", '<span class="fg-plain">wFIER</span>'); // the name keeps its small w
     }
   } catch(_) {}
 }
@@ -557,8 +558,8 @@ async function registerTxid() {
     });
     const d = (await r.json().catch(() => null)) || {};
     if (r.ok) showMsg("wrap-msg", "ok", d.amount && d.evm_address
-      ? "Registered: " + d.amount + " FIRC is minted to " + d.evm_address + " once the deposit has 6 confirmations."
-      : "Registered: the deposit is minted once it has 6 confirmations.");
+      ? "Registered: " + d.amount + " wFIER is minted to " + d.evm_address + " once the deposit has 6 confirmations."
+      : "Registered: your wFIER is minted once the deposit has 6 confirmations.");
     else showMsg("wrap-msg", r.status === 409 ? "info" : "err", d.error || ("The bridge's server said " + r.status + "."));
     refreshRequest();
   } catch (e) {
@@ -759,7 +760,7 @@ async function walletChain() {
   return String(await window.ethereum.request({ method: "eth_chainId" })).toLowerCase();
 }
 
-// The wallet's WFIRC in sats, read from the contract on the network the wallet is on.
+// The wallet's wFIER in sats, read from the contract on the network the wallet is on.
 async function readBalance(wallet) {
   const data = "0x" + BALANCE_OF_SELECTOR + wallet.slice(2).toLowerCase().padStart(64, "0");
   const r = await window.ethereum.request({ method: "eth_call", params: [{ to: WFIRC_CONTRACT, data: data }, "latest"] });
