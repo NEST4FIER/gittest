@@ -48,7 +48,8 @@
   .fc-bottom > div:first-child { min-width: 0; }
   .fc-addr { word-break: break-all; }
   .headrow .link { flex: none; }
-  .list > div > div:last-child { flex: none; max-width: 62%; }
+  .list > div > .txl { flex: 1 1 0%; min-width: auto; } /* the words keep their room; a very long amount breaks instead */
+  .list > div > div:last-child { flex: 0 1 auto; max-width: 62%; }
   .tag { white-space: normal; }
   .amt-in, .amt-out { white-space: normal; word-break: break-all; }
   .minebtn { padding: 0 22px; }
