@@ -130,10 +130,10 @@
   .txl > span:last-child { font-weight: 500; }
   .txl .small { font-weight: 400; }
   #hist .tx:first-child { padding-top: 0; }
-  .tx { flex-wrap: wrap; } /* a huge amount goes below its date instead of over it */
-  .txl { flex: 1 1 115px; }
+  .tx { flex-wrap: wrap; column-gap: 8px; } /* a huge amount goes below its date instead of over it */
+  .txl { flex: 1 1 auto; }
   .tx > span:last-child { margin-left: auto; }
-  .txl .small { text-wrap: balance; }
+  .txl .small { white-space: nowrap; }
   #wl-btn:disabled { opacity: .78; } /* it counts the seconds while it works, so keep it readable */
 
   /* ---------- Get paid ---------- */
