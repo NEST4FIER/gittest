@@ -2,6 +2,7 @@
 // (to pay over mesh radio). Live data from /api/ always comes from the network.
 const CACHE = 'firc-wallet-v1';
 const FILES = ['./', 'index.html', 'firc-lib.js', 'mesh.js', 'fierpay.js', 'welcome.js', 'qrcode.js', 'jsQR.js', 'miner.js',
+  'fier-gold.css', 'fier-gold-app.css', 'fonts/cinzel-fier.woff2', 'logo.svg', 'logo-small.svg', 'logo-32.png',
   'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'coin.png'];
 
 self.addEventListener('install', (e) => {
