@@ -123,6 +123,9 @@
     .fc-addr { font-size: 13px; }
     .fc-qr { width: 66px; height: 66px; }
     .amt-in, .amt-out { font-size: 14px; }
+    .list.card { padding-left: 13px; padding-right: 13px; }
+    .list > div { gap: 8px; }
+    .txl { gap: 10px; }
   }
   /* Tablets, and phones on their side: one column in the middle */
   @media (min-width: 640px) {
@@ -142,7 +145,8 @@
   @supports not (aspect-ratio: 1) { .fcard { min-height: 222px; } }
   @supports not (appearance: none) {
     .brand img, .fc-brand img, #explorer header img, .ringic, .check .box, .pie, .actions .ic, .pill::before, button > .i { margin-right: 11px; }
-    .fc-bal .unit, .sendrow button, .row2 > * + *, .list > div > * + *, .nodes > div > * + *, #explorer .row > * + *, .headrow .link, .fc-bottom .fc-qr { margin-left: 10px; }
+    button > .i.end { margin: 0 0 0 11px; }
+    .fc-bal .unit, .sendrow button, .row2 > * + *, .list > div > * + *, .nodes > div > * + *, #explorer .row > * + *, .headrow .link, .back h1, .fc-bottom .fc-qr { margin-left: 10px; }
   }
 
   /* Printing pay-me cards: only the sheet, 10 cards per page, 3.5 x 2 in each */
@@ -448,7 +452,7 @@ let charge = null; // "Charge an amount" on the Receive screen
 // Drawn, because the lettering font has no arrows and no pickaxe
 const PICK = '<svg class="pick" viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M7.6 3.9Q18.6 2.6 20.1 16.4Q17.6 9.8 15.5 8.5Q13.6 6.4 7.6 3.9Z"/><path d="M15.2 8.8 4.2 19.8"/></svg>';
 const OLDER = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5"/></svg>';
-const NEWER = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9 3l5 5-5 5"/></svg>';
+const NEWER = '<svg class="i end" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9 3l5 5-5 5"/></svg>';
 
 // ---------- basics ----------
 function call(method, params, wallet) {
