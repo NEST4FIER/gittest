@@ -25,8 +25,10 @@
   body::before { content: ""; position: fixed; left: 0; right: 0; top: 0; z-index: 7; height: env(safe-area-inset-top); background: var(--fg-onyx-1); }
   .top { position: relative; z-index: 1; min-height: 54px; padding: 10px 10px 11px 16px; }
   #pill:not(.ok) { border-color: var(--fg-line); background: none; color: var(--fg-text-soft); } /* connecting, offline: neither gold nor green */
-  .tabs { top: env(safe-area-inset-top); padding: 0 4px; }
+  .tabs { top: env(safe-area-inset-top); padding: 0 4px; background: #000; } /* solid: text that scrolls by must not shine through */
   .tabs button { flex: 1 1 auto; padding: 6px 3px 7px; }
+  /* These buttons fill their box, so the keyboard frame goes inside it */
+  .tabs button:focus-visible, .actions button:focus-visible, .menu button:focus-visible { outline-offset: -3px; }
 
   /* ---------- Text, buttons and fields ---------- */
   p { margin: 14px 0; text-wrap: pretty; }
@@ -137,7 +139,7 @@
   /* ---------- Get paid ---------- */
   #qr { margin: 9px auto 20px; }
   #rc-form { padding-top: 12px; }
-  .rc-status ~ p { margin-top: 8px; }
+  .rc-status ~ p { margin-top: 3px; }
   #rc-paid:not([style*="none"]) ~ .rc-status { text-align: center; text-wrap: balance; }
   .paid .tick svg { width: 50px; height: 50px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
