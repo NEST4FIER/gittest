@@ -12,7 +12,7 @@
 #    the app, and lose their wallet, to update.
 # 4. Writes next/FierCoin-Android-<version>.apk and adds its checksum to next/SHA256SUMS.
 #
-# Needs apksigner, from Android's build tools (SDK build-tools 34; it needs Java 17 or newer). On
+# Needs apksigner, from Android's build tools (SDK build-tools 34 or 36; it needs Java 17 or newer). On
 # Windows, run it in Git Bash or WSL. Set APKSIGNER if apksigner is somewhere this script doesn't look.
 set -e
 cd "$(dirname "$0")/next"
