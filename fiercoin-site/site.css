@@ -126,6 +126,23 @@ section[id] { scroll-margin-top: 40px; }
 .read p, .read li { text-wrap: pretty; }
 .read .fg-btn { text-wrap: balance; }
 
+/* ---------- Reading pages on paper: dark letters on white ---------- */
+
+/* These letters are made for black. On white paper they would hardly be seen, so the colours are turned round. */
+@media print {
+  .read-head, .read {
+    --fg-onyx: #fff; --fg-onyx-2: #fff; --fg-onyx-3: #fff; --fg-grad-card: none; --fg-line-faint: #dccfae; --fg-line: #dccfae; --fg-line-strong: #b8841a;
+    --fg-gold-pale: #1a1204; --fg-gold: #7a5312; --fg-gold-label: #7a5312; --fg-text: #1a1204; --fg-text-soft: #1a1204; --fg-muted: #4d463a;
+    color: var(--fg-text-soft);
+  }
+  .read-head { padding-top: 28px; background: none; }
+  .read-head .fl, .read .fl { text-shadow: none; }
+  .read .fg-card { box-shadow: none; }
+  .read .fg-btn { background: none; border-color: var(--fg-line-strong); box-shadow: none; text-shadow: none; color: var(--fg-gold); }
+  .read .fg-card, .steps > li, .cmd, .copybox, .share__pic { break-inside: avoid; }
+  .read h2 { break-after: avoid; }
+}
+
 /* ---------- Reading pages: the quote, with a small diamond above it ---------- */
 
 .quote { position: relative; margin: 34px 0; padding: 27px 4px 26px; border: solid var(--fg-line); border-width: 1px 0; font-size: clamp(19px, 1.9vw, 22px); line-height: 1.55; text-align: center; text-wrap: balance; color: var(--fg-text); }
@@ -203,12 +220,12 @@ section[id] { scroll-margin-top: 40px; }
 
 .cmd { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; margin: 0 0 14px; padding: 16px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: var(--fg-onyx-2); }
 .cmd__line { font: 14px/1.65 var(--fg-font-mono); color: var(--fg-gold-pale); overflow-wrap: anywhere; }
-.cmd .fg-btn { min-width: 112px; }
+.cmd .fg-btn { width: 152px; padding: 8px 10px; } /* wide enough for all it can say, so the command doesn't jump */
 .steps .fg-code, .cmd + p .fg-code { display: inline-block; max-width: 100%; padding-top: 0; padding-bottom: 0; line-height: 1.6; } /* a short command stays in one piece */
 @media (max-width: 640px) {
   .cmd { grid-template-columns: minmax(0, 1fr); padding: 6px 14px 14px; }
   .cmd__line { padding: 12px 0; white-space: pre; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--fg-gold-label) transparent; }
   .cmd__line > span { display: inline-block; padding-right: 30px; }
   .cmd::after { content: ""; position: absolute; top: 6px; right: 14px; width: 34px; height: 47px; background: linear-gradient(90deg, rgba(12, 11, 8, 0), var(--fg-onyx-2)); pointer-events: none; } /* the line fades out: there is more */
-  .cmd .fg-btn { min-height: 48px; }
+  .cmd .fg-btn { width: auto; min-height: 48px; }
 }
