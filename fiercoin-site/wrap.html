@@ -157,7 +157,7 @@ details.paid .field { margin:10px 0 10px; }
         <span id="wallet-addr" style="font-size:13px;color:var(--muted);margin-left:12px;"></span>
       </div>
       <button class="btn" id="burn-btn" onclick="doBurn()" disabled>Burn wFIER</button>
-      <p style="font-size:13px;color:var(--muted);margin-top:12px;">Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
+      <p style="font-size:13px;color:var(--muted);margin-top:12px;">You need a little ETH on Base, in the same wallet, to pay the burn's network fee. Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
     </div>
 
     <!-- HOW IT WORKS TAB -->
@@ -264,7 +264,7 @@ async function loadInfo() {
     if (r.ok) {
       const d = await r.json();
       document.getElementById("stat-supply").textContent =
-        d.firc.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:8}) + " FIRC";
+        d.firc.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:8}) + " wFIER";
     }
   } catch(_) {}
 }
@@ -446,7 +446,7 @@ async function registerTxid() {
     });
     const d = (await r.json().catch(() => null)) || {};
     if (r.ok) showMsg("wrap-msg", "ok", d.amount && d.evm_address
-      ? "Registered: " + d.amount + " FIRC is minted to " + d.evm_address + " once the deposit has 6 confirmations."
+      ? "Registered: " + d.amount + " wFIER is minted to " + d.evm_address + " once the deposit has 6 confirmations."
       : "Registered: the deposit is minted once it has 6 confirmations.");
     else showMsg("wrap-msg", r.status === 409 ? "info" : "err", d.error || ("The bridge's server said " + r.status + "."));
     refreshRequest();
@@ -648,7 +648,7 @@ async function walletChain() {
   return String(await window.ethereum.request({ method: "eth_chainId" })).toLowerCase();
 }
 
-// The wallet's WFIRC in sats, read from the contract on the network the wallet is on.
+// The wallet's wFIER in sats, read from the contract on the network the wallet is on.
 async function readBalance(wallet) {
   const data = "0x" + BALANCE_OF_SELECTOR + wallet.slice(2).toLowerCase().padStart(64, "0");
   const r = await window.ethereum.request({ method: "eth_call", params: [{ to: WFIRC_CONTRACT, data: data }, "latest"] });
