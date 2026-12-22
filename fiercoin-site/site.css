@@ -98,3 +98,117 @@ section[id] { scroll-margin-top: 40px; }
   .home-live, .fold > summary::after { transition: none; }
   .live-wrap:not([hidden]) .live, .live .is-new { animation: none; }
 }
+
+/* ==========================================================================================================
+   The reading pages: Why FIER, About, Accept, Share and Home node.
+   Everything below hangs on names that only these pages use, so it can't change the home page.
+   ========================================================================================================== */
+
+/* ---------- Reading pages: the top of the page (small label, name, one sentence, divider) ---------- */
+
+.read-head { padding: clamp(46px, 5.4vw, 68px) var(--fg-gutter) 0; background: radial-gradient(ellipse 62% 78% at 50% 0, rgba(242, 193, 78, .12), rgba(242, 193, 78, 0) 72%), var(--fg-onyx); text-align: center; }
+.read-head .fg-label { margin: 0 0 8px; }
+.read-head h1 { margin: 0 0 14px; font-size: clamp(24px, 7.7vw, 42px); }
+.read-head .fg-lede { margin-bottom: 0; text-wrap: balance; }
+.read-head .fg-divider { margin: clamp(37px, 4.4vw, 48px) auto 0; }
+
+/* ---------- Reading pages: the same room between all parts ---------- */
+
+/* The last thing in a part brings no room of its own, whatever it is. Otherwise the gap after a list, a text
+   and a card would all be a little different. */
+.read { padding-bottom: clamp(26px, 5vw, 60px); }
+.read > .sec:first-child { padding-top: clamp(40px, 4.8vw, 58px); }
+.read .wrap > :last-child, .read li:last-child { margin-bottom: 0; }
+.read .fg-actions, .read .please + .fg-actions { margin-top: clamp(30px, 4vw, 40px); }
+.read .fg-inscription { margin: 32px auto; }
+
+/* Where the browser can: no single word left alone on the last line. */
+.read p, .read li { text-wrap: pretty; }
+.read .fg-btn { text-wrap: balance; }
+
+/* ---------- Reading pages: the quote, with a small diamond above it ---------- */
+
+.quote { position: relative; margin: 34px 0; padding: 27px 4px 26px; border: solid var(--fg-line); border-width: 1px 0; font-size: clamp(19px, 1.9vw, 22px); line-height: 1.55; text-align: center; text-wrap: balance; color: var(--fg-text); }
+.quote::before { content: ""; position: absolute; left: 50%; top: -5px; width: 8px; height: 8px; margin-left: -4px; background: var(--fg-gold); transform: rotate(45deg); box-shadow: 0 0 0 5px var(--fg-onyx); }
+
+/* ---------- Reading pages: reasons as jewel cards, three in a row; five stand as three and two ---------- */
+
+.gems { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 18px; text-align: center; }
+.gems > .fg-card { grid-column: span 2; padding: 27px 18px 22px; }
+.gems h3 { margin: 0 0 7px; font-size: 17px; }
+.gems p { font-size: 16px; line-height: 1.6; text-wrap: balance; }
+.gems--five > :nth-child(4) { grid-column: 2 / span 2; }
+@media (max-width: 860px) {
+  .gems--five { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .gems--five > :nth-child(4) { grid-column: span 2; }
+  .gems--five > :nth-child(5) { grid-column: 2 / span 2; }
+}
+@media (max-width: 640px) {
+  .gems, .gems--five { grid-template-columns: minmax(0, 1fr); }
+  .gems > .fg-card, .gems--five > :nth-child(n) { grid-column: auto; }
+}
+
+/* ---------- Reading pages: steps I, II, III below each other, the first line level with its number ---------- */
+
+.fg-roman.steps { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.steps > li { padding-top: 6px; }
+.steps + p, p + .steps { margin-top: 26px; }
+.steps + .please { margin-top: clamp(34px, 4.4vw, 46px); }
+.please h3 { margin: 0 0 14px; font-size: 21px; text-align: center; color: var(--fg-gold); }
+
+/* ---------- About: what it is and what it isn't, side by side ---------- */
+
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.about-stats { margin: 30px 0 26px; }
+@media (max-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Share: the buttons on one side, the picture people will see on the other ----------
+   The page copies the words of #linkText and #discordText as they are shown, so nothing here may change
+   their letters: no capitals, no small capitals. */
+
+.share { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px clamp(28px, 4vw, 48px); }
+.share__ways { display: flex; flex-direction: column; }
+#nativeShare { margin-bottom: 10px; }
+.sharegrid { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 10px; } /* as high as the picture beside it */
+.sbtn { min-height: 46px; padding: 10px 6px; font-size: 12px; letter-spacing: .12em; }
+#linkText { margin: 12px 0 0; padding: 11px 8px; border: 1px solid var(--fg-line-faint); border-radius: var(--fg-r-s); background: var(--fg-onyx-2); font-size: 15px; line-height: 1.6; text-align: center; overflow-wrap: anywhere; color: var(--fg-text-soft); }
+.share__pic { margin: 0; }
+.share__pic img { display: block; width: 100%; height: auto; border: 1px solid var(--fg-line); border-radius: var(--fg-r); }
+.share__pic figcaption { margin: 12px auto 0; max-width: 30em; font-size: 14px; line-height: 1.6; text-align: center; text-wrap: balance; color: var(--fg-muted); }
+.copybox { margin: 0 0 14px; padding: clamp(16px, 2.6vw, 24px); border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: var(--fg-onyx-2); font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-text); }
+@media (max-width: 760px) { .share { grid-template-columns: minmax(0, 1fr); } .sbtn { min-height: 50px; } }
+@media (max-width: 480px) { .copybox { padding: 16px 12px; font-size: 14px; } } /* so that a web address fits on one line */
+@media (max-width: 374px) { .sbtn { font-size: 11px; letter-spacing: .05em; } }
+
+/* ---------- Accept: the shop sign. White with dark letters, on the screen and on paper ---------- */
+
+.sign { position: relative; max-width: 420px; margin: 0 auto; padding: 40px 34px 36px; border-radius: var(--fg-r-s); background: #fff; color: var(--fg-ink); text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sign::before { content: ""; position: absolute; inset: 12px; border: 4px double #b8841a; pointer-events: none; }
+.sign img { display: block; width: 120px; height: 120px; margin: 0 auto 16px; }
+.sign h3 { margin: 0 0 16px; font-weight: 700; font-size: 31px; line-height: 1.2; letter-spacing: .03em; color: inherit; }
+.sign p { margin: 0 0 6px; font-size: 16px; line-height: 1.5; text-wrap: balance; }
+.sign b { font-weight: 700; color: inherit; }
+.sign .sign__small { margin: 0; font-size: 14px; }
+
+/* On paper only the sign is there: the rest of the page takes no room, so it is always one page. */
+@media print {
+  .prints-sign { background: #fff; }
+  .prints-sign > :not(main), .prints-sign .sec:not(.sign-sec), .prints-sign .sign-sec .wrap > :not(.sign) { display: none !important; }
+  .prints-sign main, .prints-sign .sign-sec, .prints-sign .sign-sec .wrap { padding: 0 !important; }
+  .prints-sign .sign { break-inside: avoid; }
+}
+
+/* ---------- Home node: the command. Plain typewriter letters that copy exactly ----------
+   On a phone a long command stays on one line and slides sideways inside its own box. */
+
+.cmd { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; margin: 0 0 14px; padding: 16px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: var(--fg-onyx-2); }
+.cmd__line { font: 14px/1.65 var(--fg-font-mono); color: var(--fg-gold-pale); overflow-wrap: anywhere; }
+.cmd .fg-btn { min-width: 112px; }
+.steps .fg-code, .cmd + p .fg-code { display: inline-block; max-width: 100%; padding-top: 0; padding-bottom: 0; line-height: 1.6; } /* a short command stays in one piece */
+@media (max-width: 640px) {
+  .cmd { grid-template-columns: minmax(0, 1fr); padding: 6px 14px 14px; }
+  .cmd__line { padding: 12px 0; white-space: pre; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--fg-gold-label) transparent; }
+  .cmd__line > span { display: inline-block; padding-right: 30px; }
+  .cmd::after { content: ""; position: absolute; top: 6px; right: 14px; width: 34px; height: 47px; background: linear-gradient(90deg, rgba(12, 11, 8, 0), var(--fg-onyx-2)); pointer-events: none; } /* the line fades out: there is more */
+  .cmd .fg-btn { min-height: 48px; }
+}
