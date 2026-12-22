@@ -9,125 +9,244 @@
 <meta property="og:title" content="FierCoin (FIRC): Freedom Is Everyone&rsquo;s Right">
 <meta property="og:description" content="A coin nobody owns. Mine it free on your phone or computer, keep it without an ID or a bank, and send it to anyone.">
 <meta property="og:url" content="https://nest4fier.github.io/gittest/fiercoin/">
-<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png">
+<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png">
-<link rel="icon" href="logo.png">
-<link rel="stylesheet" href="site.css">
+<meta name="twitter:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="logo-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="logo-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="logo-192.png">
+<link rel="preload" href="fonts/cinzel-fier.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fier-gold.css?v=1">
+<link rel="stylesheet" href="site.css?v=2">
 </head>
-<body>
-<div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin</a><a class="pill" href="https://68-183-155-121.sslip.io/">Explorer</a></div></div>
-<nav class="tabs"><div class="wrap"><a href="index.html" class="on">Home</a><a href="why.html">Why FIER</a><a href="about.html">About</a><a href="accept.html">Accept</a><a href="share.html">Share</a><a href="wrap.html">Wrap</a></div></nav>
+<body class="fg-base">
+<a class="fg-skip" href="#main">Skip to content</a>
+<div class="top fg-top"><div class="fg-top__row">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="34" height="34">FierCoin</a>
+  <a class="fg-pill" href="https://68-183-155-121.sslip.io/"><span class="fg-pill__dot" aria-hidden="true"></span>Live explorer</a>
+</div></div>
+<nav class="tabs fg-tabs" aria-label="Main"><div class="fg-tabs__row"><a href="index.html" class="on" aria-current="page">Home</a><a href="why.html">Why FIER</a><a href="about.html">About</a><a href="accept.html">Accept</a><a href="share.html">Share</a><a href="wrap.html">Wrap</a></div></nav>
 
-<header>
-  <div class="wrap">
-    <img src="logo.png" alt="FierCoin logo">
-    <h1>FierCoin</h1>
-    <p class="slogan"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
-    <p class="tag">A coin nobody owns, mined like Litecoin. Mine it free on your phone or computer, keep it without an ID or a bank, and send it to anyone. <a href="why.html">Why FIER?</a></p>
-    <div class="getapp">
-      <a href="download/FierCoin-Android.apk" download><span class="ic">&#8595;</span><span><b>Android app</b><small>5.6 MB &middot; Android 8+</small></span></a>
-      <a href="download/FierCoin-Setup-Windows.exe" download><span class="ic">&#8595;</span><span><b>Windows wallet</b><small>19.7 MB &middot; Windows 10/11</small></span></a>
-      <a href="https://68-183-155-121.sslip.io/wallet/"><span class="ic">&#8599;</span><span><b>iPhone app</b><small>Open in Safari &middot; no download</small></span></a>
-    </div>
+<header class="fg-hero home-hero">
+  <div class="fg-coin"><img src="logo.svg" alt="FierCoin logo" width="216" height="216"><span class="fg-coin__shine" aria-hidden="true"></span></div>
+  <h1 class="fg-wordmark">FierCoin</h1>
+  <p class="fg-motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
+  <p class="fg-lede">A coin nobody owns. Mine it free on your phone or computer, keep it without an ID or a bank, and send it to anyone.</p>
+  <div class="fg-actions">
+    <a class="fg-btn" href="#start">Start mining free</a>
+    <a class="fg-btn fg-btn--ghost" href="why.html">Why FIER?</a>
   </div>
+  <p class="home-live" id="hero-live"><span class="fg-pill__dot" aria-hidden="true"></span><span id="hero-live-text"></span></p>
+  <ul class="fg-trust" aria-label="In short">
+    <li>No pre-sale, no ICO</li>
+    <li>Open source</li>
+    <li>No ID, no bank</li>
+  </ul>
 </header>
 
-<main class="wrap">
+<main id="main">
 
-<section class="plain">
-  <h2>The coin</h2>
-  <div class="grid">
-    <div class="card"><h3>Total ever</h3><div class="big">84,000,000</div><div class="muted">FIRC: the same total as Litecoin</div></div>
-    <div class="card"><h3>Reward</h3><div class="big">50 FIRC</div><div class="muted">per block found, halving about every 4 years</div></div>
-    <div class="card"><h3>New block</h3><div class="big">~2.5 min</div><div class="muted">difficulty adjusts every hour</div></div>
-    <div class="card"><h3>Mining</h3><div class="big">Scrypt</div><div class="muted">the same method as Litecoin; works on phones and PCs</div></div>
+<section class="sec home-start" id="start">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Start mining free</h2>
+      <p>Three steps, on the phone or computer you already have.</p>
+    </div>
+    <ol class="fg-roman">
+      <li><h3>Download</h3><p>Get the free wallet for Android, iPhone or Windows.</p></li>
+      <li><h3>Mine</h3><p>One tap on your phone, or one command on Windows.</p></li>
+      <li><h3>Keep it safe</h3><p>Set a password and make a backup. Then send FIRC to anyone.</p></li>
+    </ol>
+    <div class="devices">
+      <article class="device fg-card fg-card--hover">
+        <svg class="device__icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="13.5" y="4.5" width="21" height="39" rx="3.5"/><path d="M21 8.5h6"/><circle cx="24" cy="38.5" r="1.3"/></svg>
+        <h3>Android app</h3>
+        <p class="device__meta fg-label">5.6 MB &middot; Android 8+</p>
+        <p class="device__what">Wallet + miner + explorer</p>
+        <a class="fg-btn fg-btn--block" href="download/FierCoin-Android.apk" download><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v8M4.6 7 8 10.4 11.4 7M3 13.5h10"/></svg>Download</a>
+        <details class="fold">
+          <summary>Start mining on your phone</summary>
+          <ol>
+            <li>Tap <b>Download</b> above and open the download.</li>
+            <li>If Android asks, allow installs from this source, then tap <b>Install</b>. (It isn't from the Play Store, so you may see a warning. Tap <b>More details &rarr; Install anyway</b>.)</li>
+            <li>Open <b>FierCoin</b>. It starts by itself.</li>
+            <li>Go to the <b>Mining</b> tab and tap the big button. That's it.</li>
+            <li>On the <b>Balance</b> tab, follow the 2 safety steps: set a password and make a backup.</li>
+          </ol>
+        </details>
+      </article>
+      <article class="device fg-card fg-card--hover">
+        <svg class="device__icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="13.5" y="4.5" width="21" height="39" rx="5"/><path d="M20 5v1.6a1.4 1.4 0 0 0 1.4 1.4h5.2A1.4 1.4 0 0 0 28 6.6V5M20.5 40h7"/></svg>
+        <h3>iPhone app</h3>
+        <p class="device__meta fg-label">Open in Safari &middot; no download</p>
+        <p class="device__what">Wallet + miner in Safari</p>
+        <a class="fg-btn fg-btn--block" href="https://68-183-155-121.sslip.io/wallet/"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg>Open in Safari</a>
+        <details class="fold">
+          <summary>Start mining on iPhone</summary>
+          <ol>
+            <li>On your iPhone, open <a href="https://68-183-155-121.sslip.io/wallet/">the FierCoin web app</a> in <b>Safari</b>.</li>
+            <li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>. Open FierCoin from your Home Screen.</li>
+            <li>Tap <b>Create a new wallet</b>, choose a password and write down your 12 words.</li>
+            <li>Go to the <b>Mining</b> tab and tap the big button. Keep the screen on while it mines.</li>
+          </ol>
+          <p class="device__note">Apple doesn't allow mining apps in the App Store, so FierCoin for iPhone runs as a web app. Your keys stay on your phone. It mines only while the app is open on screen.</p>
+        </details>
+      </article>
+      <article class="device fg-card fg-card--hover">
+        <svg class="device__icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="8.5" width="37" height="25" rx="2.5"/><path d="M20 33.5v6M28 33.5v6M15.5 39.5h17"/></svg>
+        <h3>Windows wallet</h3>
+        <p class="device__meta fg-label">19.7 MB &middot; Windows 10/11</p>
+        <p class="device__what">Wallet + built-in miner</p>
+        <a class="fg-btn fg-btn--block" href="download/FierCoin-Setup-Windows.exe" download><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v8M4.6 7 8 10.4 11.4 7M3 13.5h10"/></svg>Download</a>
+        <details class="fold">
+          <summary>Start mining on Windows</summary>
+          <ol>
+            <li>Tap <b>Download</b> above and run it. If Windows warns you, click <b>More info &rarr; Run anyway</b>.</li>
+            <li>Open <b>FierCoin Core</b> from the Start menu.</li>
+            <li>Go to <b>Receive</b> &rarr; <b>Create new receiving address</b> &rarr; <b>Copy</b>.</li>
+            <li>Go to <b>Window &rarr; Console</b> and type: <code class="fg-code">setgenerate true 2 YOUR_ADDRESS</code></li>
+          </ol>
+          <p class="device__note"><b>Already have the Windows wallet?</b> To update it, back it up first (<b>File &rarr; Backup Wallet</b>), close it with <b>File &rarr; Exit</b>, then run the new download. Your wallet and coins stay as they are. If it says &ldquo;Error opening file for writing&rdquo;, FierCoin is still open: close it and click <b>Retry</b>, never <b>Ignore</b>.</p>
+          <p class="device__note">Full steps are in the <a href="download/FierCoin-Guide.txt">FierCoin guide</a> (or <a href="download/FierCoin-Guide.pdf">print it</a>).</p>
+        </details>
+      </article>
+    </div>
   </div>
 </section>
 
-<section>
-  <h2>Start mining on your phone</h2>
-  <ol>
-    <li>Tap <b>Android app</b> above and open the download.</li>
-    <li>If Android asks, allow installs from this source, then tap <b>Install</b>. (It isn't from the Play Store, so you may see a warning. Tap <b>More details &rarr; Install anyway</b>.)</li>
-    <li>Open <b>FierCoin</b>. It starts by itself.</li>
-    <li>Go to the <b>Mining</b> tab and tap the big button. That's it.</li>
-    <li>On the <b>Balance</b> tab, follow the 2 safety steps: set a password and make a backup.</li>
-  </ol>
+<section class="sec home-coin">
+  <div class="wrap">
+    <div class="sec-head"><h2>The coin</h2></div>
+    <div class="fg-stats">
+      <div class="fg-stat"><span class="fg-stat__label">Total ever</span><span class="fg-stat__value">84,000,000</span><span class="fg-stat__note">FIRC: the same total as Litecoin</span></div>
+      <div class="fg-stat"><span class="fg-stat__label">Reward</span><span class="fg-stat__value">50 FIRC</span><span class="fg-stat__note">per block found, halving about every 4 years</span></div>
+      <div class="fg-stat"><span class="fg-stat__label">New block</span><span class="fg-stat__value">~2.5 min</span><span class="fg-stat__note">difficulty adjusts every hour</span></div>
+      <div class="fg-stat"><span class="fg-stat__label">Mining</span><span class="fg-stat__value">Scrypt</span><span class="fg-stat__note">the same method as Litecoin; works on phones and PCs</span></div>
+    </div>
+  </div>
 </section>
 
-<section>
-  <h2>Start mining on iPhone</h2>
-  <ol>
-    <li>On your iPhone, open <a href="https://68-183-155-121.sslip.io/wallet/">the FierCoin web app</a> in <b>Safari</b>.</li>
-    <li>Tap the <b>Share</b> button, then <b>Add to Home Screen</b>. Open FierCoin from your Home Screen.</li>
-    <li>Tap <b>Create a new wallet</b>, choose a password and write down your 12 words.</li>
-    <li>Go to the <b>Mining</b> tab and tap the big button. Keep the screen on while it mines.</li>
-  </ol>
-  <p class="muted">Apple doesn't allow mining apps in the App Store, so FierCoin for iPhone runs as a web app. Your keys stay on your phone. It mines only while the app is open on screen.</p>
-</section>
-
-<section>
-  <h2>Start mining on Windows</h2>
-  <ol>
-    <li>Tap <b>Windows wallet</b> above and run it. If Windows warns you, click <b>More info &rarr; Run anyway</b>.</li>
-    <li>Open <b>FierCoin Core</b> from the Start menu.</li>
-    <li>Go to <b>Receive</b> &rarr; <b>Create new receiving address</b> &rarr; <b>Copy</b>.</li>
-    <li>Go to <b>Window &rarr; Console</b> and type: <code>setgenerate true 2 YOUR_ADDRESS</code></li>
-  </ol>
-  <p class="muted"><b>Already have the Windows wallet?</b> To update it, back it up first (<b>File &rarr; Backup Wallet</b>), close it with <b>File &rarr; Exit</b>, then run the new download. Your wallet and coins stay as they are. If it says &ldquo;Error opening file for writing&rdquo;, FierCoin is still open: close it and click <b>Retry</b>, never <b>Ignore</b>.</p>
-  <p class="muted">Full steps are in the <a href="download/FierCoin-Guide.txt">FierCoin guide</a> (or <a href="download/FierCoin-Guide.pdf">print it</a>).</p>
-</section>
-
-<section>
-  <h2>One worldwide network</h2>
-  <p>Like Bitcoin, every FierCoin wallet connects to other FierCoin computers by itself, and everyone shares <b>one blockchain</b>. There's nothing to set up: install, open, and you're on the network. That's what lets you mine together and send coins to anyone.</p>
-  <ul>
+<section class="sec home-net">
+  <div class="wrap narrow">
+    <div class="sec-head"><h2>One worldwide network</h2></div>
+    <p>Like Bitcoin, every FierCoin wallet connects to other FierCoin computers by itself, and everyone shares <b>one blockchain</b>. There's nothing to set up: install, open, and you're on the network. That's what lets you mine together and send coins to anyone.</p>
+  </div>
+  <div class="wrap live-wrap" id="live" hidden>
+    <div class="live fg-card fg-card--jewel">
+      <h3 class="live__head"><span class="fg-pill__dot" aria-hidden="true"></span>Live from the explorer</h3>
+      <div class="fg-stats live__stats" id="live-stats"></div>
+      <p class="live__foot"><span id="live-time"></span><a href="https://68-183-155-121.sslip.io/#/network">See the network page in the explorer</a></p>
+    </div>
+  </div>
+  <div class="wrap narrow">
+    <ul>
     <li><b>Live explorer:</b> see every block and payment at <a href="https://68-183-155-121.sslip.io/">68-183-155-121.sslip.io</a>.</li>
-    <li><b>Always-on seed node:</b> <code>68.183.155.121:29333</code> (built into the apps).</li>
+    <li><b>Always-on seed node:</b> <code class="fg-code">68.183.155.121:29333</code> (built into the apps).</li>
     <li><b>Help the network:</b> leave your PC wallet running. It opens your router automatically so others can connect to you, just like early Bitcoin.</li>
     <li><b>Run a node at home:</b> one command on a Raspberry Pi or an old PC keeps FierCoin running around the clock. <a href="node.html">Here's how.</a></li>
   </ul>
-</section>
-
-<section class="plain">
-  <h2>All downloads</h2>
-  <div class="grid">
-    <div class="card dl"><div><h3>Android app</h3><span class="muted">Wallet + miner + explorer</span></div><a class="btn alt" href="download/FierCoin-Android.apk" download>Download</a></div>
-    <div class="card dl"><div><h3>Windows wallet</h3><span class="muted">Wallet + built-in miner</span></div><a class="btn alt" href="download/FierCoin-Setup-Windows.exe" download>Download</a></div>
-    <div class="card dl"><div><h3>iPhone (web app)</h3><span class="muted">Wallet + miner in Safari</span></div><a class="btn alt" href="https://68-183-155-121.sslip.io/wallet/">Open</a></div>
-    <div class="card dl"><div><h3>Wrap FIRC → wFIER</h3><span class="muted">Use FierCoin on Base with MetaMask</span></div><a class="btn alt" href="wrap.html">Open</a></div>
-    <div class="card dl"><div><h3>Explorer for PC</h3><span class="muted">See blocks &amp; addresses in your browser</span></div><a class="btn alt" href="download/FierCoin-Explorer.exe" download>Download</a></div>
-    <div class="card dl"><div><h3>Guide</h3><span class="muted">Step-by-step instructions</span></div><a class="btn alt" href="download/FierCoin-Guide.txt">Open</a></div>
-    <div class="card dl"><div><h3>Printable guide</h3><span class="muted">The guide as a PDF, ready to print</span></div><a class="btn alt" href="download/FierCoin-Guide.pdf">Open</a></div>
-    <div class="card dl"><div><h3>Home node</h3><span class="muted">Raspberry Pi or Linux PC, one command</span></div><a class="btn alt" href="node.html">Open</a></div>
   </div>
-  <p class="muted">File fingerprints (SHA-256), so you can check your download: <a href="download/SHA256SUMS.txt">SHA256SUMS.txt</a></p>
 </section>
 
-<section class="plain">
-  <div class="card warn">
-    <h3>Please read</h3>
-    <ul>
+<section class="sec">
+  <div class="wrap narrow">
+    <div class="fg-card please">
+      <h2>Please read</h2>
+      <ul>
       <li><b>Honest start:</b> the founder mined most of the first coins. <a href="about.html">Read how FierCoin started.</a></li>
       <li><b>No price yet.</b> FIRC isn't sold on any exchange. It's only worth what people agree to trade it for. Nobody can promise it will gain value.</li>
       <li><b>Keep your backup and password safe.</b> If you lose them, nobody can get your coins back.</li>
       <li><b>Never</b> give your wallet password or backup file to anyone who asks for it, including anyone saying they're from FierCoin.</li>
       <li>Some antivirus programs flag any app that can mine. That's expected for mining software.</li>
     </ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="downloads">
+  <div class="wrap">
+    <div class="sec-head"><h2>All downloads</h2></div>
+    <ul class="dl">
+      <li><div><h3>Android app</h3><p>Wallet + miner + explorer</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="download/FierCoin-Android.apk" download aria-label="Download: Android app">Download</a></li>
+      <li><div><h3>Windows wallet</h3><p>Wallet + built-in miner</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="download/FierCoin-Setup-Windows.exe" download aria-label="Download: Windows wallet">Download</a></li>
+      <li><div><h3>iPhone (web app)</h3><p>Wallet + miner in Safari</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="https://68-183-155-121.sslip.io/wallet/" aria-label="Open: iPhone (web app)">Open</a></li>
+      <li><div><h3>Wrap FIRC <span class="fg-plain">&rarr; wFIER</span></h3><p>Use FierCoin on Base with MetaMask</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="wrap.html" aria-label="Open: Wrap FIRC &rarr; wFIER">Open</a></li>
+      <li><div><h3>Explorer for PC</h3><p>See blocks &amp; addresses in your browser</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="download/FierCoin-Explorer.exe" download aria-label="Download: Explorer for PC">Download</a></li>
+      <li><div><h3>Guide</h3><p>Step-by-step instructions</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="download/FierCoin-Guide.txt" aria-label="Open: Guide">Open</a></li>
+      <li><div><h3>Printable guide</h3><p>The guide as a PDF, ready to print</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="download/FierCoin-Guide.pdf" aria-label="Open: Printable guide">Open</a></li>
+      <li><div><h3>Home node</h3><p>Raspberry Pi or Linux PC, one command</p></div><a class="fg-btn fg-btn--ghost fg-btn--small" href="node.html" aria-label="Open: Home node">Open</a></li>
+    </ul>
+    <p class="dl-sums">File fingerprints (SHA-256), so you can check your download: <a href="download/SHA256SUMS.txt">SHA256SUMS.txt</a></p>
   </div>
 </section>
 
 </main>
 
-<footer>
-  <div class="wrap">
-    FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license).
-    Source code: <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">github.com/NEST4FIER/gittest</a><br>
-    Genesis message: "FierCoin 13/Nov/2026 Regaining our democracy in the USA"
-  </div>
+<footer class="fg-footer">
+  <hr class="fg-divider">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="34" height="34">FierCoin</a>
+  <p class="fg-footer__motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
+  <nav class="fg-footer__links" aria-label="More">
+    <a href="index.html#start">Get the free wallet</a>
+    <a href="https://68-183-155-121.sslip.io/">Live explorer</a>
+    <a href="download/FierCoin-Guide.txt">Guide</a>
+    <a href="node.html">Home node</a>
+    <a href="download/SHA256SUMS.txt">File fingerprints</a>
+    <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a>
+  </nav>
+  <div class="fg-inscription"><span class="fg-label">Genesis message</span><span class="fg-inscription__text">&ldquo;FierCoin 13/Nov/2026 Regaining our democracy in the USA&rdquo;</span></div>
+  <p class="fg-footer__small">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license).</p>
 </footer>
+
+<script>
+/* Live numbers from the FierCoin explorer (its /api/stats and /api/network allow any website to read them).
+   The card above, and the one line under the first screen's buttons, stay hidden unless real numbers
+   arrive; nothing is ever made up or guessed.
+   The labels and notes are the explorer's own. Refreshes once a minute while the page is open. */
+(function () {
+  var API = 'https://68-183-155-121.sslip.io/api/';
+  var box = document.getElementById('live'), grid = document.getElementById('live-stats'), seen = {};
+  var line = document.getElementById('hero-live'), lineText = document.getElementById('hero-live-text');
+  if (!box || !grid || !window.fetch || !window.Promise) return;
+  function get(path) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : 0;
+    return fetch(API + path, ctrl ? { signal: ctrl.signal } : {})
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) { clearTimeout(timer); return d; }, function (e) { clearTimeout(timer); throw e; });
+  }
+  function count(n) { return typeof n === 'number' && isFinite(n) && n >= 0 && Math.floor(n) === n; }
+  function tile(key, label, value, note) {
+    var text = value.toLocaleString('en-US'), changed = key in seen && seen[key] !== text;
+    seen[key] = text;
+    return '<div class="fg-stat"><span class="fg-stat__label">' + label + '</span>' +
+      '<span class="fg-stat__value' + (changed ? ' is-new' : '') + '">' + text + '</span>' +
+      '<span class="fg-stat__note">' + (note || '') + '</span></div>';
+  }
+  function load() {
+    Promise.all([get('stats'), get('network').catch(function () { return null; })]).then(function (res) {
+      var st = res[0], nw = res[1];
+      if (!st || !count(st.height) || !count(st.blocks_day) || !count(st.miners_week)) return;
+      grid.innerHTML =
+        tile('height', 'Blocks', st.height) +
+        tile('day', 'Blocks today', st.blocks_day, 'one every ~2.5\u00a0min is normal') +
+        tile('miners', 'Miners this week', st.miners_week, st.server_blocks_week > 0 ? 'this server counts as one' : '') +
+        (nw && count(nw.total) ? tile('peers', 'Computers connected', nw.total, 'to this server right now') : '');
+      document.getElementById('live-time').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      box.hidden = false;
+      if (line && lineText) {
+        lineText.innerHTML = 'Live &middot; <b>' + st.height.toLocaleString('en-US') + '</b> blocks mined &middot; <b>' +
+          st.blocks_day.toLocaleString('en-US') + '</b> today';
+        line.className = 'home-live is-on';
+      }
+    }).catch(function () { /* the explorer didn't answer: leave everything as it was */ });
+  }
+  load();
+  setInterval(function () { if (!document.hidden) load(); }, 60000);
+})();
+</script>
 </body>
 </html>
