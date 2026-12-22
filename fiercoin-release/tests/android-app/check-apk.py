@@ -3,11 +3,14 @@
 
     python3 check-apk.py FierCoin-Android.apk 0.21.4.4 [--older-than PUBLISHED.apk] [--signed] [--no-run]
 
+  The version is the app's: its node's version, and -2, -3... for a newer app around the same
+  node (0.21.4.4-2 is the second app with a 0.21.4.4 node).
+
   1. The app: its ID is org.fiercoin.wallet and its version name is the version. With
      --older-than, its version number is higher than the published app's (or phones refuse
      the update) and nothing else about it changed (same Android versions, same permissions).
   2. Its node (lib/arm64-v8a/libfiercoind.so): an ARM64 Android program whose version text is
-     exactly "v<version>" (no commit hash, no "-dirty"), with the credit to the Litecoin Core
+     exactly "v<node's version>" (no commit hash, no "-dirty"), with the credit to the Litecoin Core
      developers and the project's real links.
   3. The old links ("fiercoin.org", "fiercoin-project") are nowhere: every file in the app is
      read as plain text and as UTF-16 (both byte orders), plus the app file itself and the
@@ -259,14 +262,15 @@ def run_node(folder, args):
 def main():
     ap = argparse.ArgumentParser(description="Check a FierCoin Android app.")
     ap.add_argument("apk")
-    ap.add_argument("version", help="the version its node must be, for example 0.21.4.4")
+    ap.add_argument("version", help="the app's version, for example 0.21.4.4 or 0.21.4.4-2")
     ap.add_argument("--older-than", metavar="PUBLISHED.apk",
                     help="the app people have today: this one must be able to update it")
     ap.add_argument("--signed", action="store_true", help="the app must be signed (to be published)")
     ap.add_argument("--no-run", action="store_true", help="don't run the node with QEMU")
     args = ap.parse_args()
-    want = "v" + args.version
-    series = "v" + ".".join(args.version.split(".")[:2]) + "."  # "v0.21."
+    node = re.sub(r"-\d+$", "", args.version)  # 0.21.4.4-2 is a newer app with a 0.21.4.4 node
+    want = "v" + node
+    series = "v" + ".".join(node.split(".")[:2]) + "."  # "v0.21."
 
     with open(args.apk, "rb") as f:
         whole = f.read()
