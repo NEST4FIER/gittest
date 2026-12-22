@@ -47,6 +47,8 @@ main .fg-plain { line-height: 0; }
 .stat .num--addr { font: 600 17px var(--fg-font-body); line-height: calc(var(--num) * 1.2); }
 .stat .lbl { margin-top: 7px; }
 @media (min-width: 640px) { .stat-row { --num: clamp(22px, 2.6vw, 28px); } .stat { min-width: 0; } }
+@media (max-width: 389px) { .stat { padding-left: 5px; padding-right: 5px; } .stat .lbl { letter-spacing: .14em; } }
+@media (max-width: 359px) { .stat { padding-left: 2px; padding-right: 2px; } .stat .lbl { font-size: 10.5px; letter-spacing: .07em; } }
 
 /* ---------- The three tabs: the open one in gold with a line under it ---------- */
 .tab-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: clamp(35px, 4.4vw, 48px) 0 0; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); overflow: hidden; background: #0b0a07; }
@@ -72,7 +74,12 @@ main .fg-plain { line-height: 0; }
 .field { margin-bottom: 16px; }
 .field > label { display: block; margin: 0 0 7px; font-size: 11.25px; text-wrap: balance; }
 @media (max-width: 389px) { .field > label { letter-spacing: .12em; } }
+/* The grey examples fit on small phones too; one that still doesn't ends in dots, not in half a letter. */
+.fg-field:placeholder-shown { text-overflow: ellipsis; }
+@media (max-width: 389px) { #paid-txid::placeholder { font-size: 14px; } }
+@media (max-width: 359px) { .fg-field::placeholder { font-size: 15px; } #paid-txid::placeholder { font-size: 12.5px; } }
 main .fg-btn { padding-left: 28px; padding-right: 28px; }
+@media (max-width: 359px) { main .fg-btn { padding-left: 16px; padding-right: 16px; } }
 main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
 #burn-btn:disabled { opacity: .62; } /* waits for the wallet: dimmed, but still easy to read */
 .wallet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
@@ -116,7 +123,7 @@ main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
 .paid > summary:hover::after { border-color: var(--fg-gold); }
 .paid[open] > summary::after { background-size: 11px 1px, 1px 0; }
 .paid > :not(summary) { margin-left: 16px; margin-right: 16px; }
-.paid > small { display: block; margin-top: 10px; margin-bottom: 16px; font-size: 13px; color: var(--fg-muted); }
+.paid > small { display: block; margin-top: 10px; margin-bottom: 16px; font-size: 13px; color: var(--fg-muted); text-wrap: pretty; }
 #other-wrap { margin: 0; font-size: 15px; }
 #other-wrap a { display: inline-block; margin: -5px 0; padding: 11px 0; line-height: 1.5; } /* 44 px high for a finger */
 #next-wrap { margin: 0; }
@@ -175,7 +182,7 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
     <!-- WRAP TAB -->
     <div class="tab-pane on" id="tab-wrap">
       <h2>Send FIRC, receive <span class="fg-plain">wFIER</span> on Base</h2>
-      <div id="wrap-msg"></div>
+      <div id="wrap-msg" aria-live="polite"></div>
 
       <div id="wrap-ask">
         <p class="hint">First say where your wFIER should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
@@ -232,7 +239,7 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
     <!-- UNWRAP TAB -->
     <div class="tab-pane" id="tab-unwrap">
       <h2>Burn <span class="fg-plain">wFIER</span>, receive FIRC on the native chain</h2>
-      <div id="unwrap-msg"></div>
+      <div id="unwrap-msg" aria-live="polite"></div>
       <div class="field">
         <label class="fg-label" for="firc-addr">Your FierCoin address (to receive FIRC)</label>
         <input class="fg-field" id="firc-addr" type="text" placeholder="firc1q…" spellcheck="false" autocomplete="off">
