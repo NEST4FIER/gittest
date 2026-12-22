@@ -151,7 +151,8 @@ ON AN ANDROID PHONE
    More > Settings > "Let FierCoin run in the background".
 
 To update the app later: back up first, then download the new version, open it and tap "Update"
-(older phones say "Install"). Never uninstall the old app: that deletes your wallet. If the phone
+(older phones say "Install"). Then open FierCoin again. If you were mining, tap "Start mining"
+again: updating stops it. Never uninstall the old app: that deletes your wallet. If the phone
 refuses the update, leave the old app as it is.
 
 
