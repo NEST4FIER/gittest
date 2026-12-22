@@ -5,119 +5,180 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wrap FierCoin &rarr; wFIER on Base</title>
 <meta name="description" content="Wrap your FierCoin (FIRC) into wFIER on Base to use in DeFi. 1:1 custodial bridge.">
-<link rel="icon" href="logo.png">
-<link rel="stylesheet" href="site.css">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Wrap FierCoin &rarr; wFIER on Base">
+<meta property="og:description" content="Wrap your FierCoin (FIRC) into wFIER on Base to use in DeFi. 1:1 custodial bridge.">
+<meta property="og:url" content="https://nest4fier.github.io/gittest/fiercoin/wrap.html">
+<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="logo-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="logo-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="logo-192.png">
+<link rel="preload" href="fonts/cinzel-fier.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fier-gold.css?v=1">
+<link rel="stylesheet" href="site.css?v=2">
 <style>
-.tab-row       { display:flex; gap:1px; background:var(--line); border-radius:6px; overflow:hidden; margin-bottom:16px; }
-.tab-row button{ flex:1; padding:13px 10px; background:#141414; border:0; color:var(--muted); font:700 13px/1 Roboto,system-ui,sans-serif; letter-spacing:.8px; text-transform:uppercase; cursor:pointer; }
-.tab-row button.on { background:var(--card2); color:var(--text); border-bottom:3px solid var(--fire); }
-.tab-pane      { display:none; }
-.tab-pane.on   { display:block; }
-.field         { margin-bottom:14px; }
-.field label   { display:block; font-size:12px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); margin-bottom:5px; }
-.field input   { width:100%; background:var(--btn); border:1px solid var(--line); border-radius:4px; padding:11px 12px; font-size:15px; color:var(--text); font-family:inherit; }
-.field input:focus { outline:none; border-color:var(--fire); }
-.info-box      { background:var(--card2); border-radius:4px; padding:14px 16px; margin-bottom:14px; font-size:14px; line-height:1.6; }
-.info-box b    { color:var(--fire); font-size:17px; font-family:monospace; word-break:break-all; }
-.info-box small{ display:block; font-size:12px; color:var(--muted); margin-top:4px; }
-.stat-row      { display:flex; justify-content:space-between; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
-.stat          { background:var(--card2); border-radius:4px; padding:12px 16px; flex:1; min-width:140px; }
-.stat .num     { font-size:22px; font-weight:700; color:var(--text); }
-.stat .lbl     { font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); margin-top:2px; }
-.step          { display:flex; gap:12px; align-items:flex-start; margin-bottom:14px; }
-.step .num     { background:var(--fire); color:#000; border-radius:50%; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; flex-shrink:0; margin-top:1px; }
-.msg           { font-size:13px; padding:8px 12px; border-radius:4px; margin-bottom:12px; }
-.msg.ok        { background:#1a2e1a; color:#66bb6a; }
-.msg.err       { background:#2e1a1a; color:#ef5350; }
-.msg.info      { background:#1a1e2e; color:#90caf9; }
-#qr-canvas     { display:flex; justify-content:center; margin:12px auto 0; border-radius:4px; }
-.btn:disabled  { opacity:.45; cursor:not-allowed; }
-.lbl          { font-size:12px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
-.pay-line      { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.copy          { background:var(--btn); border:1px solid var(--line); border-radius:4px; color:var(--text); padding:5px 10px; font:700 12px/1 Roboto,system-ui,sans-serif; letter-spacing:.5px; text-transform:uppercase; cursor:pointer; }
-.copy:hover    { border-color:var(--fire); }
-.rules         { font-size:14px; line-height:1.6; padding-left:20px; margin:4px 0 14px; }
-.rules li      { margin-bottom:4px; }
-details.paid   { background:var(--card2); border-radius:4px; padding:10px 14px; margin-bottom:12px; font-size:14px; }
-details.paid summary { cursor:pointer; color:var(--muted); }
-details.paid .field { margin:10px 0 10px; }
-.mono          { font-family:monospace; word-break:break-all; }
-@media print {
-  .top,.tabs-nav,nav.tabs { display:none; }
-  body { background:#fff; color:#000; }
-  .info-box { border:1px solid #ccc; }
-}
+/* This page only. The colours, letters, buttons, labels and fields come from fier-gold.css. */
+
+/* ---------- First screen: the name, one sentence, the divider ---------- */
+.tool-hero { padding: clamp(46px, 5.4vw, 68px) var(--fg-gutter) 0; background: radial-gradient(ellipse 62% 78% at 50% 0, rgba(242, 193, 78, .12), rgba(242, 193, 78, 0) 72%), var(--fg-onyx); }
+.tool-hero h1 { margin: 0 0 14px; font-size: clamp(24px, 7.7vw, 42px); }
+.tool-hero .tag { margin-bottom: 0; text-wrap: balance; }
+.tool-hero .fg-divider { margin: clamp(37px, 4.4vw, 48px) auto clamp(36px, 4.4vw, 48px); }
+main { padding-bottom: clamp(26px, 5vw, 60px); }
+.fg-divider { overflow: visible; } /* a browser cuts off what stands out of an <hr>, here the points of the diamond */
+
+/* The coin's small "w" and the arrows are in the body font. They must not push their line apart. */
+main .fg-plain { line-height: 0; }
+
+/* ---------- The three numbers, with thin gold lines ----------
+   Two beside each other and one below on a phone, three in a row on a computer. A long number takes a line
+   for itself. Every box draws the line on its left and the line above it; those at the edge are cut off. */
+.stat-row { --num: clamp(22px, 2.6vw, 28px); display: flex; flex-wrap: wrap; overflow: hidden; border-top: 1px solid var(--fg-line); border-bottom: 1px solid var(--fg-line); }
+.stat { position: relative; flex: 1 1 136px; max-width: 100%; padding: 22px 10px 20px; text-align: center; }
+.stat::before { content: ""; position: absolute; left: -1px; top: 22%; bottom: 22%; width: 1px; background: linear-gradient(180deg, rgba(212, 173, 92, 0), rgba(212, 173, 92, .6), rgba(212, 173, 92, 0)); }
+.stat::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; background: var(--fg-line-faint); }
+.stat .num { font: 600 var(--num) var(--fg-font-display); line-height: calc(var(--num) * 1.2); letter-spacing: .02em; color: var(--fg-gold); overflow-wrap: break-word; }
+.stat .num--addr { font: 600 17px var(--fg-font-body); line-height: calc(var(--num) * 1.2); }
+.stat .lbl { margin-top: 7px; }
+
+/* ---------- The three tabs: the open one in gold with a line under it ---------- */
+.tab-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: clamp(35px, 4.4vw, 48px) 0 0; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: #0b0a07; }
+.tab-row button { position: relative; min-height: 44px; margin: 0; padding: 8px 2px; border: 0; border-radius: 3px; background: none; font: 700 11px/1.45 var(--fg-font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--fg-muted); cursor: pointer; touch-action: manipulation; transition: color .25s var(--fg-ease), background-color .25s var(--fg-ease); }
+.tab-row button + button { box-shadow: -1px 0 0 var(--fg-line-faint); }
+.tab-row button:hover { color: var(--fg-gold-pale); }
+.tab-row button.on { background: rgba(242, 193, 78, .09); color: var(--fg-gold-pale); }
+.tab-row button.on::after { content: ""; position: absolute; left: -1px; right: 0; bottom: -1px; border-bottom: 2px solid var(--fg-gold); }
+.tab-row button.on:last-child::after { right: -1px; }
+.tab-row button:focus-visible { outline-offset: -4px; }
+/* A click must land on the button itself, never on the words inside it: showTab() lights up what was clicked. */
+.tab-row button > * { pointer-events: none; }
+@media (max-width: 359px) { .tab-row .tab-2 { display: block; } } /* small phones: every label on two lines, so they stay even */
+@media (min-width: 640px) { .tab-row button { min-height: 52px; font-size: 13px; letter-spacing: .12em; } }
+
+.tab-pane { display: none; }
+.tab-pane.on { display: block; }
+.tab-pane > h2 { margin: clamp(30px, 4.4vw, 44px) 0 17px; font-size: clamp(20px, 3vw, 26px); line-height: 1.2; text-align: center; }
+.hint { font-size: 14px; color: var(--fg-muted); }
+
+/* ---------- Fields and buttons ---------- */
+.field { margin-bottom: 16px; }
+.field > label { display: block; margin: 0 0 7px; font-size: 11.25px; }
+.field + .fg-btn, .wallet-line + .fg-btn { margin-top: 0; }
+main .fg-btn { padding-left: 28px; padding-right: 28px; }
+main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
+.wallet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
+.wallet-line > span { font-size: 14px; color: var(--fg-muted); }
+
+/* ---------- What the page says: green is received, red is an error, blue is waiting ---------- */
+.msg { margin: 0 0 16px; padding: 12px 15px; border: 1px solid var(--fg-line-faint); border-left-width: 2px; border-radius: var(--fg-r-s); background: var(--fg-onyx-3); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.msg.ok { border-color: rgba(143, 209, 158, .26); border-left-color: var(--fg-ok); background: #0b120d; color: var(--fg-ok); }
+.msg.err { border-color: rgba(241, 154, 134, .28); border-left-color: var(--fg-error); background: #160e0b; color: var(--fg-error); }
+.msg.info { border-color: rgba(159, 195, 234, .24); border-left-color: var(--fg-info); background: #0d1115; color: var(--fg-info); }
+.msg small { margin-top: 6px; font-size: 13px; }
+
+/* ---------- What to pay, and where ---------- */
+.info-box { margin: 0 0 14px; padding: 16px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: #0b0a07; font-size: 15px; line-height: 1.6; }
+.info-box > .lbl { margin-bottom: 8px; }
+.info-box small { display: block; margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--fg-muted); }
+.pay-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.pay-line b { font: 600 17px/1.5 var(--fg-font-mono); color: var(--fg-gold-pale); overflow-wrap: anywhere; }
+.pay-line .copy { margin-left: auto; min-width: 98px; }
+.mono { font-family: var(--fg-font-mono); overflow-wrap: anywhere; }
+#qr-canvas { display: flex; justify-content: center; margin: 20px auto 0; text-align: center; }
+#qr-canvas > canvas, #qr-canvas > img { box-sizing: content-box; max-width: none; padding: 14px; border-radius: var(--fg-r-s); background: #fff; }
+#qr-caption { margin: 12px auto 16px; font-size: 13px; text-align: center; color: var(--fg-muted); text-wrap: balance; }
+.pay-web { margin: 0 0 22px; text-align: center; }
+.pay-line--addr { flex-wrap: nowrap; }
+.pay-line--addr b { flex: 1 1 auto; min-width: 0; font-size: 15px; }
+.rules { margin: 18px 0; font-size: 15px; line-height: 1.6; }
+.paid { margin: 0 0 16px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); }
+.paid > summary { padding: 13px 16px; font-weight: 600; font-size: 15px; line-height: 1.45; color: var(--fg-text); cursor: pointer; }
+.paid > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.paid > small { display: block; margin-top: 10px; margin-bottom: 16px; font-size: 13px; color: var(--fg-muted); }
+#other-wrap { font-size: 15px; }
+#next-wrap { margin: 0; }
+
+/* ---------- How it works ---------- */
+#tab-how { font-size: 15px; line-height: 1.7; }
+.step { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 20px; }
+.step .num { flex: none; width: 36px; height: 36px; border: 1px solid var(--fg-line-strong); border-radius: 50%; background: radial-gradient(circle at 50% 30%, rgba(242, 193, 78, .14), rgba(242, 193, 78, .02) 70%); font: 600 14px/34px var(--fg-font-display); text-align: center; color: var(--fg-gold); }
+.step > div:last-child { min-width: 0; padding-top: 4px; }
+#how-contract { color: var(--fg-gold); }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" integrity="sha512-CNgIRecGo7nphbeZ04Sc13ka07paqdeTu0WR1IM4kNcpmBAUSHSQX0FslNhTDadL4O5SAGapGt4FodqL8My0mA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
-<body>
-<div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin</a><a class="pill" href="https://68-183-155-121.sslip.io/">Explorer</a></div></div>
-<nav class="tabs"><div class="wrap">
-  <a href="index.html">Home</a>
-  <a href="why.html">Why FIER</a>
-  <a href="about.html">About</a>
-  <a href="accept.html">Accept</a>
-  <a href="share.html">Share</a>
-  <a href="wrap.html" class="on">Wrap</a>
-</div></nav>
+<body class="fg-base">
+<a class="fg-skip" href="#main">Skip to content</a>
+<div class="top fg-top"><div class="fg-top__row">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="34" height="34">FierCoin</a>
+  <a class="fg-pill" href="https://68-183-155-121.sslip.io/"><span class="fg-pill__dot" aria-hidden="true"></span>Live explorer</a>
+</div></div>
+<nav class="tabs fg-tabs" aria-label="Main"><div class="fg-tabs__row"><a href="index.html">Home</a><a href="why.html">Why FIER</a><a href="about.html">About</a><a href="accept.html">Accept</a><a href="share.html">Share</a><a href="wrap.html" class="on" aria-current="page">Wrap</a></div></nav>
 
-<div class="wrap" style="padding-top:24px;padding-bottom:40px;">
+<header class="fg-hero tool-hero">
+  <h1>Wrapped FierCoin</h1>
+  <p class="tag fg-lede">Use FIRC in DeFi on Base &mdash; backed 1:1 by real coins in custody.</p>
+  <hr class="fg-divider">
+</header>
 
-  <header style="text-align:center;padding:0 0 20px;">
-    <h1 style="margin-bottom:6px;">Wrapped FierCoin</h1>
-    <p class="tag">Use FIRC in DeFi on Base &mdash; backed 1:1 by real coins in custody.</p>
-  </header>
+<main id="main">
+<div class="wrap narrow">
 
   <!-- live stats -->
   <div class="stat-row" id="stats-row">
-    <div class="stat"><div class="num" id="stat-supply">—</div><div class="lbl">wFIER circulating</div></div>
-    <div class="stat"><div class="num">8453</div><div class="lbl">Base chain ID</div></div>
-    <div class="stat"><div class="num" id="stat-contract" style="font-size:12px;word-break:break-all;">loading…</div><div class="lbl">Contract address</div></div>
+    <div class="stat"><div class="num" id="stat-supply">—</div><div class="lbl fg-label"><span class="fg-plain">wFIER</span> circulating</div></div>
+    <div class="stat"><div class="num">8453</div><div class="lbl fg-label">Base chain ID</div></div>
+    <div class="stat"><div class="num num--addr" id="stat-contract">loading…</div><div class="lbl fg-label">Contract address</div></div>
   </div>
 
   <!-- tabs -->
   <section>
     <div class="tab-row">
-      <button class="on" onclick="showTab('wrap')">Wrap &rarr; wFIER</button>
-      <button onclick="showTab('unwrap')">Unwrap &rarr; FIRC</button>
-      <button onclick="showTab('how')">How it works</button>
+      <button class="on" onclick="showTab('wrap')">Wrap <span class="tab-2"><span class="fg-plain">&rarr; wFIER</span></span></button>
+      <button onclick="showTab('unwrap')">Unwrap <span class="tab-2"><span class="fg-plain">&rarr;</span> FIRC</span></button>
+      <button onclick="showTab('how')">How it <span class="tab-2">works</span></button>
     </div>
 
     <!-- WRAP TAB -->
     <div class="tab-pane on" id="tab-wrap">
-      <h2>Send FIRC, receive wFIER on Base</h2>
+      <h2>Send FIRC, receive <span class="fg-plain">wFIER</span> on Base</h2>
       <div id="wrap-msg"></div>
 
       <div id="wrap-ask">
-        <p style="font-size:14px;color:var(--muted);margin-top:0;">First say where your wFIER should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
+        <p class="hint">First say where your wFIER should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
         <div class="field">
-          <label for="evm-addr">Your Base (EVM) address</label>
-          <input id="evm-addr" type="text" placeholder="0x&hellip; exactly as MetaMask shows it" spellcheck="false" autocomplete="off">
+          <label class="fg-label" for="evm-addr">Your Base (EVM) address</label>
+          <input class="fg-field" id="evm-addr" type="text" placeholder="0x&hellip; exactly as MetaMask shows it" spellcheck="false" autocomplete="off">
         </div>
         <div class="field">
-          <label for="wrap-amount">Amount (FIRC, at least 1)</label>
-          <input id="wrap-amount" type="text" inputmode="decimal" placeholder="12.5" spellcheck="false" autocomplete="off">
+          <label class="fg-label" for="wrap-amount">Amount (FIRC, at least 1)</label>
+          <input class="fg-field" id="wrap-amount" type="text" inputmode="decimal" placeholder="12.5" spellcheck="false" autocomplete="off">
         </div>
-        <button class="btn" id="ask-btn" onclick="askForWrap()">Get my deposit details</button>
+        <button class="fg-btn" id="ask-btn" onclick="askForWrap()">Get my deposit details</button>
       </div>
 
       <div id="wrap-result" style="display:none;">
        <div id="pay-details">
         <div class="info-box">
-          <div class="lbl">Send exactly</div>
-          <div class="pay-line"><b id="pay-amount"></b><span>FIRC</span><button class="copy" onclick="copyText('pay-amount', this)">Copy</button></div>
+          <div class="lbl fg-label">Send exactly</div>
+          <div class="pay-line"><b id="pay-amount"></b><span>FIRC</span><button class="copy fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('pay-amount', this)">Copy</button></div>
           <small>All 8 decimals. The last six are your wrap's tag: a payment of any other amount can't be matched to you.</small>
         </div>
         <div class="info-box">
-          <div class="lbl">To the bridge's address</div>
-          <div class="pay-line"><b id="custodian-addr"></b><button class="copy" onclick="copyText('custodian-addr', this)">Copy</button></div>
+          <div class="lbl fg-label">To the bridge's address</div>
+          <div class="pay-line pay-line--addr"><b id="custodian-addr"></b><button class="copy fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('custodian-addr', this)">Copy</button></div>
         </div>
         <div id="qr-canvas"></div>
-        <p id="qr-caption" style="font-size:13px;color:var(--muted);text-align:center;margin:8px 0 12px;">Scan with a FierCoin wallet: it fills in the address and the amount.</p>
-        <p style="text-align:center;margin:0 0 16px;"><a class="btn alt" id="webwallet-link" href="#" target="_blank" rel="noopener">Pay with the FierCoin web wallet</a></p>
+        <p id="qr-caption">Scan with a FierCoin wallet: it fills in the address and the amount.</p>
+        <p class="pay-web"><a class="fg-btn fg-btn--ghost" id="webwallet-link" href="#" target="_blank" rel="noopener">Pay with the FierCoin web wallet</a></p>
        </div>
         <div class="info-box" id="pay-to">
-          <div class="lbl">Your wFIER goes to</div>
+          <div class="lbl fg-label">Your <span class="fg-plain">wFIER</span> goes to</div>
           <span id="pay-evm" class="mono"></span>
           <small id="pay-expires"></small>
         </div>
@@ -130,66 +191,83 @@ details.paid .field { margin:10px 0 10px; }
         <details class="paid" id="paid-box">
           <summary>Already paid? Register it now with its transaction ID</summary>
           <div class="field">
-            <input id="paid-txid" type="text" placeholder="64 letters and digits, from your wallet" spellcheck="false" autocomplete="off">
+            <input class="fg-field" id="paid-txid" type="text" placeholder="64 letters and digits, from your wallet" spellcheck="false" autocomplete="off" aria-label="Transaction ID">
           </div>
-          <button class="btn alt" id="paid-btn" onclick="registerTxid()">Register my deposit</button>
-          <small style="display:block;color:var(--muted);margin-top:8px;">Not needed: the bridge's server registers your payment by itself once it is in a block.</small>
+          <button class="fg-btn fg-btn--ghost" id="paid-btn" onclick="registerTxid()">Register my deposit</button>
+          <small>Not needed: the bridge's server registers your payment by itself once it is in a block.</small>
         </details>
-        <p style="font-size:13px;" id="other-wrap"><a href="#" onclick="newWrap(); return false;">Start a different wrap</a></p>
-        <p id="next-wrap" style="display:none;"><button class="btn" onclick="newWrap()">Start a new wrap</button></p>
+        <p id="other-wrap"><a href="#" onclick="newWrap(); return false;">Start a different wrap</a></p>
+        <p id="next-wrap" style="display:none;"><button class="fg-btn" onclick="newWrap()">Start a new wrap</button></p>
       </div>
     </div>
 
     <!-- UNWRAP TAB -->
     <div class="tab-pane" id="tab-unwrap">
-      <h2>Burn wFIER, receive FIRC on the native chain</h2>
+      <h2>Burn <span class="fg-plain">wFIER</span>, receive FIRC on the native chain</h2>
       <div id="unwrap-msg"></div>
       <div class="field">
-        <label>Your FierCoin address (to receive FIRC)</label>
-        <input id="firc-addr" type="text" placeholder="firc1q…" spellcheck="false" autocomplete="off">
+        <label class="fg-label" for="firc-addr">Your FierCoin address (to receive FIRC)</label>
+        <input class="fg-field" id="firc-addr" type="text" placeholder="firc1q…" spellcheck="false" autocomplete="off">
       </div>
       <div class="field">
-        <label>Amount (wFIER, at least 0.1)</label>
-        <input id="unwrap-amount" type="text" inputmode="decimal" placeholder="1.5" spellcheck="false" autocomplete="off">
+        <label class="fg-label" for="unwrap-amount">Amount (<span class="fg-plain">wFIER</span>, at least 0.1)</label>
+        <input class="fg-field" id="unwrap-amount" type="text" inputmode="decimal" placeholder="1.5" spellcheck="false" autocomplete="off">
       </div>
-      <div style="margin-bottom:14px;">
-        <button class="btn alt" id="connect-btn" onclick="connectWallet()">Connect MetaMask</button>
-        <span id="wallet-addr" style="font-size:13px;color:var(--muted);margin-left:12px;"></span>
+      <div class="wallet-line">
+        <button class="fg-btn fg-btn--ghost" id="connect-btn" onclick="connectWallet()">Connect MetaMask</button>
+        <span id="wallet-addr" class="mono"></span>
       </div>
-      <button class="btn" id="burn-btn" onclick="doBurn()" disabled>Burn wFIER</button>
-      <p style="font-size:13px;color:var(--muted);margin-top:12px;">Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
+      <button class="fg-btn" id="burn-btn" onclick="doBurn()" disabled><span>Burn <span class="fg-plain">wFIER</span></span></button>
+      <p class="hint">Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
     </div>
 
     <!-- HOW IT WORKS TAB -->
     <div class="tab-pane" id="tab-how">
       <h2>Architecture</h2>
-      <div style="font-size:14px;line-height:1.7;">
+      <div class="how-list">
 
-        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIER):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code>wrap()</code> on the wFIER contract and your wFIER arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
+        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIER):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code class="fg-code">wrap()</code> on the wFIER contract and your wFIER arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
 
-        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIER → FIRC):</strong> You call <code>redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIER, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
+        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIER → FIRC):</strong> You call <code class="fg-code">redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIER, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
 
         <div class="step"><div class="num">3</div><div><strong>1:1 backing:</strong> Every wFIER in circulation is backed by real FIRC locked in the custodian wallet. The bridge operator (the FierCoin server) is the sole custodian. This is a centralised trust model, the same as WBTC with Bitgo.</div></div>
 
-        <div class="step"><div class="num">4</div><div><strong>Add wFIER to MetaMask:</strong> Network: Base (chain 8453). Contract: <span id="how-contract" style="font-family:monospace;word-break:break-all;color:var(--fire);">see above</span>. Symbol: MetaMask fills it in from the contract. Decimals: 8.</div></div>
+        <div class="step"><div class="num">4</div><div><strong>Add wFIER to MetaMask:</strong> Network: Base (chain 8453). Contract: <span id="how-contract" class="mono">see above</span>. Symbol: MetaMask fills it in from the contract. Decimals: 8.</div></div>
 
       </div>
 
-      <h2 style="margin-top:20px;">Smart contract</h2>
-      <p style="font-size:13px;">The contract is an OpenZeppelin ERC-20 (WrappedFierCoin) with a <code>MINTER_ROLE</code> held only by the bridge backend. It mints only while the FIRC reserves last reported for the custodian address cover every token, and each FierCoin deposit can be minted once.</p>
+      <h2>Smart contract</h2>
+      <p>The contract is an OpenZeppelin ERC-20 (WrappedFierCoin) with a <code class="fg-code">MINTER_ROLE</code> held only by the bridge backend. It mints only while the FIRC reserves last reported for the custodian address cover every token, and each FierCoin deposit can be minted once.</p>
 
-      <h2 style="margin-top:20px;">Base chain ID: 8453</h2>
-      <div class="info-box" style="font-size:13px;">
+      <h2>Base chain ID: 8453</h2>
+      <div class="info-box net">
         <strong>Add Base to MetaMask manually:</strong><br>
-        RPC URL: <code>https://mainnet.base.org</code><br>
-        Chain ID: <code>8453</code><br>
-        Symbol: <code>ETH</code><br>
-        Block explorer: <code>https://basescan.org</code>
+        RPC URL: <code class="fg-code">https://mainnet.base.org</code><br>
+        Chain ID: <code class="fg-code">8453</code><br>
+        Symbol: <code class="fg-code">ETH</code><br>
+        Block explorer: <code class="fg-code">https://basescan.org</code>
       </div>
     </div>
 
   </section>
 </div>
+</main>
+
+<footer class="fg-footer">
+  <hr class="fg-divider">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="34" height="34">FierCoin</a>
+  <p class="fg-footer__motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
+  <nav class="fg-footer__links" aria-label="More">
+    <a href="index.html#start">Get the free wallet</a>
+    <a href="https://68-183-155-121.sslip.io/">Live explorer</a>
+    <a href="download/FierCoin-Guide.txt">Guide</a>
+    <a href="node.html">Home node</a>
+    <a href="download/SHA256SUMS.txt">File fingerprints</a>
+    <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a>
+  </nav>
+  <div class="fg-inscription"><span class="fg-label">Genesis message</span><span class="fg-inscription__text">&ldquo;FierCoin 13/Nov/2026 Regaining our democracy in the USA&rdquo;</span></div>
+  <p class="fg-footer__small">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license).</p>
+</footer>
 
 <script>
 function drawQR(el, text) {
