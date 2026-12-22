@@ -148,7 +148,8 @@ html:not(.ex-home) .ex-hero { display: none; }
 
 /* ---------- Long codes: addresses, hashes and transaction IDs ----------
    .ex-mid shortens one in the middle when there isn't room: a first part that ends in "…" where it has to, then
-   its last 6 letters. The whole code stays in the page, so selecting and copying it gives all of it. */
+   its last 6 letters. The whole code stays in the page, so selecting and copying it gives all of it.
+   On a computer and on paper it is one whole piece of text: there is room, and the browser's search finds it. */
 
 .ex-code { font-size: 13.5px; line-height: 1.7; color: var(--fg-text-soft); }
 a.ex-code { text-decoration: none; }
@@ -164,6 +165,11 @@ a .ex-mid { background: linear-gradient(var(--fg-line-strong), var(--fg-line-str
 a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor); }
 .ex-link { font-weight: 600; text-decoration: none; white-space: nowrap; }
 .ex-link:hover { text-decoration: underline; }
+
+@media (min-width: 1100px) {
+  .ex-code:not(.ex-short) .ex-mid, .ex-code:not(.ex-short) .ex-mid > span { display: inline; white-space: normal; overflow-wrap: anywhere; }
+  .ex-code:not(.ex-short) .ex-mid { padding-bottom: 3px; }
+}
 
 /* ---------- Tables ---------- */
 
@@ -347,4 +353,5 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
   .ex-main, .ex-main *, .ex-pay, .ex-pay *, .fg-footer * { color: #000 !important; border-color: #999; box-shadow: none !important; text-shadow: none !important; }
   .fg-top, .fg-card, .fg-footer, .ex-pay .addr, .ex-pay .status { background: none !important; }
   .ex-long { max-height: none; }
+  .ex-code:not(.ex-short) .ex-mid, .ex-code:not(.ex-short) .ex-mid > span { display: inline; white-space: normal; overflow-wrap: anywhere; }
 }

@@ -156,11 +156,11 @@ async function home(start) {
   const numbers = '<div class="ex-stats ' + (locked ? 'ex-stats--4' : 'ex-stats--3') + '">' +
     stat('Blocks', num(s.blocks), 'a new one about every 2.5 min') +
     stat('Coins mined', fmt(s.supply), '<span class="ex-bar"><i style="width:' + share + '%"></i></span>' + (share > 0 && share < .01 ? 'less than 0.01' : share.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + '% of 84,000,000 FIRC') +
-    stat('Connected computers', num(s.peers), 'to this server right now') +
+    stat('Connected computers', s.peers == null ? '?' : num(s.peers), 'to this server right now') +
     (locked ? stat('Locked in coin vaults', fmt(s.locked), 'FIRC &middot; <a class="ex-alone" href="#/vaults">see them</a>') : '') + '</div><div class="ex-stats ex-stats--3 ex-stats--small">' +
     stat('Difficulty', hard(s.difficulty, 4), 'how hard each block is to find') +
     stat('Network speed', hashps(s.hashps), 'all miners together') +
-    stat('Waiting transactions', num(s.mempool), 'for the next block') + '</div>';
+    stat('Waiting transactions', s.mempool == null ? '?' : num(s.mempool), 'for the next block') + '</div>';
   let latest = older ? '<h1>Older blocks</h1>' : '<div class="ex-head"><h2>Latest blocks</h2><p id="fresh">updates every 30 seconds</p></div>';
   latest += '<table class="fg-table"><thead><tr><th>Block</th><th>Time</th><th class="ex-r">Tx</th><th class="ex-nophone">Mined by</th><th class="ex-r">Reward</th></tr></thead><tbody>';
   for (const b of blocks) latest += '<tr><td>' + blockLink(b.height) + '</td><td class="ex-fit" title="' + when(b.time) + '" data-t="' + Number(b.time) + '">' + ago(b.time) + '</td><td class="ex-r">' + num(b.ntx) + '</td><td class="ex-grow ex-nophone">' + addrLink(b.miner) + '</td><td class="ex-r ex-fit">' + sat(b.reward) + ' FIRC</td></tr>';
@@ -428,7 +428,7 @@ let searches = 0, searched = 0, searchAgain = false;
 function searchNote(e) { searchAgain = !!(e && e.starting); $('q-note').innerHTML = e ? note(e) : ''; }
 async function doSearch() {
   const q = $('q').value.trim(), me = ++searches, from = opened;
-  searched = Date.now();
+  searched = Date.now(); searchAgain = false; // not again before this one is answered
   if (!q) { searchNote(); return false; }
   try {
     const r = await api('search?q=' + encodeURIComponent(q)), to = '#/' + r.type + '/' + r.id;

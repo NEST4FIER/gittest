@@ -14,7 +14,9 @@ each carry a copy, so every page works on its own and nothing is loaded from oth
 ## Changing the look
 
 1. Change the file **here**, never one of the copies.
-2. Run `./sync.sh`. It copies the files to all four places. (`./sync.sh --check` only says if a copy is different.)
+2. Run `./sync.sh`. It copies the files to all four places. In the web wallet the style goes inside the page itself
+   (`wallet/index.html`, between marks), so a phone with a bad signal never gets the page without its look.
+   (`./sync.sh --check` only says if a copy is different.)
 3. The explorer and the web wallet are built into the explorer's programs, so those must be built again too
    (the exact commands are in `.github/workflows/fiercoin-mesh-test.yml`), and the Android app as well
    (`../android-app/README.md`).

@@ -663,8 +663,11 @@ function activityRow(t) {
   row.onclick = () => { $('explorer').style.display = 'block'; exTx(t.txid); };
   return row;
 }
+let drawnItems = '';
 function renderActivity(all) {
-  const items = activityItems(all);
+  const items = activityItems(all), now = JSON.stringify(items);
+  if (now === drawnItems) return; // nothing new: the rows stay, so nobody loses their place in the list
+  drawnItems = now;
   for (const [id, max] of [['recent', 5], ['activity', 100]]) {
     const box = $(id); box.innerHTML = '';
     if (!items.length) { box.innerHTML = '<div><span class="item-sub">Nothing yet. Mine some coins or ask someone to send you FIRC.</span></div>'; continue; }
@@ -1196,7 +1199,7 @@ function handleQr(text) {
   if (qi >= 0) {
     const params = addr.slice(qi + 1).split('&');
     addr = addr.slice(0, qi);
-    for (const p of params) { const kv = p.split('='); if (kv[0].toLowerCase() === 'amount') amount = decodeURIComponent(kv[1] || ''); }
+    for (const p of params) { const kv = p.split('='); if (kv[0].toLowerCase() === 'amount') try { amount = decodeURIComponent(kv[1] || ''); } catch (e) {} }
   }
   addr = addr.replace(/^\/\//, '').trim();
   let valid = false;
