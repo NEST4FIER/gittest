@@ -1,286 +1,472 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="ex-home">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FierCoin Explorer</title>
-<link rel="icon" href="logo.png">
-<style>
-  :root { --bg:#16110f; --card:#231a16; --line:#3a2b24; --text:#fff4ea; --muted:#c9b3a3; --fire:#ff8f00; --red:#d84315; --green:#81c784; --pink:#ff8a65; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
-  a { color:var(--fire); text-decoration:none; }
-  a:hover { text-decoration:underline; }
-  .top { background:#1d1512; border-bottom:1px solid var(--line); }
-  .wrap { max-width:1100px; margin:0 auto; padding:14px 16px; }
-  .bar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
-  .brand { display:flex; align-items:center; gap:10px; color:var(--text); font-weight:800; font-size:20px; }
-  .brand img { width:36px; height:36px; }
-  .nav { display:flex; gap:14px; font-weight:600; }
-  form { flex:1; display:flex; gap:8px; min-width:260px; }
-  input { flex:1; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:#120d0b; color:var(--text); font-size:15px; min-width:0; }
-  button { border:0; border-radius:10px; padding:10px 16px; font-weight:700; color:#fff; background:linear-gradient(180deg,var(--fire),var(--red)); cursor:pointer; font-size:15px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin:16px 0; }
-  .stat, .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
-  .stat small { color:var(--muted); display:block; }
-  .stat b { font-size:20px; }
-  .card { margin-bottom:14px; overflow-x:auto; }
-  .card h2 { font-size:17px; margin:0 0 10px; color:var(--fire); }
-  table { width:100%; border-collapse:collapse; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:600; font-size:13px; }
-  .mono { font-family:ui-monospace, Consolas, monospace; font-size:13px; word-break:break-all; }
-  .kv { display:grid; grid-template-columns:170px 1fr; gap:6px 12px; }
-  .kv div:nth-child(odd) { color:var(--muted); }
-  .in { color:var(--green); } .out { color:var(--pink); }
-  .muted { color:var(--muted); }
-  .flow { display:grid; grid-template-columns:1fr 40px 1fr; gap:10px; align-items:start; }
-  .arrow { text-align:center; font-size:26px; color:var(--fire); padding-top:24px; }
-  .pill { display:inline-block; padding:2px 8px; border-radius:20px; font-size:12px; background:#3a2b24; }
-  .err { background:#4a1a12; border-color:#7a2a1a; }
-  .vault { border-color:#8a5a20; background:linear-gradient(180deg,#2c2013,#231a16); }
-  .vault h2 { display:flex; align-items:center; gap:8px; }
-  .lock { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:20px; font-size:12px; background:#4a3313; color:#ffd59a; white-space:nowrap; }
-  .lock svg, .vault h2 svg { width:14px; height:14px; flex:none; }
-  .chart svg, .map svg { display:block; width:100%; height:auto; }
-  .map path { fill:#2b211c; stroke:#16110f; stroke-width:.6; }
-  .map path.n1 { fill:#1b64be; } .map path.n2 { fill:#338ced; } .map path.n3 { fill:#6aabf1; } .map path.n4 { fill:#b6d5f8; }
-  .map path.on, .chart .bar.on { stroke:#fff4ea; stroke-width:1.2; }
-  .key { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:13px; color:var(--muted); margin-top:8px; }
-  .key i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
-  #tip { position:fixed; pointer-events:none; background:#000; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-size:13px; display:none; z-index:5; }
-  .vault h2 svg { width:18px; height:18px; }
-  @media (max-width:640px) { .kv { grid-template-columns:1fr; } .kv div:nth-child(odd) { margin-top:6px; } .flow { grid-template-columns:1fr; } .arrow { padding:0; transform:rotate(90deg); } .hide-sm { display:none; } }
-</style>
+<meta name="description" content="See every FierCoin (FIRC) block and payment, live. FierCoin is a coin nobody owns: mine it free on your phone or computer, keep it without an ID or a bank, and send it to anyone.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FierCoin Explorer">
+<meta property="og:description" content="Every FierCoin block and payment, live. A coin nobody owns: mine it free on your phone or computer, and send it to anyone.">
+<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="logo-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="logo-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="logo-192.png">
+<link rel="preload" href="fonts/cinzel-fier.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fier-gold.css">
+<link rel="stylesheet" href="explorer.css">
+<script>
+// The first screen belongs to the home page only, and "New to FierCoin?" to all the others. This is decided here,
+// before anything is drawn, so a link to one block doesn't flash the wrong page first.
+const onHome = () => !/^#\/?(blocks?|tx|address|rich|vaults|network)(\/|$)/.test(location.hash);
+const showHome = () => document.documentElement.classList.toggle('ex-home', onHome());
+showHome();
+</script>
 </head>
-<body>
-<div class="top"><div class="wrap bar">
-  <a class="brand" href="#/"><img src="logo.png" alt="">FierCoin Explorer</a>
-  <div class="nav"><a href="#/">Blocks</a><a href="#/rich">Rich list</a><a href="#/vaults">Vaults</a><a href="#/network">Network</a></div>
-  <form onsubmit="return doSearch()"><input id="q" placeholder="Search block number, hash, transaction ID or address"><button>Search</button></form>
+<body class="fg-base ex">
+<a class="fg-skip" href="#main" onclick="$('main').focus(); return false">Skip to content</a>
+<div class="fg-top"><div class="fg-top__row">
+  <a class="fg-brand" href="#/"><img src="logo-small.svg" alt="" width="34" height="34"><span class="ex-brand__name">FierCoin <small>Explorer</small></span></a>
+  <a class="fg-pill" href="https://nest4fier.github.io/gittest/fiercoin/#start"><span>Get the <span class="ex-wide">free </span>wallet</span></a>
 </div></div>
-<div class="wrap" id="main">Loading...</div>
+<nav class="fg-tabs" aria-label="Explorer"><div class="fg-tabs__row"><a href="#/">Blocks</a><a href="#/rich">Rich list</a><a href="#/vaults">Vaults</a><a href="#/network">Network</a></div></nav>
+
+<header class="fg-hero ex-hero"><div class="ex-hero__in">
+  <div class="fg-coin"><img src="logo.svg" alt="FierCoin logo" width="212" height="212"><span class="fg-coin__shine" aria-hidden="true"></span></div>
+  <div>
+    <h1 class="ex-title"><span class="fg-wordmark ex-wordmark">FierCoin</span> <span class="ex-wordmark__sub">Explorer</span></h1>
+    <p class="fg-motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
+    <p class="fg-lede">Every block and payment on the FierCoin network, live. A coin nobody owns: mine it free on your phone or computer, keep it without an ID or a bank, and send it to anyone.</p>
+    <div class="fg-actions">
+      <a class="fg-btn" href="https://nest4fier.github.io/gittest/fiercoin/#start">Get the free wallet</a>
+      <a class="fg-btn fg-btn--ghost" href="https://nest4fier.github.io/gittest/fiercoin/">What&rsquo;s FierCoin?</a>
+    </div>
+    <p class="ex-live" id="live"><span class="fg-pill__dot" aria-hidden="true"></span><span id="live-text"></span></p>
+  </div>
+</div></header>
+
+<div class="ex-find">
+  <form class="ex-search" role="search" onsubmit="doSearch(); return false">
+    <input class="fg-field" id="q" type="search" placeholder="Block, transaction or address" aria-label="Search for a block number or hash, a transaction ID or an address" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    <button class="fg-btn fg-btn--ghost"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.7"/><path d="M12.8 12.8 17.5 17.5"/></svg><span class="ex-search__word">Search</span></button>
+  </form>
+  <div id="q-note" role="status"></div>
+</div>
+
+<main class="ex-main" id="main" tabindex="-1" aria-busy="true">Loading...</main>
+
+<footer class="fg-footer">
+  <hr class="fg-divider">
+  <section class="ex-new">
+    <h2>New to FierCoin?</h2>
+    <p>A coin nobody owns. Mine it free on your phone or computer, keep it without an ID or a bank, and send it to anyone.</p>
+    <div class="fg-actions">
+      <a class="fg-btn" href="https://nest4fier.github.io/gittest/fiercoin/#start">Get the free wallet</a>
+      <a class="fg-btn fg-btn--ghost" href="https://nest4fier.github.io/gittest/fiercoin/">What&rsquo;s FierCoin?</a>
+    </div>
+  </section>
+  <a class="fg-brand" href="#/"><img src="logo-small.svg" alt="" width="40" height="40">FierCoin</a>
+  <p class="fg-footer__motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
+  <nav class="fg-footer__links" aria-label="More">
+    <a href="https://nest4fier.github.io/gittest/fiercoin/">FierCoin website</a>
+    <a href="https://nest4fier.github.io/gittest/fiercoin/#start">Get the free wallet</a>
+    <a href="/wallet/">Web wallet</a>
+    <a href="https://nest4fier.github.io/gittest/fiercoin/download/FierCoin-Guide.txt">Guide</a>
+    <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a>
+  </nav>
+  <p class="fg-footer__small">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license).</p>
+</footer>
 <div id="tip"></div>
+<div id="toast" role="status"></div>
 
 <script>
 const $ = id => document.getElementById(id);
 const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const num = n => (Number(n) || 0).toLocaleString();
+const many = (n, one) => num(n) + ' ' + one + (Number(n) === 1 ? '' : 's');
 const fmt = n => (Math.round(Number(n) * 1e8) / 1e8).toLocaleString(undefined, { maximumFractionDigits: 8 });
 const sat = n => fmt(Number(n) / 1e8);
 const when = t => new Date(t * 1000).toLocaleString();
-function ago(t) { const s = Math.max(0, Math.floor(Date.now() / 1000 - t)); if (s < 60) return s + ' sec ago'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' hours ago'; return Math.floor(s / 86400) + ' days ago'; }
+function ago(t) { const s = Math.max(0, Math.floor(Date.now() / 1000 - t)); if (s < 60) return s + ' sec ago'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return many(Math.floor(s / 3600), 'hour') + ' ago'; return many(Math.floor(s / 86400), 'day') + ' ago'; }
 function hashps(h) { const u = ['H/s','kH/s','MH/s','GH/s','TH/s']; let i = 0; h = Number(h) || 0; while (h >= 1000 && i < u.length - 1) { h /= 1000; i++; } return h.toFixed(2) + ' ' + u[i]; }
-const addrLink = a => a && a[0] !== '(' ? '<a class="mono" href="#/address/' + esc(a) + '">' + esc(a) + '</a>' : '<span class="muted">' + esc(a || '?') + '</span>';
-const txLink = (t, short) => '<a class="mono" href="#/tx/' + esc(t) + '">' + esc(short ? t.slice(0, 16) + '…' : t) + '</a>';
-const blockLink = h => '<a href="#/block/' + esc(h) + '">#' + esc(h) + '</a>';
+// A small difficulty shows its first few digits, a large one the whole number (not "1.235e+5").
+const hard = (d, digits) => Number(d) >= 10 ** digits ? num(Math.round(d)) : Number(d).toPrecision(digits);
+// Long codes: the whole code is always in the page, and explorer.css shortens it in the middle when there isn't room.
+const mid = t => '<span class="ex-mid"><span>' + esc(String(t).slice(0, -6)) + '</span><span>' + esc(String(t).slice(-6)) + '</span></span>';
+const addrLink = a => a && a[0] !== '(' ? '<a class="fg-mono ex-code" href="#/address/' + esc(a) + '" title="' + esc(a) + '">' + mid(a) + '</a>' : '<span class="fg-muted">' + esc(a || '?') + '</span>';
+const txLink = (t, short) => '<a class="fg-mono ex-code' + (short ? ' ex-short' : '') + '" href="#/tx/' + esc(t) + '" title="' + esc(t) + '">' + mid(t) + '</a>';
+const blockLink = h => '<a class="ex-link" href="#/block/' + esc(h) + '">#' + esc(h) + '</a>';
 const LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+const ARROW = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9h13M10.5 4l5 5-5 5"/></svg>';
 const day = t => new Date(t * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 function until(t) { const d = Math.ceil((t * 1000 - Date.now()) / 86400000); return d > 1 ? 'in ' + d.toLocaleString() + ' days' : d === 1 ? 'tomorrow' : 'any time now'; }
-const lockPill = t => '<span class="lock" title="A coin vault: these coins can\'t be moved before ' + esc(when(t)) + '">' + LOCK + 'locked until ' + esc(day(t)) + '</span>';
+const lockPill = t => '<span class="ex-lock" title="A coin vault: these coins can\'t be moved before ' + esc(when(t)) + '">' + LOCK + 'locked until ' + esc(day(t)) + '</span>';
 function vaultAsm(script) { const h = String(script || ''); const n = parseInt(h.slice(0, 2), 16); let v = 0; for (let i = n - 1; i >= 0; i--) v = v * 256 + parseInt(h.slice(2 + i * 2, 4 + i * 2), 16); return v + ' OP_CHECKLOCKTIMEVERIFY OP_DROP ' + h.slice(8 + n * 2, 74 + n * 2) + ' OP_CHECKSIG'; }
 function addrOf(spk) { if (!spk) return '?'; if (spk.address) return spk.address; if (spk.addresses && spk.addresses.length) return spk.addresses[0]; return '(' + (spk.type || '?') + ')'; }
 
+// A label with its value, and the same for a whole code with its Copy button.
+const row = (label, value) => '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>';
+const codeRow = (label, code, what) => row(label, '<div class="ex-whole"><span class="fg-mono ex-code' + (what === 'Address' ? ' ex-code--addr' : '') + '">' + esc(code) + '</span>' +
+  '<button type="button" class="fg-btn fg-btn--ghost fg-btn--small ex-copy" data-copy="' + esc(code) + '" data-what="' + what + '" aria-label="Copy: ' + what + '">Copy</button></div>');
+// A number with its label on top and a plain note under it. One that changed since you last saw it glows once.
+// wide: about how wide the number is, so explorer.css can give a long one smaller letters.
+const seen = {}, wide = v => [...v].reduce((n, c) => n + (/\d/.test(c) ? .64 : /[\s.,'’]/.test(c) ? .25 : .9), 0).toFixed(2);
+function stat(label, value, note) {
+  const fresh = label in seen && seen[label] !== value;
+  seen[label] = value;
+  return '<div class="fg-stat"><span class="fg-stat__label">' + label + '</span><b class="fg-stat__value' + (fresh ? ' is-new' : '') + '" style="--n:' + wide(value) + '">' + value + '</b>' + (note ? '<span class="fg-stat__note">' + note + '</span>' : '') + '</div>';
+}
+
+function toast(t) { const e = $('toast'); e.textContent = t; clearTimeout(e._t); e._t = setTimeout(() => (e.textContent = ''), 2500); }
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(what + ' copied'); }
+  catch (e) { toast('Press and hold to copy'); }
+}
+
 async function api(path) {
-  const r = await fetch('/api/' + path);
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || 'Error');
+  let r, j;
+  try { r = await fetch('/api/' + path); j = await r.json(); }
+  catch (e) { throw new Error('The FierCoin server is not answering. (' + e.message + ')'); }
+  if (!r.ok) throw Object.assign(new Error((j && j.error) || 'Error'), { starting: r.status === 503 });
   return j;
 }
-function fail(e) { $('main').innerHTML = '<div class="card err">' + esc(e.message || e) + '</div><a href="#/">&larr; Back to latest blocks</a>'; }
+// What went wrong, in the server's own words. A server that is only starting is not an error: that note is blue.
+const note = e => '<div class="fg-note ' + (e.starting ? 'fg-note--info' : 'fg-note--error') + '">' + esc(e.message || e) + '</div>';
+function fail(e, quiet) {
+  starting = !!e.starting;
+  if (quiet && $('fresh')) { // The numbers stay; the message goes where it said "updates every 30 seconds".
+    $('fresh').className = starting ? 'fg-info' : 'fg-error';
+    $('fresh').textContent = e.message;
+    drawn.latest = '';
+    document.querySelectorAll('[data-t]').forEach(x => { x.textContent = ago(x.dataset.t); });
+    return;
+  }
+  show({ html: note(e) + '<p><a class="ex-alone" href="#/">&larr; Back to latest blocks</a></p>' }, quiet);
+}
 
 async function home(start) {
-  const [s, blocks, mem] = await Promise.all([api('status'), api('blocks' + (start != null ? '?start=' + start : '')), api('mempool')]);
-  let h = '<div class="grid">' +
-    '<div class="stat"><small>Blocks</small><b>' + Number(s.blocks).toLocaleString() + '</b></div>' +
-    '<div class="stat"><small>Difficulty</small><b>' + Number(s.difficulty).toPrecision(4) + '</b></div>' +
-    '<div class="stat"><small>Network speed</small><b>' + hashps(s.hashps) + '</b></div>' +
-    '<div class="stat"><small>Coins mined</small><b>' + fmt(s.supply) + '</b><small>of 84,000,000 FIRC</small></div>' +
-    '<div class="stat"><small>Connected computers</small><b>' + esc(s.peers) + '</b></div>' +
-    '<div class="stat"><small>Waiting transactions</small><b>' + esc(s.mempool) + '</b></div>' +
-    (s.locked > 0 ? '<div class="stat"><small>Locked in coin vaults</small><b>' + fmt(s.locked) + '</b><small>FIRC &middot; <a href="#/vaults">see them</a></small></div>' : '') + '</div>';
-  h += '<div class="card"><h2>Latest blocks</h2><table><tr><th>Block</th><th>Time</th><th>Tx</th><th class="hide-sm">Mined by</th><th>Reward</th></tr>';
-  for (const b of blocks) h += '<tr><td>' + blockLink(b.height) + '</td><td title="' + when(b.time) + '">' + ago(b.time) + '</td><td>' + b.ntx + '</td><td class="hide-sm">' + addrLink(b.miner) + '</td><td>' + sat(b.reward) + ' FIRC</td></tr>';
-  h += '</table>';
-  if (blocks.length && blocks[blocks.length - 1].height > 0) h += '<p><a href="#/blocks/' + (blocks[blocks.length - 1].height - 1) + '">Older blocks &rarr;</a></p>';
-  h += '</div>';
-  if (mem.length) { h += '<div class="card"><h2>Waiting for the next block (' + mem.length + ')</h2>'; for (const t of mem.slice(0, 20)) h += '<div>' + txLink(t) + '</div>'; h += '</div>'; }
-  $('main').innerHTML = h;
+  const older = start != null;
+  const [s, blocks, mem] = await Promise.all([api('status'), api('blocks' + (older ? '?start=' + start : '')), api('mempool')]);
+  const share = Number(s.supply) / 84e6 * 100, locked = s.locked > 0;
+  const numbers = '<div class="ex-stats ' + (locked ? 'ex-stats--4' : 'ex-stats--3') + '">' +
+    stat('Blocks', num(s.blocks), 'a new one about every 2.5 min') +
+    stat('Coins mined', fmt(s.supply), '<span class="ex-bar"><i style="width:' + share + '%"></i></span>' + (share > 0 && share < .01 ? 'less than 0.01' : share.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + '% of 84,000,000 FIRC') +
+    stat('Connected computers', s.peers == null ? '?' : num(s.peers), 'to this server right now') +
+    (locked ? stat('Locked in coin vaults', fmt(s.locked), 'FIRC &middot; <a class="ex-alone" href="#/vaults">see them</a>') : '') + '</div><div class="ex-stats ex-stats--3 ex-stats--small">' +
+    stat('Difficulty', hard(s.difficulty, 4), 'how hard each block is to find') +
+    stat('Network speed', hashps(s.hashps), 'all miners together') +
+    stat('Waiting transactions', s.mempool == null ? '?' : num(s.mempool), 'for the next block') + '</div>';
+  let latest = older ? '<h1>Older blocks</h1>' : '<div class="ex-head"><h2>Latest blocks</h2><p id="fresh">updates every 30 seconds</p></div>';
+  latest += '<table class="fg-table"><thead><tr><th>Block</th><th>Time</th><th class="ex-r">Tx</th><th class="ex-nophone">Mined by</th><th class="ex-r">Reward</th></tr></thead><tbody>';
+  for (const b of blocks) latest += '<tr><td>' + blockLink(b.height) + '</td><td class="ex-fit" title="' + when(b.time) + '" data-t="' + Number(b.time) + '">' + ago(b.time) + '</td><td class="ex-r">' + num(b.ntx) + '</td><td class="ex-grow ex-nophone">' + addrLink(b.miner) + '</td><td class="ex-r ex-fit">' + sat(b.reward) + ' FIRC</td></tr>';
+  latest += '</tbody></table>';
+  if (blocks.length && blocks[blocks.length - 1].height > 0) latest += '<p class="ex-more"><a href="#/blocks/' + (blocks[blocks.length - 1].height - 1) + '">Older blocks &rarr;</a></p>';
+  let waiting = '';
+  if (mem.length) { waiting = '<h2>Waiting for the next block (' + num(mem.length) + ')</h2><ul class="ex-list">'; for (const t of mem.slice(0, 20)) waiting += '<li>' + txLink(t) + '</li>'; waiting += '</ul>'; }
+  const parts = { numbers, latest, waiting };
+  return {
+    title: older ? 'Older blocks' : '', parts, ready: () => { if (!older && blocks.length) newest(blocks[0]); },
+    html: '<section class="fg-card fg-card--jewel ex-nums" id="numbers">' + numbers + '</section><section class="fg-card" id="latest">' + latest + '</section><section class="fg-card" id="waiting">' + waiting + '</section>',
+  };
+}
+// "Newest block #8,769 · 36 sec ago" on the first screen. It stays hidden until a real block is known.
+function newest(b) {
+  const n = '#' + num(b.height), was = $('live-text').querySelector('b');
+  $('live-text').innerHTML = 'Newest block <b' + (was && was.textContent !== n ? ' class="is-new"' : '') + '>' + n + '</b> &middot; <span data-t="' + Number(b.time) + '">' + ago(b.time) + '</span>';
+  $('live').classList.add('is-on');
 }
 
 async function blockPage(id) {
   const b = await api('block/' + encodeURIComponent(id));
-  let h = '<div class="card"><h2>Block #' + b.height + '</h2><div class="kv">' +
-    '<div>Hash</div><div class="mono">' + esc(b.hash) + '</div>' +
-    '<div>Time</div><div>' + when(b.time) + ' (' + ago(b.time) + ')</div>' +
-    '<div>Transactions</div><div>' + b.nTx + '</div>' +
-    '<div>Confirmations</div><div>' + b.confirmations + '</div>' +
-    '<div>Difficulty</div><div>' + Number(b.difficulty).toPrecision(6) + '</div>' +
-    '<div>Size</div><div>' + Number(b.size).toLocaleString() + ' bytes</div>' +
-    '<div>Nonce</div><div>' + b.nonce + '</div>' +
-    '<div>Previous block</div><div>' + (b.previousblockhash ? blockLink(b.height - 1) : '<span class="muted">(first block)</span>') + '</div>' +
-    '<div>Next block</div><div>' + (b.nextblockhash ? blockLink(b.height + 1) : '<span class="muted">(newest)</span>') + '</div></div></div>';
-  h += '<div class="card"><h2>Transactions</h2><table><tr><th>Transaction</th><th>Type</th><th>Amount</th></tr>';
+  let h = '<section class="fg-card"><h1>Block #' + esc(b.height) + '</h1><dl class="ex-kv">' +
+    codeRow('Hash', b.hash, 'Block hash') +
+    row('Time', when(b.time) + ' (' + ago(b.time) + ')') +
+    row('Transactions', num(b.nTx)) +
+    row('Confirmations', num(b.confirmations)) +
+    row('Difficulty', hard(b.difficulty, 6)) +
+    row('Size', num(b.size) + ' bytes') +
+    row('Nonce', esc(b.nonce)) +
+    row('Previous block', b.previousblockhash ? blockLink(b.height - 1) : '<span class="fg-muted">(first block)</span>') +
+    row('Next block', b.nextblockhash ? blockLink(b.height + 1) : '<span class="fg-muted">(newest)</span>') + '</dl></section>';
+  h += '<section class="fg-card"><h2>Transactions</h2><table class="fg-table ex-stack"><thead><tr><th>Transaction</th><th>Type</th><th class="ex-r">Amount</th></tr></thead><tbody>';
   for (const t of b.tx) {
     const total = t.vout.reduce((a, o) => a + Number(o.value), 0);
     const cb = t.vin[0] && t.vin[0].coinbase !== undefined;
-    h += '<tr><td>' + txLink(t.txid, true) + '</td><td>' + (cb ? '<span class="pill">Mining reward</span>' : 'Transfer') + '</td><td>' + fmt(total) + ' FIRC</td></tr>';
+    h += '<tr><td class="ex-grow">' + txLink(t.txid) + '</td><td class="ex-fit ex-under">' + (cb ? '<span class="ex-pill">Mining reward</span>' : 'Transfer') + '</td><td class="ex-r ex-fit">' + fmt(total) + ' FIRC</td></tr>';
   }
-  $('main').innerHTML = h + '</table></div>';
+  return { title: 'Block #' + b.height, html: h + '</tbody></table></section>' };
 }
 
 async function txPage(id) {
   const t = await api('tx/' + encodeURIComponent(id));
-  let h = '<div class="card"><h2>Transaction</h2><div class="kv">' +
-    '<div>Transaction ID</div><div class="mono">' + esc(t.txid) + '</div>' +
-    '<div>Status</div><div>' + (t.confirmations ? '<span class="in">Confirmed</span> (' + t.confirmations + ' confirmations)' : '<span class="out">Waiting for a block</span>') + '</div>' +
-    (t.blocktime ? '<div>Time</div><div>' + when(t.blocktime) + '</div>' : '') +
-    (t.blockhash ? '<div>Block</div><div><a class="mono" href="#/block/' + esc(t.blockhash) + '">' + esc(t.blockhash) + '</a></div>' : '') +
-    '<div>Size</div><div>' + t.size + ' bytes</div></div></div>';
+  let h = '<section class="fg-card"><h1>Transaction</h1><dl class="ex-kv">' +
+    codeRow('Transaction ID', t.txid, 'Transaction ID') +
+    row('Status', t.confirmations ? '<span class="fg-ok">Confirmed</span> (' + many(t.confirmations, 'confirmation') + ')' : '<span class="fg-info">Waiting for a block</span>') +
+    (t.blocktime ? row('Time', when(t.blocktime)) : '') +
+    (t.blockhash ? row('Block', '<a class="fg-mono ex-code" href="#/block/' + esc(t.blockhash) + '" title="' + esc(t.blockhash) + '">' + mid(t.blockhash) + '</a>') : '') +
+    row('Size', num(t.size) + ' bytes') + '</dl></section>';
   let ins = '', outs = '', totalIn = 0, totalOut = 0;
   for (const i of t.vin) {
-    if (i.coinbase !== undefined) { ins += '<div><span class="pill">New coins from mining</span></div>'; continue; }
+    if (i.coinbase !== undefined) { ins += '<li><span class="ex-pill">New coins from mining</span></li>'; continue; }
     if (i.prev_value != null) totalIn += Number(i.prev_value);
-    ins += '<div style="margin-bottom:8px">' + (i.prev_address ? addrLink(i.prev_address) : txLink(i.txid, true) + ':' + i.vout) + '<br><span class="out">' + (i.prev_value != null ? fmt(i.prev_value) + ' FIRC' : '') + '</span> <small class="muted">' + txLink(i.txid, true).replace('mono', 'mono muted') + '</small></div>';
+    ins += '<li>' + (i.prev_address ? addrLink(i.prev_address) : i.txid ? '<span>' + txLink(i.txid, true) + ':' + esc(i.vout) + '</span>' : addrLink()) + '<div class="ex-flow__sum"><b class="fg-error">' + (i.prev_value != null ? fmt(i.prev_value) + ' FIRC' : '') + '</b> ' + (i.txid ? txLink(i.txid, true) : '') + '</div></li>';
   }
   for (const o of t.vout) {
     totalOut += Number(o.value);
-    outs += '<div style="margin-bottom:8px">' + addrLink(addrOf(o.scriptPubKey)) + '<br><span class="in">' + fmt(o.value) + ' FIRC</span> ' + (o.spent_by ? '<small class="muted">spent in ' + txLink(o.spent_by, true) + '</small>' : '<small class="muted">not spent yet</small>') + '</div>';
+    outs += '<li>' + addrLink(addrOf(o.scriptPubKey)) + '<div class="ex-flow__sum"><b class="fg-ok">' + (o.value != null ? fmt(o.value) + ' FIRC' : '') + '</b> ' + (o.spent_by ? '<small>spent in ' + txLink(o.spent_by, true) + '</small>' : '<small>not spent yet</small>') + '</div></li>';
   }
-  h += '<div class="card"><div class="flow"><div><h2>From</h2>' + ins + '</div><div class="arrow">&rarr;</div><div><h2>To</h2>' + outs + '</div></div>';
-  if (totalIn > 0) h += '<p class="muted">Fee: ' + fmt(totalIn - totalOut) + ' FIRC</p>';
-  $('main').innerHTML = h + '</div>';
+  const list = (items, n) => '<ul' + (n > 6 ? ' class="ex-long"' : '') + '>' + items + '</ul>';
+  h += '<section class="fg-card"><div class="ex-flow"><div><h2>From</h2>' + list(ins, t.vin.length) + '</div><div class="ex-arrow">' + ARROW + '</div><div><h2>To</h2>' + list(outs, t.vout.length) + '</div>';
+  if (totalIn >= totalOut && totalIn > 0) h += '<p class="ex-fee">Fee: ' + fmt(totalIn - totalOut) + ' FIRC</p>';
+  return { title: 'Transaction ' + String(t.txid).slice(0, 8) + '…', html: h + '</div></section>' };
 }
 
 function vaultCard(v) {
   const open = !v.locked;
-  return '<div class="card vault"><h2>' + LOCK + 'Coin vault</h2>' +
+  return '<section class="fg-card ex-vault"><h1>' + LOCK + 'Coin vault</h1>' +
     (open ? '<p><b>Unlocked since ' + esc(day(v.unlock)) + '.</b> The owner can move these coins now.</p>'
       : '<p><b>Locked until ' + esc(day(v.unlock)) + '</b> (' + until(v.unlock) + '). Nobody can move these coins before then, not even their owner.</p>') +
-    '<p class="muted">How anyone can check: this address is made from the script below. The script says the coins can\'t be spent before the unlock time, and after that only with the key shown. The Explorer worked out this address from the script itself, and the FierCoin network enforces the lock for every node.</p>' +
-    '<div class="kv"><div>Unlock time</div><div>' + esc(when(v.unlock)) + ' <span class="muted">(' + esc(v.unlock) + ')</span></div>' +
-    '<div>Key</div><div class="mono">' + esc(v.pubkey) + '</div>' +
-    '<div>Script</div><div class="mono">' + esc(vaultAsm(v.script)) + '</div>' +
-    '<div>Script (hex)</div><div class="mono">' + esc(v.script) + '</div></div></div>';
+    '<p class="fg-muted">How anyone can check: this address is made from the script below. The script says the coins can\'t be spent before the unlock time, and after that only with the key shown. The Explorer worked out this address from the script itself, and the FierCoin network enforces the lock for every node.</p>' +
+    '<dl class="ex-kv">' + row('Unlock time', esc(when(v.unlock)) + ' <span class="fg-muted">(' + esc(v.unlock) + ')</span>') +
+    row('Key', '<span class="fg-mono ex-code">' + esc(v.pubkey) + '</span>') +
+    row('Script', '<span class="fg-mono ex-code">' + esc(vaultAsm(v.script)) + '</span>') +
+    row('Script (hex)', '<span class="fg-mono ex-code">' + esc(v.script) + '</span>') + '</dl></section>';
 }
 
 async function addressPage(a) {
   const d = await api('address/' + encodeURIComponent(a));
-  let h = (d.vault ? vaultCard(d.vault) : '') + '<div class="card"><h2>' + (d.vault ? 'Vault address' : 'Address') + '</h2><div class="kv">' +
-    '<div>Address</div><div class="mono">' + esc(d.address) + '</div>' +
-    '<div>Balance</div><div><b>' + fmt(d.balance) + ' FIRC</b></div>' +
-    '<div>Total received</div><div class="in">' + fmt(d.received) + ' FIRC</div>' +
-    '<div>Total sent</div><div class="out">' + fmt(d.sent) + ' FIRC</div>' +
-    '<div>Transactions</div><div>' + d.txcount + '</div></div></div>';
-  h += '<div class="card"><h2>Transactions' + (d.txcount > 100 ? ' (newest 100)' : '') + '</h2><table><tr><th>Transaction</th><th>Block</th><th>Time</th><th>Amount</th></tr>';
-  for (const t of d.txs) h += '<tr><td>' + txLink(t.txid, true) + '</td><td>' + blockLink(t.height) + '</td><td>' + ago(t.time) + '</td><td class="' + (t.delta >= 0 ? 'in' : 'out') + '">' + (t.delta >= 0 ? '+' : '') + sat(t.delta) + '</td></tr>';
-  if (!d.txs.length) h += '<tr><td colspan="4" class="muted">No transactions yet.</td></tr>';
-  $('main').innerHTML = h + '</table></div>';
+  const name = d.vault ? 'Vault address' : 'Address';
+  let h = (d.vault ? vaultCard(d.vault) + '<section class="fg-card"><h2>' + name + '</h2>' : '<section class="fg-card"><h1>' + name + '</h1>') + '<dl class="ex-kv">' +
+    codeRow('Address', d.address, 'Address') +
+    row('Balance', '<b>' + fmt(d.balance) + ' FIRC</b>') +
+    row('Total received', '<span class="fg-ok">' + fmt(d.received) + ' FIRC</span>') +
+    row('Total sent', '<span class="fg-error">' + fmt(d.sent) + ' FIRC</span>') +
+    row('Transactions', num(d.txcount)) + '</dl></section>';
+  h += '<section class="fg-card"><h2>Transactions' + (d.txcount > 100 ? ' (newest 100)' : '') + '</h2><table class="fg-table ex-stack"><thead><tr><th>Transaction</th><th>Block</th><th>Time</th><th class="ex-r">Amount</th></tr></thead><tbody>';
+  for (const t of d.txs) h += '<tr><td class="ex-grow">' + txLink(t.txid) + '</td><td class="ex-under ex-left">' + blockLink(t.height) + '</td><td class="ex-fit ex-under ex-right">' + ago(t.time) + '</td><td class="ex-r ex-fit ' + (t.delta >= 0 ? 'fg-ok' : 'fg-error') + '">' + (t.delta >= 0 ? '+' : '') + sat(t.delta) + '</td></tr>';
+  if (!d.txs.length) h += '<tr><td colspan="4" class="fg-muted ex-across">No transactions yet.</td></tr>';
+  return { title: name + ' ' + String(d.address).slice(0, 12) + '…', html: h + '</tbody></table></section>' };
 }
 
 async function richPage() {
   const rows = await api('richlist');
-  let h = '<div class="card"><h2>Rich list (top 50 addresses)</h2><table><tr><th>#</th><th>Address</th><th>Balance</th></tr>';
-  rows.forEach((r, i) => h += '<tr><td>' + (i + 1) + '</td><td>' + addrLink(r.address) + (r.unlock && r.unlock * 1000 > Date.now() ? ' ' + lockPill(r.unlock) : '') + '</td><td>' + fmt(r.balance) + ' FIRC</td></tr>');
-  $('main').innerHTML = h + '</table></div>';
+  let h = '<section class="fg-card"><h1>Rich list (top 50 addresses)</h1><table class="fg-table ex-stack ex-ranks"><thead><tr><th>#</th><th>Address</th><th class="ex-r">Balance</th></tr></thead><tbody>';
+  rows.forEach((r, i) => h += '<tr><td>' + (i + 1) + '</td><td class="ex-grow">' + addrLink(r.address) + (r.unlock && r.unlock * 1000 > Date.now() ? ' ' + lockPill(r.unlock) : '') + '</td><td class="ex-r ex-fit">' + fmt(r.balance) + ' FIRC</td></tr>');
+  return { title: 'Rich list', html: h + '</tbody></table></section>' };
 }
 
 async function vaultsPage() {
   const d = await api('vaults');
-  let h = '<div class="card"><h2>Coin vaults</h2><p>Coins locked until a date. Nobody can move them before then, not even their owner, and anyone can check the lock (open a vault to see how).</p>' +
+  let h = '<section class="fg-card"><h1>Coin vaults</h1><p>Coins locked until a date. Nobody can move them before then, not even their owner, and anyone can check the lock (open a vault to see how).</p>' +
     '<p><b>' + fmt(d.locked) + ' FIRC</b> locked right now.</p>' +
-    '<p class="muted">Anyone can lock their own coins: in the FierCoin web wallet, go to More &gt; Coin vault.</p></div>';
-  h += '<div class="card"><h2>Vaults with coins</h2><table><tr><th>Vault</th><th>Coins</th><th>Unlocks</th></tr>';
-  for (const v of d.vaults) h += '<tr><td>' + addrLink(v.address) + '</td><td>' + fmt(v.balance) + ' FIRC</td><td>' + (v.locked ? lockPill(v.unlock) + ' <small class="muted">' + until(v.unlock) + '</small>' : '<span class="muted">unlocked ' + esc(day(v.unlock)) + '</span>') + '</td></tr>';
-  if (!d.vaults.length) h += '<tr><td colspan="3" class="muted">No vaults with coins yet.</td></tr>';
-  $('main').innerHTML = h + '</table></div>';
+    '<p class="fg-muted">Anyone can lock their own coins: in the <a href="/wallet/">FierCoin web wallet</a>, go to More &gt; Coin vault.</p></section>';
+  h += '<section class="fg-card"><h2>Vaults with coins</h2><table class="fg-table ex-stack"><thead><tr><th>Vault</th><th class="ex-r">Coins</th><th>Unlocks</th></tr></thead><tbody>';
+  for (const v of d.vaults) h += '<tr><td class="ex-grow">' + addrLink(v.address) + '</td><td class="ex-r ex-fit">' + fmt(v.balance) + ' FIRC</td><td class="ex-fit ex-under">' + (v.locked ? lockPill(v.unlock) + ' <small class="fg-muted">' + until(v.unlock) + '</small>' : '<span class="fg-muted">unlocked ' + esc(day(v.unlock)) + '</span>') + '</td></tr>';
+  if (!d.vaults.length) h += '<tr><td colspan="3" class="fg-muted ex-across">No vaults with coins yet.</td></tr>';
+  return { title: 'Coin vaults', html: h + '</tbody></table></section>' };
 }
 
 // ---------- the Network page: counters, payments per day, and where the computers are ----------
 const NBIN = (n) => (n >= 10 ? 4 : n >= 4 ? 3 : n >= 2 ? 2 : n >= 1 ? 1 : 0);
-function tip(e, html) { const t = $('tip'); if (!html) { t.style.display = 'none'; return; } t.innerHTML = html; t.style.display = 'block'; t.style.left = Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8) + 'px'; t.style.top = (e.clientY + 14) + 'px'; }
-function paymentsChart(days) {
-  const W = 1000, H = 230, L = 40, B = 26, T = 10, max = Math.max(4, ...days.map((d) => d.payments));
-  const step = Math.pow(10, Math.floor(Math.log10(max))), nice = Math.ceil(max / step) * step, ticks = [0, nice / 2, nice];
-  const y = (v) => T + (H - T - B) * (1 - v / nice), bw = (W - L) / days.length;
-  let g = '';
-  for (const v of ticks) g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#3a2b24"/><text x="${L - 6}" y="${y(v) + 4}" fill="#c9b3a3" font-size="12" text-anchor="end">${v.toLocaleString()}</text>`;
+// The little note beside the mouse. On a phone it opens above the finger that tapped.
+function tip(e, html) {
+  const t = $('tip');
+  if (!html) { t.style.display = 'none'; document.querySelectorAll('.map .on, .chart .on').forEach((x) => x.classList.remove('on')); return; }
+  t.innerHTML = html; t.style.display = 'block';
+  const above = e.clientY - t.offsetHeight - 16, below = e.clientY + 14;
+  t.style.left = Math.max(8, Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8)) + 'px';
+  t.style.top = (matchMedia('(hover: none)').matches ? (above > 8 ? above : below) : (below + t.offsetHeight < innerHeight - 4 ? below : above)) + 'px';
+}
+// The mouse went away. A finger always does after a tap, and then the note stays open to be read.
+const mouseGone = (e) => { if (e.pointerType === 'mouse') tip(); };
+// Drawn as wide as its card, so the letters stay readable on a phone.
+function paymentsChart(days, width) {
+  const W = Math.max(260, Math.min(1000, width || 1000)), H = W < 560 ? 200 : 230, B = 26, T = 10, max = Math.max(4, ...days.map((d) => Number(d.payments) || 0));
+  const step = Math.pow(10, Math.floor(Math.log10(max))); let nice = Math.ceil(max / step) * step; if (nice % 2) nice++;
+  const ticks = [0, nice / 2, nice], L = 12 + 7 * num(nice).length;
+  const y = (v) => T + (H - T - B) * (1 - v / nice), bw = (W - L) / days.length, every = bw * 5 >= 56 ? 5 : 10;
+  let g = '<defs><linearGradient id="ex-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset=".46"/><stop offset="1"/></linearGradient></defs>';
+  for (const v of ticks) g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`;
   days.forEach((d, i) => {
-    const x = L + i * bw + 1, w = Math.max(2, bw - 3), top = y(d.payments), h = y(0) - top, r = Math.min(4, w / 2, h);
+    const paid = Number(d.payments) || 0, x = L + i * bw + 1, w = Math.max(2, bw - 3), top = y(paid), h = y(0) - top, r = Math.min(4, w / 2, h), last = i === days.length - 1;
     const label = new Date(d.day + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    if (d.payments > 0) g += `<path class="bar" d="M${x},${y(0)} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${y(0)} Z" fill="#338ced"/>`;
-    g += `<rect x="${x - 1}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-tip="${esc(label)}: <b>${d.payments.toLocaleString()}</b> payments, ${d.blocks.toLocaleString()} blocks"/>`;
-    if (i % 5 === 4 || i === days.length - 1) g += `<text x="${x + w / 2}" y="${H - 6}" fill="#c9b3a3" font-size="12" text-anchor="middle">${esc(label)}</text>`;
+    if (paid > 0) g += `<path class="bar" d="M${x},${y(0)} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${y(0)} Z" fill="url(#ex-gold)"/>`;
+    g += `<rect x="${x - 1}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-tip="${esc(label)}: <b>${num(paid)}</b> ${paid === 1 ? 'payment' : 'payments'}, ${many(d.blocks, 'block')}"/>`;
+    if ((days.length - 1 - i) % every === 0) g += `<text x="${last ? W : x + w / 2}" y="${H - 6}" text-anchor="${last ? 'end' : 'middle'}">${esc(label)}</text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Payments per day, last 30 days">${g}</svg>`;
 }
 async function networkPage() {
   const [st, nw, svg] = await Promise.all([api('stats'), api('network').catch(() => null), fetch('world.svg').then((r) => (r.ok ? r.text() : '')).catch(() => '')]);
-  const tile = (label, value, small) => '<div class="stat"><small>' + label + '</small><b>' + value + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</div>';
-  const countries = nw ? Object.entries(nw.countries).sort((a, b) => b[1] - a[1]) : [];
-  let h = '<div class="grid">' +
-    tile('Payments today', st.payments.day.toLocaleString(), 'last 24 hours') +
-    tile('Payments this week', st.payments.week.toLocaleString()) +
-    tile('Payments in all', st.payments.total.toLocaleString(), st.since ? 'since ' + esc(day(st.since)) : '') +
-    tile('Blocks today', st.blocks_day.toLocaleString(), 'one every ~2.5 min is normal') +
-    tile('Miners this week', st.miners_week.toLocaleString(), st.server_blocks_week ? 'this server counts as one' : '') +
-    (nw ? tile('Computers connected', nw.total.toLocaleString(), 'to this server right now') : '') +
-    (nw && nw.geo ? tile('Countries', countries.length.toLocaleString()) : '') +
-    (st.welcome_given != null ? tile('Welcome gifts given', st.welcome_given.toLocaleString(), 'to new wallets') : '') +
-    (st.locked > 0 ? tile('Locked in coin vaults', fmt(st.locked), 'FIRC') : '') + '</div>';
-  h += '<div class="card"><h2>Payments per day</h2><p class="muted" style="margin-top:0">Every transaction except the miners\' own rewards, in the last 30 days.</p><div class="chart" id="pchart">' + paymentsChart(st.days) + '</div></div>';
-  h += '<div class="card"><h2>Where the computers are</h2>';
-  if (!nw) h += '<p class="muted">The node didn\'t answer just now. Try again in a minute.</p>';
+  const countries = nw ? Object.entries(nw.countries || {}).sort((a, b) => b[1] - a[1]) : [];
+  let h = '<section class="fg-card fg-card--jewel ex-nums"><h1 class="ex-unseen">Network</h1><div class="ex-stats ex-stats--3">' +
+    stat('Payments today', num(st.payments.day), 'last 24 hours') +
+    stat('Payments this week', num(st.payments.week)) +
+    stat('Payments in all', num(st.payments.total), st.since ? 'since ' + esc(day(st.since)) : '') + '</div><div class="ex-stats ex-stats--3 ex-stats--small">' +
+    stat('Blocks today', num(st.blocks_day), 'one every ~2.5 min is normal') +
+    stat('Miners this week', num(st.miners_week), st.server_blocks_week ? 'this server counts as one' : '') +
+    (nw ? stat('Computers connected', num(nw.total), 'to this server right now') : '') +
+    (nw && nw.geo ? stat('Countries', num(countries.length)) : '') +
+    (st.welcome_given != null ? stat('Welcome gifts given', num(st.welcome_given), 'to new wallets') : '') +
+    (st.locked > 0 ? stat('Locked in coin vaults', fmt(st.locked), 'FIRC') : '') + '</div></section>';
+  h += '<section class="fg-card"><h2>Payments per day</h2><p class="fg-muted">Every transaction except the miners\' own rewards, in the last 30 days.</p><div class="chart" id="pchart"></div></section>';
+  h += '<section class="fg-card"><h2>Where the computers are</h2>';
+  if (!nw) h += '<p class="fg-muted">The node didn\'t answer just now. Try again in a minute.</p>';
   else {
-    h += '<p class="muted" style="margin-top:0">Computers connected to this server right now, by country. Only the counts are shown, never anyone\'s address.</p>';
+    h += '<p class="fg-muted">Computers connected to this server right now, by country. Only the counts are shown, never anyone\'s address.</p>';
     if (svg && nw.geo) {
-      h += '<div class="map" id="map">' + svg + '</div><div class="key"><span><i style="background:#2b211c"></i>none</span><span><i style="background:#1b64be"></i>1</span><span><i style="background:#338ced"></i>2&ndash;3</span><span><i style="background:#6aabf1"></i>4&ndash;9</span><span><i style="background:#b6d5f8"></i>10 or more</span></div>';
-    } else if (!nw.geo) h += '<p class="muted">This server doesn\'t have the country list, so it can only count them: ' + nw.total + '.</p>';
-    h += '<table style="margin-top:12px"><tr><th>Country</th><th>Computers</th></tr>';
-    for (const [cc, n] of countries) h += '<tr><td data-cc="' + esc(cc) + '">' + esc(cc) + '</td><td>' + n + '</td></tr>';
-    if (nw.private) h += '<tr><td class="muted">Through Tor or a local network</td><td>' + nw.private + '</td></tr>';
-    if (nw.unknown) h += '<tr><td class="muted">Country not known</td><td>' + nw.unknown + '</td></tr>';
-    if (!nw.total) h += '<tr><td colspan="2" class="muted">None right now.</td></tr>';
-    h += '</table><p class="muted" style="font-size:12px">Countries from the free <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a> list (CC BY 4.0). Map shapes from Natural Earth.</p>';
+      h += '<div class="map" id="map">' + svg + '</div><div class="key"><span><i></i>none</span><span><i class="n1"></i>1</span><span><i class="n2"></i>2&ndash;3</span><span><i class="n3"></i>4&ndash;9</span><span><i class="n4"></i>10 or more</span></div>';
+    } else if (!nw.geo) h += '<p class="fg-muted">This server doesn\'t have the country list, so it can only count them: ' + num(nw.total) + '.</p>';
+    h += '<table class="fg-table"><thead><tr><th>Country</th><th class="ex-r">Computers</th></tr></thead><tbody>';
+    for (const [cc, n] of countries) h += '<tr><td data-cc="' + esc(cc) + '">' + esc(cc) + '</td><td class="ex-r">' + num(n) + '</td></tr>';
+    if (nw.private) h += '<tr><td class="fg-muted">Through Tor or a local network</td><td class="ex-r">' + num(nw.private) + '</td></tr>';
+    if (nw.unknown) h += '<tr><td class="fg-muted">Country not known</td><td class="ex-r">' + num(nw.unknown) + '</td></tr>';
+    if (!nw.total) h += '<tr><td colspan="2" class="fg-muted">None right now.</td></tr>';
+    h += '</tbody></table><p class="ex-small">Countries from the free <a href="https://db-ip.com" target="_blank" rel="noopener">IP Geolocation by DB-IP</a> list (CC BY 4.0). Map shapes from Natural Earth.</p>';
   }
-  $('main').innerHTML = h + '</div>';
-  // Colour the map, and name the countries in the table.
+  return { title: 'Network', html: h + '</section>', ready: () => { drawMap(countries); drawChart(st.days); } };
+}
+// Colour the map, and name the countries in the table.
+function drawMap(countries) {
   const map = $('map');
-  if (map && nw) {
-    for (const [cc, n] of countries) { const p = map.querySelector('#' + CSS.escape(cc)); if (p) { p.classList.add('n' + NBIN(n)); p.dataset.n = n; } }
-    map.addEventListener('mousemove', (e) => { const p = e.target.closest('path'); map.querySelectorAll('path.on').forEach((x) => x.classList.remove('on')); if (!p) return tip(e); p.classList.add('on'); const n = Number(p.dataset.n || 0); tip(e, esc(p.dataset.name) + ': <b>' + n + '</b> ' + (n === 1 ? 'computer' : 'computers')); });
-    map.addEventListener('mouseleave', (e) => { tip(e); map.querySelectorAll('path.on').forEach((x) => x.classList.remove('on')); });
-    document.querySelectorAll('td[data-cc]').forEach((td) => { const p = map.querySelector('#' + CSS.escape(td.dataset.cc)); if (p) td.textContent = p.dataset.name; });
-  }
-  const chart = $('pchart');
-  chart.addEventListener('mousemove', (e) => { const r = e.target.closest('rect[data-tip]'); tip(e, r ? r.dataset.tip : ''); });
-  chart.addEventListener('mouseleave', (e) => tip(e));
+  if (!map) return;
+  for (const [cc, n] of countries) { const p = map.querySelector('#' + CSS.escape(cc)); if (p) { p.classList.add('n' + NBIN(n)); p.dataset.n = n; } }
+  const point = (e) => { const p = e.target.closest('path'); tip(e); if (!p) return; p.classList.add('on'); const n = Number(p.dataset.n || 0); tip(e, esc(p.dataset.name) + ': <b>' + num(n) + '</b> ' + (n === 1 ? 'computer' : 'computers')); };
+  map.addEventListener('mousemove', point);
+  map.addEventListener('click', point); // a tap on a phone
+  map.addEventListener('pointerleave', mouseGone);
+  document.querySelectorAll('td[data-cc]').forEach((td) => { const p = map.querySelector('#' + CSS.escape(td.dataset.cc)); if (p) td.textContent = p.dataset.name; });
+}
+function drawChart(days) {
+  const chart = $('pchart'), draw = () => { chart._w = chart.clientWidth; chart.innerHTML = paymentsChart(days, chart._w); };
+  draw();
+  chart._again = () => { if (chart.clientWidth !== chart._w) { tip(); draw(); } }; // the window got wider or narrower
+  const point = (e, r) => { tip(e); if (!r) return; const bar = r.previousElementSibling; if (bar && bar.matches('.bar')) bar.classList.add('on'); tip(e, r.dataset.tip); };
+  const over = (e) => point(e, e.target.closest('rect[data-tip]'));
+  chart.addEventListener('mousemove', over);
+  chart.addEventListener('click', over); // a tap on a phone
+  chart.addEventListener('pointerleave', mouseGone);
+  // With the keyboard, the arrow keys go from day to day, and a screen reader says each one.
+  let at = days.length - 1;
+  const go = (i) => {
+    const r = chart.querySelectorAll('rect[data-tip]')[at = Math.max(0, Math.min(days.length - 1, i))];
+    if (!r) return;
+    chart.setAttribute('aria-valuenow', at + 1); chart.setAttribute('aria-valuetext', r.dataset.tip.replace(/<\/?b>/g, ''));
+    return r;
+  };
+  for (const [k, v] of Object.entries({ tabindex: 0, role: 'slider', 'aria-label': 'Payments per day, last 30 days', 'aria-valuemin': 1, 'aria-valuemax': days.length })) chart.setAttribute(k, v);
+  go(at);
+  chart.addEventListener('keydown', (e) => {
+    const i = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: days.length - 1 }[e.key];
+    if (i == null) return;
+    e.preventDefault();
+    const r = go(i), b = r.getBoundingClientRect();
+    point({ clientX: b.left + b.width / 2, clientY: b.top + b.height / 3 }, r);
+  });
+  chart.addEventListener('blur', () => tip());
 }
 
-async function route() {
-  const p = location.hash.replace(/^#\/?/, '').split('/');
-  window.scrollTo(0, 0);
-  $('tip').style.display = 'none';
+// ---------- which page is open, and keeping it fresh ----------
+// turn: goes up with every page that is asked for. An answer that comes late, for a page already left, is dropped.
+// asked: when that was. opened: how many pages were opened (a refresh is not one). busy: no answer yet.
+// starting: the server said it is still starting.
+let turn = 0, asked = 0, opened = 0, busy = false, starting = false, drawn = {};
+async function route(quiet) {
+  const p = location.hash.replace(/^#\/?/, '').split('/'), me = ++turn, main = $('main');
+  asked = Date.now(); busy = true;
+  if (!quiet) {
+    opened++; starting = false;
+    tip(); searchNote();
+    const tab = { rich: '#/rich', vaults: '#/vaults', network: '#/network' }[p[0]] || (onHome() || p[0] === 'blocks' ? '#/' : '');
+    for (const a of document.querySelectorAll('.fg-tabs a')) { if (a.getAttribute('href') === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+    main.setAttribute('aria-busy', 'true');
+  }
   try {
-    if (p[0] === 'block') await blockPage(p[1]);
-    else if (p[0] === 'tx') await txPage(p[1]);
-    else if (p[0] === 'address') await addressPage(p[1]);
-    else if (p[0] === 'rich') await richPage();
-    else if (p[0] === 'vaults') await vaultsPage();
-    else if (p[0] === 'network') await networkPage();
-    else if (p[0] === 'blocks') await home(parseInt(p[1], 10));
-    else await home();
-  } catch (e) { fail(e); }
+    let page;
+    if (p[0] === 'block') page = await blockPage(p[1]);
+    else if (p[0] === 'tx') page = await txPage(p[1]);
+    else if (p[0] === 'address') page = await addressPage(p[1]);
+    else if (p[0] === 'rich') page = await richPage();
+    else if (p[0] === 'vaults') page = await vaultsPage();
+    else if (p[0] === 'network') page = await networkPage();
+    else if (p[0] === 'blocks') page = await home(parseInt(p[1], 10));
+    else page = await home();
+    if (me === turn) { starting = false; show(page, quiet); }
+  } catch (e) { if (me === turn) fail(e, quiet); }
+  if (me === turn) { busy = false; main.removeAttribute('aria-busy'); }
 }
+// Puts a page on the screen. A quiet refresh of the home page only changes its parts, so the page keeps its place.
+function show(page, quiet) {
+  const main = $('main');
+  if (quiet && page.parts && $('latest')) { for (const id in page.parts) swap(id, page.parts[id]); }
+  else if (drawn.main !== page.html || !quiet) {
+    drawn = { main: page.html, ...page.parts };
+    showHome();
+    document.title = (page.title ? page.title + ' – ' : '') + 'FierCoin Explorer';
+    main.innerHTML = page.html;
+    if (!quiet) { window.scrollTo(0, 0); if (opened > 1) main.focus({ preventScroll: true }); }
+  }
+  if (page.ready) page.ready();
+}
+// One part in its new version. Whoever is on a link in it with the keyboard stays on that link.
+function swap(id, html) {
+  if (drawn[id] === html) return;
+  const box = $(id), on = box.contains(document.activeElement) && document.activeElement.getAttribute('href');
+  drawn[id] = html;
+  box.innerHTML = html;
+  const a = on && box.querySelector('a[href="' + CSS.escape(on) + '"]');
+  if (a) a.focus({ preventScroll: true });
+}
+
+// The search's own message sits right under the box: the page below stays, and so does what was typed.
+let searches = 0, searched = 0, searchAgain = false;
+function searchNote(e) { searchAgain = !!(e && e.starting); $('q-note').innerHTML = e ? note(e) : ''; }
 async function doSearch() {
-  const q = $('q').value.trim();
-  if (!q) return false;
-  try { const r = await api('search?q=' + encodeURIComponent(q)); location.hash = '#/' + r.type + '/' + r.id; $('q').value = ''; }
-  catch (e) { fail(e); }
+  const q = $('q').value.trim(), me = ++searches, from = opened;
+  searched = Date.now(); searchAgain = false; // not again before this one is answered
+  if (!q) { searchNote(); return false; }
+  try {
+    const r = await api('search?q=' + encodeURIComponent(q)), to = '#/' + r.type + '/' + r.id;
+    if (me !== searches || from !== opened) return false; // another search, or another page, was opened meanwhile
+    searchNote();
+    if (location.hash === to) route(); else location.hash = to;
+    if ($('q').value.trim() === q) $('q').value = '';
+  } catch (e) { if (me === searches && from === opened) searchNote(e); }
   return false;
 }
-window.addEventListener('hashchange', route);
+$('q').addEventListener('input', () => searchNote());
+
+// Once a second: is anything due? The home page is asked again every 30 seconds, a starting server every 5. Nothing
+// is asked while nobody can see the page, and nothing changes under someone who is selecting text or pressing a link.
+function beat() {
+  const wait = Date.now() - asked;
+  if (document.hidden) return;
+  if (searchAgain && Date.now() - searched >= 5000) doSearch();
+  if (busy && wait < 120000) return;
+  if (wait < 120000 && (!getSelection().isCollapsed || $('main').querySelector(':active'))) return;
+  if (starting ? wait >= 5000 : onHome() && wait >= 30000) route(true);
+}
+setInterval(beat, 1000);
+document.addEventListener('visibilitychange', beat);
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-copy]'), a = e.target.closest('a[href^="#/"]');
+  if (b) copy(b.dataset.copy, b.dataset.what);
+  // A link to the page that is already open (the Blocks tab, "Back to latest blocks") loads it again.
+  if (a && a.hash === location.hash && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); route(); }
+});
+// The note of the map or the chart closes with a tap somewhere else, a scroll or the Esc key.
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#map, #pchart')) tip(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') tip(); });
+window.addEventListener('scroll', () => tip(), { passive: true });
+window.addEventListener('resize', () => { const c = $('pchart'); if (c && c._again) c._again(); });
+window.addEventListener('hashchange', () => route());
 route();
-setInterval(() => { if (!location.hash || location.hash === '#/' ) route(); }, 30000);
 </script>
 </body>
 </html>
