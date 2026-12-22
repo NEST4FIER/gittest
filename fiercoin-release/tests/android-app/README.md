@@ -18,6 +18,8 @@ They run on an ordinary Linux computer. The app's node is an ARM64 Android progr
 
 `run-all.sh` runs them all and prints one line per test.
 
+`waiting-app.sh 0.21.4.4` prints which app in `../../android-app/next/` has to be tested: the signed one, if it is the waiting app with the owner's signature, else the unsigned one. The pull request check asks it, so a new app that waits next to an older signed one is tested too.
+
 ## How to run them
 
 On Ubuntu 24.04:
