@@ -146,7 +146,7 @@ function fail(e, quiet) {
     document.querySelectorAll('[data-t]').forEach(x => { x.textContent = ago(x.dataset.t); });
     return;
   }
-  show({ html: note(e) + '<p><a href="#/">&larr; Back to latest blocks</a></p>' }, quiet);
+  show({ html: note(e) + '<p><a class="ex-alone" href="#/">&larr; Back to latest blocks</a></p>' }, quiet);
 }
 
 async function home(start) {
@@ -157,7 +157,7 @@ async function home(start) {
     stat('Blocks', num(s.blocks), 'a new one about every 2.5 min') +
     stat('Coins mined', fmt(s.supply), '<span class="ex-bar"><i style="width:' + share + '%"></i></span>' + (share > 0 && share < .01 ? 'less than 0.01' : share.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })) + '% of 84,000,000 FIRC') +
     stat('Connected computers', num(s.peers), 'to this server right now') +
-    (locked ? stat('Locked in coin vaults', fmt(s.locked), 'FIRC &middot; <a href="#/vaults">see them</a>') : '') + '</div><div class="ex-stats ex-stats--3 ex-stats--small">' +
+    (locked ? stat('Locked in coin vaults', fmt(s.locked), 'FIRC &middot; <a class="ex-alone" href="#/vaults">see them</a>') : '') + '</div><div class="ex-stats ex-stats--3 ex-stats--small">' +
     stat('Difficulty', hard(s.difficulty, 4), 'how hard each block is to find') +
     stat('Network speed', hashps(s.hashps), 'all miners together') +
     stat('Waiting transactions', num(s.mempool), 'for the next block') + '</div>';

@@ -9,9 +9,10 @@
 
 .ex-brand__name { display: grid; justify-items: center; }
 .ex-brand__name small { margin: 6px -.4em 0 0; font-size: 9px; line-height: 1; font-weight: 700; letter-spacing: .4em; color: var(--fg-gold-label); }
-/* The pill is slim; a finger may land a little above or below it. */
-.fg-top .fg-pill { position: relative; }
-.fg-top .fg-pill::after { content: ""; position: absolute; inset: -9px -4px; }
+/* Easy to hit with a finger: the area that answers to a tap reaches a little further than what you see. */
+.ex .fg-pill, .ex .fg-brand, .ex-more a, a.ex-code, a.ex-link, .ex-alone, .ex-copy { position: relative; }
+.ex .fg-pill::after, .ex .fg-brand::after, .ex-more a::after, a.ex-code::after, a.ex-link::after, .ex-alone::after, .ex-copy::after { content: ""; position: absolute; inset: -13px 0; }
+.ex .fg-pill::after, .ex .fg-brand::after { inset: -8px -5px; }
 @media (max-width: 720px) { .ex-wide { display: none; } }
 @media (max-width: 379px) { .ex-brand__name small { font-size: 8.5px; letter-spacing: .34em; margin-right: -.34em; } }
 
@@ -186,6 +187,8 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
   .ex-main .ex-stack td { display: block; width: auto; max-width: none; min-width: 0; padding: 0 2px; border: 0; white-space: normal; overflow-wrap: anywhere; }
   .ex-stack .ex-across { grid-column: 1 / -1; }
   .ex-stack .ex-under { grid-row: 2; grid-column: 1 / -1; color: var(--fg-muted); font-size: 14px; }
+  .ex-stack a::after { inset: -13px 0 -4px; } /* two links, one above the other: each has its own half */
+  .ex-stack .ex-under a::after { inset: -4px 0 -13px; }
   .ex-stack .ex-left { grid-column: 1; }
   .ex-stack .ex-right { grid-column: 2; text-align: right; }
   .ex-ranks tr { grid-template-columns: 1.6em minmax(0, 1fr); align-items: start; }
@@ -213,8 +216,8 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
 .ex-kv dd { margin: 0; overflow-wrap: anywhere; }
 .ex-whole { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; } /* a whole code with its Copy button */
 .ex-whole .ex-code { font-size: 14px; color: var(--fg-text); word-break: break-all; }
-.ex-copy { position: relative; flex: none; margin: -6px 0; }
-.ex-copy::after { content: ""; position: absolute; inset: -5px -6px; } /* easy to hit with a finger */
+.ex-copy { flex: none; margin: -6px 0; }
+.ex-copy::after { inset: -5px -6px; }
 @media (max-width: 640px) {
   .ex-kv > div { display: block; padding: 11px 0 12px; }
   .ex-kv dt { margin-bottom: 1px; }
@@ -232,6 +235,8 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
 .ex-flow li:first-child { border-top: 0; padding-top: 6px; }
 .ex-flow li::before { content: none; }
 .ex-flow li > a, .ex-flow li > .fg-muted { display: block; max-width: 100%; }
+.ex-flow li > a::after { inset: -12px 0 -2px; }
+.ex-flow__sum a::after { inset: -3px 0 -12px; }
 .ex-flow__sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: 5px; }
 .ex-flow__sum small { font-size: 13px; color: var(--fg-muted); }
 .ex-flow__sum .ex-code { font-size: 13px; }
