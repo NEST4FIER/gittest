@@ -24,6 +24,7 @@
   /* In the Home Screen app the page runs behind the iPhone's clock. A dark strip keeps the clock readable, and the tabs stop below it. */
   body::before { content: ""; position: fixed; left: 0; right: 0; top: 0; z-index: 7; height: env(safe-area-inset-top); background: var(--fg-onyx-1); }
   .top { position: relative; z-index: 1; min-height: 54px; padding: 10px 10px 11px 16px; }
+  #pill:not(.ok) { border-color: var(--fg-line); background: none; color: var(--fg-text-soft); } /* connecting, offline: neither gold nor green */
   .tabs { top: env(safe-area-inset-top); padding: 0 4px; }
   .tabs button { flex: 1 1 auto; padding: 6px 3px 7px; }
 
@@ -34,9 +35,11 @@
   .card { margin: 14px 0; padding-top: 19px; }
   .card h2 { margin-bottom: 12px; line-height: 1.3; }
   .card > h2 + p { margin-top: 0; }
+  .card > h2 + .label { margin-top: 18px; }
   .card.warn { border-color: var(--fg-line-strong); }
   .card.jewel { padding: 25px 18px 20px; }
   .card.jewel h2 { margin-bottom: 7px; }
+  .card.jewel h2 + input, .card.jewel h2 + .words, .card.jewel h2 + video { margin-top: 14px; }
   .card.jewel p { margin: 0 0 11px; font-size: 15px; line-height: 1.6; color: var(--fg-text-soft); }
   .headrow { align-items: baseline; padding-top: 1px; margin-bottom: 4px; }
   .headrow h2 { margin: 0; }
@@ -49,7 +52,11 @@
   input, select, textarea { margin-bottom: 13px; }
   input + button.btn { margin-top: 26px; }
   select + button.btn { margin-top: 19px; }
-  p + input, p + select, p + textarea { margin-top: 20px; }
+  p + input, p + textarea { margin-top: 4px; }
+  p + select { margin-top: 20px; }
+  select { text-overflow: ellipsis; }
+  input:placeholder-shown { text-overflow: ellipsis; }
+  #r-pass::placeholder { font-size: clamp(12.5px, 3.35vw, 16px); } /* a long hint: it fits on a phone */
   textarea { font-size: 16px; } /* an iPhone zooms in on anything smaller while you type */
   input:disabled { opacity: .5; }
   input:-webkit-autofill { -webkit-text-fill-color: var(--fg-text); box-shadow: inset 0 0 0 60px #0b0a07; }
@@ -58,16 +65,19 @@
   .sendrow { margin-bottom: 13px; }
   .sendrow input { margin: 0; }
   .or-gift { margin: -8px 0 6px; }
-  .or-gift .link { font-size: 14px; }
+  .or-gift .link { font-size: 14px; text-wrap: balance; }
   #avail, .rc-status { line-height: 1.55; }
   #avail { margin-bottom: 10px; }
-  .tickbox { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: -10px 0 -3px; }
+  .tickbox { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: -10px 0 -3px; -webkit-user-select: none; user-select: none; }
   .tickbox input { margin: 0; }
   .points { margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--fg-text-soft); }
   .points li { position: relative; margin: 0 0 10px; padding-left: 20px; }
   .points li:last-child { margin-bottom: 0; }
   .points li::before { content: ""; position: absolute; left: 2px; top: .56em; width: 5px; height: 5px; background: var(--fg-gold-deep); transform: rotate(45deg); }
   .points b, .steps b { color: var(--fg-gold-pale); }
+  #mesh-lines .addr { text-align: left; }
+  #gift-banner p, .overlay .card p { text-wrap: balance; }
+  #cf-text .addr { text-wrap: balance; } /* the address to check: two even lines */
   /* Text to copy: messages, links, addresses to check */
   .copybox, #mesh-lines .addr, #cf-text .addr { padding: 12px 14px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: #0b0a07; color: var(--fg-gold-pale); }
 
@@ -78,8 +88,14 @@
   .hello .fg-wordmark { display: block; margin: 0; font-size: clamp(34px, 11vw, 50px); }
   .hello h1.fg-wordmark { margin-top: 31px; }
   .hello .fg-label { display: block; margin-bottom: 7px; font-size: 12px; }
-  .hello .fg-motto { margin: 11px 0 12px; font-size: clamp(16px, 5vw, 21px); }
+  .hello .fg-motto { margin: 11px auto 12px; font-size: clamp(16px, 5vw, 21px); }
   .hello .fg-lede { max-width: 21em; margin-bottom: 37px; font-size: 16px; }
+  /* Opened from a gift link: a smaller coin, so the gift is in view right away */
+  #s-welcome:has(#gift-banner:not([style*="none"])) .hello { --coin: 92px; padding-top: 22px; }
+  #s-welcome:has(#gift-banner:not([style*="none"])) h1 { margin-top: 18px; }
+  #s-welcome:has(#gift-banner:not([style*="none"])) .fg-wordmark { font-size: 32px; }
+  #s-welcome:has(#gift-banner:not([style*="none"])) .fg-motto { margin: 7px auto 8px; font-size: 15.5px; }
+  #s-welcome:has(#gift-banner:not([style*="none"])) .fg-lede { margin-bottom: 26px; font-size: 15px; }
   .fg-trust { gap: 8px 20px; margin-top: 22px; font-size: 10.5px; }
   .steps { grid-template-columns: 1fr; gap: 20px; margin: 20px 0 18px; }
   .steps li { min-height: 30px; padding-left: 50px; }
@@ -91,14 +107,16 @@
 
   /* ---------- Balance ---------- */
   /* The card: a pale light from the top right, a warm one from the bottom left, and fine lines that fade out between them */
-  .fcard { isolation: isolate; background:
+  .fcard { isolation: isolate; overflow: visible; background:
     radial-gradient(66% 49% at 100% 0, rgba(255, 239, 172, .15), rgba(255, 239, 172, 0)),
     radial-gradient(58% 40% at 0 100%, rgba(242, 193, 78, .09), rgba(242, 193, 78, 0)),
     linear-gradient(150deg, #1c1b15 0%, #0c0b08 47%, #0a0905 100%); }
-  .fcard::before { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: -1;
+  .fcard::before { content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: -1; border-radius: inherit;
     background: repeating-radial-gradient(circle at 112% -22%, rgba(212, 173, 92, 0) 0, rgba(212, 173, 92, 0) 6px, rgba(212, 173, 92, .085) 6.5px, rgba(212, 173, 92, 0) 7.5px);
     -webkit-mask-image: linear-gradient(to bottom left, #000 15%, transparent 70%); mask-image: linear-gradient(to bottom left, #000 15%, transparent 70%); }
-  .fc-bal small { margin-left: 6px; }
+  /* A long balance stays in one piece: FIRC goes to the next line and the card grows */
+  .fc-bal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 15px; font-size: clamp(27px, 11.5vw - 8.4px, 37px); }
+  .fc-bal small { margin-left: 0; }
   .fc-addr { font-size: 13px; }
   .fc-qr { margin: 0; }
   .balwrap { padding: 1px 0 11px; }
@@ -109,11 +127,18 @@
   #bal-extra { max-width: 24em; margin: 0 auto; line-height: 1.55; color: var(--fg-text-soft); text-wrap: balance; }
   .txl > span:last-child { font-weight: 500; }
   .txl .small { font-weight: 400; }
+  #hist .tx:first-child { padding-top: 0; }
+  .tx { flex-wrap: wrap; } /* a huge amount goes below its date instead of over it */
+  .txl { flex: 1 1 115px; }
+  .tx > span:last-child { margin-left: auto; }
+  .txl .small { text-wrap: balance; }
+  #wl-btn:disabled { opacity: .78; } /* it counts the seconds while it works, so keep it readable */
 
   /* ---------- Get paid ---------- */
   #qr { margin: 9px auto 20px; }
   #rc-form { padding-top: 12px; }
   .rc-status ~ p { margin-top: 8px; }
+  #rc-paid:not([style*="none"]) ~ .rc-status { text-align: center; text-wrap: balance; }
   .paid .tick svg { width: 50px; height: 50px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
   /* ---------- Mining: four numbers with thin gold lines between them ---------- */
@@ -136,11 +161,21 @@
   .foot { text-align: center; }
 
   /* ---------- Gifts and coin vaults ---------- */
-  .vrow { padding: 14px 0 6px; border-top: 1px solid var(--fg-line-faint); }
+  .vrow { padding: 16px 0 14px; border-top: 1px solid var(--fg-line-faint); }
   .vrow:first-of-type { padding-top: 2px; border-top: 0; }
+  .vrow p.small { margin-top: 6px !important; }
+  .vrow .vbtns:last-child .btn { margin-bottom: 0; }
   .vtop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .vtop b { font-size: 15px; }
+  .vtop .pill { gap: 8px; padding: 0 10px; letter-spacing: .08em; }
+  .vtop .pill:not(.ok) { border-color: rgba(159, 195, 234, .42); background: rgba(159, 195, 234, .06); color: var(--fg-info); } /* waiting: calm blue */
+  .vtop .pill:not(.ok)::before { box-shadow: 0 0 0 3px rgba(159, 195, 234, .2); }
   .vbal { margin: 6px 0 0; font: 600 28px/1.25 var(--fg-font-display); letter-spacing: .02em; color: var(--fg-gold); overflow-wrap: anywhere; }
   .vbal small { font-size: 13px; letter-spacing: .15em; }
+  .card.jewel .vbal { margin: 2px 0 8px; }
+  #gift-made { scroll-margin-top: calc(60px + env(safe-area-inset-top)); } /* it scrolls into view below the tabs */
+  /* One gold button at a time: a gift that's ready, or coins that can move, come before making a new one */
+  #s-gift:has(#gift-made:not([style*="none"])) #g-make, #s-vault:has(#vault-list .btn:not(.alt)) #v-make { border-color: var(--fg-line-strong); background: rgba(242, 193, 78, .03); box-shadow: none; text-shadow: none; color: var(--fg-gold); }
   .vbtns { display: flex; gap: 8px; }
   .vbtns .btn { flex: 1; padding: 8px 6px; font-size: 12px; letter-spacing: .1em; }
   .vqr { display: none; width: 200px; margin: 10px auto 14px; padding: 12px; border-radius: 6px; background: #fff; }
@@ -151,7 +186,13 @@
   .overlay { position: fixed; left: 0; right: 0; top: 0; bottom: 0; z-index: 10; display: none; overflow-y: auto; overscroll-behavior: contain; padding: calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); background: rgba(0, 0, 0, .88); }
   .overlay.on { display: flex; }
   .overlay .card { width: 100%; max-width: 440px; margin: auto; }
-  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 20; display: none; max-width: 520px; margin: 0 auto; padding: 14px 16px; border: 1px solid var(--fg-line-strong); border-radius: var(--fg-r); background: var(--fg-onyx-4); box-shadow: 0 12px 34px rgba(0, 0, 0, .8); font-weight: 500; text-align: center; }
+  #toast { position: fixed; left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 20; display: none; max-width: 520px; margin: 0 auto; padding: 14px 16px; border: 1px solid var(--fg-line-strong); border-radius: var(--fg-r); background: var(--fg-onyx-4); box-shadow: 0 12px 34px rgba(0, 0, 0, .8); font-weight: 500; text-align: center; text-wrap: balance; }
+
+  /* ---------- Very narrow phones ---------- */
+  @media (max-width: 359px) {
+    .txl { gap: 10px; }
+    .tx .small { font-size: 12.5px; }
+  }
 
   /* ---------- On a computer: the wallet in a framed column, with a soft gold light around it ---------- */
   @media screen { html { color-scheme: dark; } }
@@ -190,6 +231,13 @@
     <button class="icbtn" id="scanTop" style="display:none" title="Scan a QR code to pay" onclick="openSend(); scan()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M7 12h10"/></svg></button>
   </div>
 </div>
+
+<nav class="tabs" id="tabs" style="display:none">
+  <button data-tab="s-home" class="on">Balance</button>
+  <button data-tab="s-history">Transactions</button>
+  <button data-tab="s-mine">Mining</button>
+  <button data-tab="s-more">More</button>
+</nav>
 
 <!-- ===== First run ===== -->
 <section class="screen" id="s-install">
@@ -267,13 +315,6 @@
 </section>
 
 <!-- ===== Main app ===== -->
-<nav class="tabs" id="tabs" style="display:none">
-  <button data-tab="s-home" class="on">Balance</button>
-  <button data-tab="s-history">Transactions</button>
-  <button data-tab="s-mine">Mining</button>
-  <button data-tab="s-more">More</button>
-</nav>
-
 <section class="screen" id="s-home">
   <div class="fcard" id="fcard" role="button" tabindex="0" aria-label="Your FierCoin card. Tap to get paid." onclick="openReceive()" onkeydown="if (event.target === this &amp;&amp; (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openReceive(); }">
     <div class="fc-top"><span class="fc-brand"><img id="fc-logo" src="logo-small.svg" alt="" width="26" height="26">FierCoin</span><span class="fc-name" id="fc-name"></span></div>
