@@ -2,6 +2,7 @@
 // (to pay over mesh radio). Live data from /api/ always comes from the network.
 const CACHE = 'firc-wallet-v1';
 const FILES = ['./', 'index.html', 'firc-lib.js', 'mesh.js', 'fierpay.js', 'welcome.js', 'qrcode.js', 'jsQR.js', 'miner.js',
+  'fonts/cinzel-fier.woff2', 'logo.svg', 'logo-small.svg', 'logo-32.png',
   'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'coin.png'];
 
 self.addEventListener('install', (e) => {
@@ -27,7 +28,9 @@ self.addEventListener('fetch', (e) => {
     return r;
   });
   e.waitUntil(net.catch(() => {})); // keep the worker alive until a late answer is saved
-  const saved = () => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html'));
+  // The wallet's page stands in for a page, never for another file: a script or a style must not come back as a page.
+  const page = e.request.mode === 'navigate';
+  const saved = () => caches.match(e.request, { ignoreSearch: true }).then((r) => r || (page ? caches.match('index.html') : undefined));
   e.respondWith(new Promise((ok) => {
     let done = false;
     const fallback = () => { if (done) return; done = true; saved().then((r) => ok(r || net)); };

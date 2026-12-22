@@ -10,6 +10,9 @@
   const W = 1050, H = 600; // one card: 3.5 x 2 inches at 300 dots per inch
   const FONT = '-apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
   const MONO = 'ui-monospace, Menlo, "Roboto Mono", "DejaVu Sans Mono", monospace';
+  // Our Roman capitals (fier-gold.css loads them). Its small letters are small capitals.
+  const ROMAN = 'Cinzel, Georgia, "Times New Roman", serif';
+  const INK = '#14110a', BRONZE = '#8a5e12', GREY = '#5f574a', GOLD = '#b9831f', PALE = '#dfc07a';
 
   // 250000000 (satoshis) -> "2.5". No thousands commas: wallets read this number back.
   function plainAmount(sats) {
@@ -50,51 +53,71 @@
     });
   }
 
+  // Draws text with a little extra room between the letters, and says where it ends.
+  function spaced(g, text, x, y, gap) {
+    for (const c of text) { g.fillText(c, x, y); x += g.measureText(c).width + gap; }
+    return x - gap;
+  }
+
+  // The edge: a double gold line with a small diamond at the top. It stays clear of the QR code.
+  function frame(g) {
+    g.strokeStyle = GOLD; g.lineWidth = 4; g.strokeRect(19, 19, W - 38, H - 38);
+    g.strokeStyle = PALE; g.lineWidth = 2; g.strokeRect(27, 27, W - 54, H - 54);
+    const diamond = (r, color) => {
+      g.fillStyle = color; g.beginPath();
+      g.moveTo(W / 2, 19 - r); g.lineTo(W / 2 + r, 19); g.lineTo(W / 2, 19 + r); g.lineTo(W / 2 - r, 19);
+      g.closePath(); g.fill();
+    };
+    diamond(17, '#fff'); diamond(10, GOLD);
+  }
+
   // o = { address, name (optional), logo (a loaded <img>, optional), qrcode (the QR maker) }
   function drawCard(canvas, o) {
     canvas.width = W; canvas.height = H;
     const g = canvas.getContext('2d');
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#d84315'; g.fillRect(0, 0, 24, H); // orange edge
+    frame(g);
 
     // QR code at the top right, with the white space around it that scanners need.
     const qr = o.qrcode(0, 'M'); qr.addData(payUri(o.address)); qr.make();
     const n = qr.getModuleCount(), cell = Math.floor(360 / n), size = cell * n;
-    const qx = W - 54 - size, qy = 54;
+    const right = W - 72, qx = right - size, qy = 70;
     g.fillStyle = '#000';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) g.fillRect(qx + c * cell, qy + r * cell, cell, cell);
 
     // Left side: logo, name, and how to pay.
-    const x = 76, maxW = qx - 46 - x;
+    const x = 77, maxW = qx - 46 - x;
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    if (o.logo && o.logo.complete && o.logo.naturalWidth) g.drawImage(o.logo, x, 50, 88, 88);
+    if (o.logo && o.logo.complete && o.logo.naturalWidth) g.drawImage(o.logo, x, 56, 92, 92);
     else {
-      g.fillStyle = '#d84315'; g.beginPath(); g.arc(x + 44, 94, 44, 0, 2 * Math.PI); g.fill();
-      g.fillStyle = '#fff'; g.font = 'bold 56px ' + FONT; g.textAlign = 'center'; g.fillText('F', x + 44, 114); g.textAlign = 'left';
+      g.fillStyle = GOLD; g.beginPath(); g.arc(x + 46, 102, 46, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = INK; g.beginPath(); g.arc(x + 46, 102, 36, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = PALE; g.font = '700 50px ' + ROMAN; g.textAlign = 'center'; g.fillText('F', x + 46, 119); g.textAlign = 'left';
     }
-    g.fillStyle = '#1d1712'; g.font = 'bold 50px ' + FONT; g.fillText('FierCoin', x + 106, 112);
+    g.fillStyle = INK; g.font = '600 46px ' + ROMAN; spaced(g, 'FIERCOIN', x + 112, 118, 2);
 
-    let y = 214;
+    let y = 224;
     const name = String(o.name || '').trim();
-    if (name) {
-      fitFont(g, name, 'bold', 58, 44, maxW, FONT);
-      for (const line of wrap(g, name, maxW, 2)) { g.fillText(line, x, y); y += 64; }
-      g.fillStyle = '#d84315'; fitFont(g, 'Pay me with FierCoin', '600', 36, 26, maxW, FONT);
-      g.fillText('Pay me with FierCoin', x, y - 8);
+    if (name) { // the name stays in a plain font, exactly as it was typed
+      fitFont(g, name, 'bold', 56, 42, maxW, FONT);
+      for (const line of wrap(g, name, maxW, 2)) { g.fillText(line, x, y); y += 62; }
+      g.fillStyle = BRONZE; fitFont(g, 'Pay me with FierCoin', '600', 38, 26, maxW, ROMAN);
+      g.fillText('Pay me with FierCoin', x, y - 6);
     } else {
-      g.font = 'bold 58px ' + FONT;
-      for (const line of wrap(g, 'Pay me with FierCoin', maxW, 2)) { g.fillText(line, x, y); y += 64; }
+      fitFont(g, 'Pay me with', '600', 58, 40, maxW, ROMAN);
+      for (const line of wrap(g, 'Pay me with FierCoin', maxW, 2)) { g.fillText(line, x, y); y += 62; }
     }
-    g.fillStyle = '#6b5a4e'; g.font = '28px ' + FONT;
+    g.fillStyle = GREY; g.font = '28px ' + FONT;
     const how = wrap(g, 'Scan with the FierCoin app to pay', maxW, 2);
-    const last = 428; // baseline of the last line, kept clear of the address below
+    const last = 424; // baseline of the last line, kept clear of the address below
     how.forEach((line, i) => g.fillText(line, x, last - (how.length - 1 - i) * 36));
 
-    // Bottom: the whole address (so it can be checked by eye) and the motto.
-    g.fillStyle = '#1d1712'; fitFont(g, o.address, '', 31, 18, W - 54 - x, MONO);
-    g.fillText(o.address, x, 508);
-    g.fillStyle = '#d84315'; g.font = '600 28px ' + FONT;
-    g.fillText('FIRC  ·  Freedom Is Everyone’s Right', x, 556);
+    // Bottom: the whole address (so it can be checked by eye), a thin line and the motto.
+    g.fillStyle = INK; fitFont(g, o.address, '', 31, 18, right - x, MONO);
+    g.fillText(o.address, x, 493);
+    g.fillStyle = PALE; g.fillRect(x, 513, right - x, 2);
+    g.fillStyle = BRONZE; g.font = '700 27px ' + ROMAN;
+    g.fillText('FIRC  ·  Freedom Is Everyone’s Right', x, 551);
     return canvas;
   }
 

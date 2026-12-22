@@ -15,7 +15,7 @@ const V = require('./test-vectors.json');
 
 const WEB = path.join(__dirname, '../explorer/web');
 const WORDS = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css', '.woff2': 'font/woff2' };
 
 function findBrowser() {
   const c = [process.env.BROWSER,
@@ -83,7 +83,8 @@ function vaultApi(S, req, res) {
 
 // A stand-in FierCoin server: the wallet files plus a tiny API. `S` changes how it behaves:
 // S.down = 502 for every wallet file (like Caddy with the Explorer stopped), S.slowMs = answer
-// wallet files late, S.apiDown = no live data (no internet), S.version = a marker put into index.html, S.utxos = the online coin list.
+// wallet files late, S.apiDown = no live data (no internet), S.version = a marker put into index.html, S.utxos = the online coin list,
+// S.files = {path: text} sent instead of the real files, S.lost = (file name) => true for wallet files that don't arrive.
 function startServer(S = {}) {
   const calls = [];
   const srv = http.createServer((req, res) => {
@@ -104,13 +105,16 @@ function startServer(S = {}) {
     }
     if (req.url === '/api/stats') return res.end(JSON.stringify(S.stats || {}));
     if (req.url === '/api/network') return res.end(JSON.stringify(S.network || {}));
+    if (req.url === '/api/richlist') return res.end(JSON.stringify(S.richlist || []));
     if (req.url === '/api/broadcast') {
       let body = '';
       req.on('data', (d) => { body += d; });
       return req.on('end', () => { (S.sent = S.sent || []).push(JSON.parse(body).hex); res.end(JSON.stringify({ txid: 'ff'.repeat(32) })); });
     }
     if (req.url.startsWith('/api/')) { res.writeHead(404); return res.end('{}'); }
-    if (S.down) { res.writeHead(502); return res.end('Bad Gateway'); }
+    if (S.down || (S.lost && S.lost(path.basename(req.url.split('?')[0])))) { res.writeHead(502); return res.end('Bad Gateway'); }
+    const other = S.files && S.files[req.url.split('?')[0]];
+    if (other) { res.writeHead(200, { 'Content-Type': TYPES[path.extname(req.url)] || 'text/html', 'Cache-Control': 'no-store' }); return res.end(other); }
     let p = path.join(WEB, decodeURIComponent(req.url.split('?')[0]));
     if (p.endsWith(path.sep) || p.endsWith('/')) p = path.join(p, 'index.html');
     fs.readFile(p, (err, data) => {
@@ -382,6 +386,26 @@ test('Android app: pays over the mesh radio with its own wallet, with no interne
     await b.evaluate("meshNew(); __st.hex = '02' + 'ab'.repeat(3000); $('meshTo').value = 'firc1q4rsdpgwhsqmgjjq5jzm8kcvq7ulhu4ws0k55t6'; $('meshAmt').value = '2'; meshMake()");
     assert.match(await b.evaluate("$('meshMsg').textContent"), /too big/);
     assert.equal(await b.evaluate('__st.sent'), 2);
+  } finally {
+    b.close();
+  }
+});
+
+test('Android app: a QR code with a broken amount still fills in the address, and a refresh keeps the place of the keyboard', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    await b.page('Page.enable');
+    await b.page('Page.addScriptToEvaluateOnNewDocument', { source: `(${androidStandIn})(${JSON.stringify(V.payment)})` });
+    await b.page('Page.navigate', { url: 'file://' + path.join(__dirname, '../android-app/assets/index.html') });
+    await until(b.evaluate, "typeof handleQr === 'function' && getComputedStyle(document.getElementById('loading')).display === 'none'", 'the Android app page to start');
+    const to = 'firc1q4rsdpgwhsqmgjjq5jzm8kcvq7ulhu4ws0k55t6';
+    const scan = (code) => b.evaluate(`(() => { $('sendTo').value = $('sendAmt').value = ''; try { handleQr(${JSON.stringify(code)}); } catch (e) {} return [$('sendTo').value, $('sendAmt').value]; })()`);
+    assert.deepEqual(await scan(`fiercoin:${to}?amount=2.5`), [to, '2.5']);
+    assert.deepEqual(await scan(`fiercoin:${to}?amount=%`), [to, '']);
+    // The app asks for the payments every few seconds. While nothing is new, whoever is on a row (keyboard, screen reader) stays on it.
+    const pays = (confirmations) => JSON.stringify([1, 2, 3].map((n) => ({ category: 'receive', amount: n, txid: 'ab'.repeat(32), vout: n, confirmations, time: 1794600000 + n })));
+    assert.equal(await b.evaluate(`(() => { tab('history'); renderActivity(${pays(1)}); const row = $('activity').children[1]; row.focus(); renderActivity(${pays(1)}); return document.activeElement === row; })()`), true);
+    assert.match(await b.evaluate(`renderActivity(${pays(2)}); $('activity').textContent`), /2 of 6 confirmations/);
   } finally {
     b.close();
   }
@@ -767,6 +791,26 @@ test('Network page: counters, payments per day, and computers by country on the 
   }
 });
 
+test('Explorer: an address is whole on paper, and on a computer the browser can find it', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const { srv, port } = await startServer({ richlist: [{ address: V.coins.address, balance: 5 }] });
+  const b = await launch(exe);
+  try {
+    const found = `(() => { getSelection().removeAllRanges(); return window.find('${V.coins.address}', false, false, true); })()`;
+    const width = (w) => b.page('Emulation.setDeviceMetricsOverride', { width: w, height: 900, deviceScaleFactor: 1, mobile: false });
+    await width(1280);
+    await b.page('Page.navigate', { url: `http://127.0.0.1:${port}/#/rich` });
+    await until(b.evaluate, "!!document.querySelector('#main a.ex-code')", 'the rich list');
+    assert.equal(await b.evaluate(found), true, 'on a computer');
+    await b.page('Emulation.setEmulatedMedia', { media: 'print' });
+    await width(480); // a narrow sheet: the address needs two lines
+    assert.equal(await b.evaluate(found), true, 'on paper');
+  } finally {
+    b.close();
+    srv.close();
+    srv.closeAllConnections();
+  }
+});
+
 // Reads a QR code on the page with the same scanner code the wallet uses.
 const readQr = (b, sel) => b.evaluate(`(async () => {
   const xml = new XMLSerializer().serializeToString(document.querySelector(${JSON.stringify(sel)}));
@@ -871,6 +915,8 @@ test('offline copy: a server error page or a slow update never breaks the wallet
     S.down = true;
     await b.page('Page.reload', {});
     await until(b.evaluate, ready, 'wallet to open from its saved copy');
+    // A file that isn't in the saved copy is missing. It must not come back as the wallet's page.
+    assert.equal(await b.evaluate("fetch('not-saved.css').then((r) => r.headers.get('content-type'), () => 'missing')"), 'missing');
     // A new version arrives on a very slow link: this time the saved copy opens...
     S.down = false; S.version = 'v2'; S.slowMs = 6500;
     await b.page('Page.reload', {});
@@ -882,4 +928,49 @@ test('offline copy: a server error page or a slow update never breaks the wallet
     await until(b.evaluate, ready, 'wallet to open from its saved copy');
     assert.equal(await b.evaluate("document.querySelector('meta[name=x-version]')?.content"), 'v2');
   });
+});
+
+// The wallet published before December 22, 2026 has a worker that knows only its own files. For any other file it can't
+// get, it hands out the wallet's page. A style sheet that comes back as a page is no style at all: then every screen is
+// open at once. So the wallet's page must carry its style inside itself.
+test('an update on a bad line: the new page keeps its look with the old worker', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const had = ['firc-lib.js', 'mesh.js', 'fierpay.js', 'welcome.js', 'qrcode.js', 'jsQR.js', 'miner.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'coin.png'];
+  const oldWorker = fs.readFileSync(path.join(WEB, 'wallet/sw.js'), 'utf8')
+    .replace(/const FILES = \[[^\]]*\]/, 'const FILES = ' + JSON.stringify(['./', 'index.html', ...had]))
+    .replace(/\(r\) => r \|\| .*;$/m, "(r) => r || caches.match('index.html'));");
+  assert.match(oldWorker, /FILES = \["\.\/","index\.html","firc-lib\.js"/);
+  const oldPage = '<!doctype html><title>old</title><script>navigator.serviceWorker.register("sw.js")</script>';
+  const S = { files: { '/wallet/': oldPage, '/wallet/index.html': oldPage, '/wallet/sw.js': oldWorker } };
+  const { srv, port } = await startServer(S);
+  let b;
+  try {
+    b = await launch(exe);
+    await b.page('Page.navigate', { url: `http://127.0.0.1:${port}/wallet/` });
+    await until(b.evaluate, '!!(navigator.serviceWorker && navigator.serviceWorker.controller)', 'the old version to be saved');
+    const look = async (when) => {
+      await b.page('Page.reload', {});
+      await until(b.evaluate, "document.readyState === 'complete' && typeof FIRC === 'object' && !!document.querySelector('.screen.on')", 'the new page to open, ' + when);
+      const r = await b.evaluate(`({
+        screens: [...document.querySelectorAll('.screen')].filter((e) => e.offsetHeight).length,
+        gold: getComputedStyle(document.documentElement).getPropertyValue('--fg-gold').trim() !== '',
+        app: getComputedStyle(document.documentElement).getPropertyValue('--pie-track').trim() !== '',
+        broken: [...document.images].filter((i) => i.offsetWidth && !i.naturalWidth && getComputedStyle(i).visibility !== 'hidden').map((i) => i.getAttribute('src')),
+        logo: document.querySelector('.brand img').naturalWidth > 0 })`);
+      await b.shot('update-' + when.replace(/ /g, '-'));
+      return r;
+    };
+    // The new page arrives. The new files don't.
+    S.files = { '/wallet/sw.js': oldWorker };
+    S.lost = (name) => name.includes('.') && name !== 'index.html' && name !== 'sw.js' && !had.includes(name);
+    const good = { screens: 1, gold: true, app: true, broken: [], logo: false };
+    assert.deepEqual(await look('new files lost'), good);
+    S.down = true; // no signal at all: the saved copy of the new page
+    assert.deepEqual(await look('no signal'), good);
+    S.down = false; S.lost = null; S.files = {}; // the signal is back
+    assert.deepEqual(await look('signal back'), { ...good, logo: true });
+  } finally {
+    if (b) b.close();
+    srv.close();
+    srv.closeAllConnections();
+  }
 });
