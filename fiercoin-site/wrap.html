@@ -157,7 +157,7 @@ details.paid .field { margin:10px 0 10px; }
         <span id="wallet-addr" style="font-size:13px;color:var(--muted);margin-left:12px;"></span>
       </div>
       <button class="btn" id="burn-btn" onclick="doBurn()" disabled>Burn wFIER</button>
-      <p style="font-size:13px;color:var(--muted);margin-top:12px;">You need a little ETH on Base, in the same wallet, to pay the burn's network fee. Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
+      <p style="font-size:13px;color:var(--muted);margin-top:12px;">You need a little ETH on Base, in the wallet that holds your wFIER, to pay the network fee for the burn. Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
     </div>
 
     <!-- HOW IT WORKS TAB -->
@@ -447,7 +447,7 @@ async function registerTxid() {
     const d = (await r.json().catch(() => null)) || {};
     if (r.ok) showMsg("wrap-msg", "ok", d.amount && d.evm_address
       ? "Registered: " + d.amount + " wFIER is minted to " + d.evm_address + " once the deposit has 6 confirmations."
-      : "Registered: the deposit is minted once it has 6 confirmations.");
+      : "Registered: your wFIER is minted once the deposit has 6 confirmations.");
     else showMsg("wrap-msg", r.status === 409 ? "info" : "err", d.error || ("The bridge's server said " + r.status + "."));
     refreshRequest();
   } catch (e) {
