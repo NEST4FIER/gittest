@@ -405,20 +405,43 @@ WRAPPED FIERCOIN (wFIER)
 wFIER is FierCoin "wrapped" as a token on the Base network, so you can hold it in MetaMask
 and use it in Base apps. Each wFIER is backed by 1 real FIRC held in custody.
 On the FierCoin website, open the "Wrap" tab.
-1. Wrap (FIRC to wFIER): type your Base address (the 0x... address in MetaMask) and how much
-   FIRC to wrap, at least 1. The page then shows an exact amount and an address. Send exactly
-   that amount, down to the last digit, before the time shown: that's how the bridge knows
-   the payment is yours. After 6 confirmations (about 15 minutes) the same amount of wFIER
-   arrives in MetaMask. Now and then it takes a few hours.
-2. Unwrap (wFIER to FIRC): on the same page, give your firc1... address and burn your wFIER,
-   at least 0.1. The FIRC, less the FierCoin network fee, is sent to you by hand, so it can
-   take hours.
+1. Wrap (FIRC to wFIER): copy your 0x... address from MetaMask and paste it as your Base
+   address: wFIER sent to a wrong address is lost. Type how much FIRC to wrap, at least 1,
+   then click "Get my deposit details". The page then shows an exact amount and an address.
+   The amount can be up to 0.1 FIRC more than you typed, so don't ask to wrap all you have.
+   To pay: send exactly that amount, down to the last digit, in one payment, before the time
+   shown: that's how the bridge knows the payment is yours. It can't match any other amount
+   by itself. Pay it only once. For another wrap, get new details and send only what they
+   show, never an amount or address saved before.
+   The fee goes on top: on the PC leave "Subtract fee from amount" unticked, and on a phone
+   don't use "Max" or "Send everything".
+   Then wait: after 6 confirmations the same amount of wFIER arrives in MetaMask (to see it,
+   import the token: see "Contract" below). That takes about 15 minutes when many people
+   mine. It can take hours at quiet times, when Base is slow, or when the person who holds
+   the FIRC must first confirm by hand that it arrived. To see how it's going, open the Wrap
+   page again in the same browser.
+2. Unwrap (wFIER to FIRC): on the same page, open "Unwrap" and give your firc1... address
+   and the amount, at least 0.1 wFIER. Click "Connect MetaMask", then "Burn wFIER", and
+   confirm in MetaMask. On a phone, open the Wrap page in the MetaMask app's own browser:
+   other browsers can't reach MetaMask. Once the burn is final on Base, the FIRC, less the
+   FierCoin network fee, is sent to you by hand, so it can take hours.
 - Contract: 0xBd450459D86bACC61D590EAbfa025A592E7a29c8 on Base (chain ID 8453).
+  To see your wFIER, switch MetaMask to Base, then import the token with this address.
+  Symbol: wFIER. Decimals: 8. Other tokens can copy the name: only this address is wFIER.
+- Base not in your MetaMask yet? "Connect MetaMask" on the Unwrap tab offers to add it.
+  Or add it by hand: network name Base, chain ID 8453, currency symbol ETH,
+  RPC URL https://mainnet.base.org
+  and block explorer https://basescan.org
 - It is custodial: one person holds the FIRC behind every wFIER. Only wrap what you're
   happy to trust them with, and check the deposit address on the official website.
 - You need a little ETH on Base in MetaMask to pay the network fee when you unwrap.
+  Wrapping needs no ETH.
+- Burn wFIER only on the Wrap page: it checks your address and amount first. Anywhere
+  else, a burn with a mistyped FierCoin address still goes through, and the bridge can't
+  send FIRC to it.
 - An older token, WFIRC on BNB Smart Chain (0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0),
-  is not wFIER. The website no longer wraps or unwraps it.
+  is not wFIER. The website no longer wraps or unwraps it. Older copies of this guide call
+  it wFIERC. In MetaMask, import only the Base contract above.
 
 
 HONEST WARNINGS
@@ -427,7 +450,8 @@ HONEST WARNINGS
 - FIRC itself is not on exchanges. It has its own wallets (the FierCoin apps).
   A wrapped version, wFIER, lives on the Base network and works in MetaMask (see WRAPPED
   FIERCOIN). It is custodial: one person holds the real FIRC behind it, so while you hold
-  wFIER you're trusting them.
+  wFIER you're trusting them. That person can also freeze all wFIER, so that nobody can
+  move or unwrap it. The wFIER contract hasn't had a security audit.
 - Litecoin mining machines ("ASICs") also use Scrypt. If someone points one at FierCoin, they
   could win most blocks. Hourly difficulty adjustment keeps the network working if they leave.
 - When few people are mining, payments take longer to confirm. If no block has been found for
@@ -469,6 +493,6 @@ Gift links:          a key per gift (m/84'/2026'/1'/0'/n'), as WIF after #gift= 
 Pay page:            https://68-183-155-121.sslip.io/pay/?to=...&amount=...&label=...
 Explorer:            https://68-183-155-121.sslip.io/  (or http://68.183.155.121)
 iPhone web app:      https://68-183-155-121.sslip.io/wallet/
-Wrapped token:       wFIER, ERC-20 on Base (chain ID 8453),
-                     0xBd450459D86bACC61D590EAbfa025A592E7a29c8, custodial 1:1
+Wrapped token:       wFIER (Wrapped FierCoin), ERC-20 on Base (chain ID 8453),
+                     0xBd450459D86bACC61D590EAbfa025A592E7a29c8, 8 decimals, custodial 1:1
 Website:             https://nest4fier.github.io/gittest/fiercoin/
