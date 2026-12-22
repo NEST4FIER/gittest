@@ -177,27 +177,31 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
 .ex-lock, .ex-lock + small { vertical-align: middle; }
 .ex-lock + small { margin-left: 5px; white-space: nowrap; }
 .ex-lock svg { flex: none; width: 13px; height: 13px; color: var(--fg-gold); }
-@media (max-width: 640px) {
-  .ex-nophone { display: none; }
-  .ex-main .fg-table { font-size: 14.5px; }
-  .ex-main .fg-table td { padding: 11px 6px; }
-  .ex-main .fg-table th { padding-left: 6px; padding-right: 6px; }
-
-  /* Tables with long codes: every row becomes a small block, the code on top and the rest under it. */
+@media (max-width: 760px) { /* Tables with long codes: every row becomes a small block, the code on top and the rest under it. */
   .ex-stack, .ex-stack tbody { display: block; }
   .ex-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ex-stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 5px 14px; padding: 13px 0; border-bottom: 1px solid var(--fg-line-faint); }
+  .ex-stack tr { display: grid; grid-template-columns: minmax(92px, 1fr) auto; align-items: center; gap: 5px 14px; padding: 13px 0; border-bottom: 1px solid var(--fg-line-faint); }
   .ex-stack tr:first-child { padding-top: 4px; }
   .ex-stack tr:last-child { border-bottom: 0; padding-bottom: 2px; }
-  .ex-main .ex-stack td { display: block; width: auto; max-width: none; min-width: 0; padding: 0 2px; border: 0; }
+  .ex-main .ex-stack td { display: block; width: auto; max-width: none; min-width: 0; padding: 0 2px; border: 0; white-space: normal; overflow-wrap: anywhere; }
   .ex-stack .ex-across { grid-column: 1 / -1; }
-  .ex-stack .ex-under { grid-row: 2; grid-column: 1 / -1; color: var(--fg-muted); font-size: 14px; white-space: normal; }
+  .ex-stack .ex-under { grid-row: 2; grid-column: 1 / -1; color: var(--fg-muted); font-size: 14px; }
   .ex-stack .ex-left { grid-column: 1; }
   .ex-stack .ex-right { grid-column: 2; text-align: right; }
   .ex-ranks tr { grid-template-columns: 1.6em minmax(0, 1fr); align-items: start; }
   .ex-ranks td:last-child { grid-column: 2; }
 }
-@media (max-width: 350px) { .ex-main .fg-table { font-size: 13.5px; } .ex-main .fg-table:where(:not(.ex-stack)) :is(td, th) { padding-left: 4px; padding-right: 4px; } }
+@media (max-width: 640px) {
+  .ex-nophone { display: none; }
+  .ex-main .fg-table { font-size: 14.5px; }
+  .ex-main .fg-table td.ex-r { font-variant-numeric: normal; }
+  .ex-main .fg-table:where(:not(.ex-stack)) td { padding: 11px 6px; }
+  .ex-main .fg-table:where(:not(.ex-stack)) th { padding-left: 6px; padding-right: 6px; }
+  .fg-table:not(.ex-stack) td.ex-r { white-space: normal; } /* a very long reward takes a second line */
+}
+@media (max-width: 392px) { .ex-main .fg-table:where(:not(.ex-stack)) :is(td, th) { padding-left: 4px; padding-right: 4px; } }
+@media (max-width: 380px) { .ex-main .fg-table { font-size: 14px; } }
+@media (max-width: 350px) { .ex-main .fg-table { font-size: 13.5px; } .fg-table:not(.ex-stack) td.ex-fit { white-space: normal; } }
 
 /* ---------- One block, payment or address: labels with their values ---------- */
 
