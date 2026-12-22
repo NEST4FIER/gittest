@@ -138,17 +138,21 @@ ON AN ANDROID PHONE
    In some countries (and everywhere from 2027), Android may also ask you to wait or to confirm
    a few more times before installing an app from outside the Play Store. Follow the steps on
    the screen: that's normal for apps like FierCoin.
+   Does a Samsung phone block it? Turn off "Auto Blocker" (Settings > Security and privacy),
+   install FierCoin, then turn "Auto Blocker" on again.
 3. Open "FierCoin". It starts by itself and joins the FierCoin network.
    The top-right corner shows how many computers ("peers") you're connected to.
 4. Make your wallet safe (do this first!): on the "Balance" tab, do the 2 steps,
    "Set a wallet password" and "Back up your wallet". The backup is saved in your
-   Downloads folder. Copy it somewhere safe too, like a USB stick or your computer.
+   Downloads folder (on Android 8 and 9: in the folder Android/data/org.fiercoin.wallet/files).
+   Copy it somewhere safe too, like a USB stick or your computer.
 5. Go to the "Mining" tab and tap the big "Start mining" button. It works best while charging.
 6. Do this once, so mining doesn't stop when the screen turns off:
    More > Settings > "Let FierCoin run in the background".
 
-To update the app later: back up first, then install the new version and tap "Update".
-Never uninstall first: that deletes your wallet.
+To update the app later: back up first, then download the new version, open it and tap "Update"
+(older phones say "Install"). Never uninstall the old app: that deletes your wallet. If the phone
+refuses the update, leave the old app as it is.
 
 
 ON AN IPHONE
@@ -465,7 +469,7 @@ TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
 FierCoin version:    0.21.4.4 (the PC wallet, the server and the home nodes)
-                     0.21.4.1 (the Android app)
+                     0.21.4.4 (the Android app)
 Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000, 5,000 and (since 0.21.4.3) 5,500
                      are pinned: no other block is accepted at those heights, and a node
                      that has the newest pinned block refuses any fork from before it. Since 0.21.4.2 a node also drops a fake
