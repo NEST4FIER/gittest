@@ -10,6 +10,7 @@
   /* The onyx and gold look is in the two files above. Their originals are in ../../branding/style, and
      ../../branding/sync.sh copies them here. This block holds only what this app needs on top of them.
      A phone can have an old WebView, so: plain selectors only, and top/right/bottom/left instead of "inset". */
+  html { scroll-padding: 62px 0 84px; } /* whatever is scrolled to stays clear of the tabs and of the Send and Receive bar */
   body { margin: 0; padding: 0 0 96px; }
   .click { cursor: pointer; }
   .click:active { opacity: .75; }
@@ -31,14 +32,14 @@
   .card.jewel button { margin-top: 16px; }
   .mono, #sendTo, #meshTo { font-family: var(--fg-font-mono); }
   .mono { font-size: 13px; word-break: break-all; }
-  /* Line icons (arrows, the scan corners) in the colour of the words beside them */
+  /* Line icons (arrows, the scan corners) in the color of the words beside them */
   .i { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; }
   .i.scan { width: 18px; height: 18px; }
   /* Small buttons keep their looks, but a finger gets at least 44 px */
   .pill, .link, .back button, button.small, .chip, .fc-copy { position: relative; }
-  .pill::after, .link::after, .back button::after, button.small::after, .chip::after, .fc-copy::after { content: ""; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
+  .pill::after, .link::after, .back button::after, button.small::after, .chip::after, .fc-copy::after { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
   .pill::after { top: -9px; bottom: -9px; }
-  .fc-copy::after { left: -8px; right: -8px; top: -12px; bottom: -12px; }
+  .fc-copy::after { left: -8px; right: -8px; top: -16px; bottom: -14px; }
   nav button:focus-visible, .actions button:focus-visible, summary:focus-visible { outline-offset: -3px; }
 
   /* Starting up: the coin, the name, the motto */
@@ -81,12 +82,11 @@
 
   /* More */
   #scr-more { padding-top: 12px; }
-  #dConnect { scroll-margin-top: 62px; } /* the top right button opens it: keep it clear of the tabs */
   .inner > .note:first-child { margin-top: 0; margin-bottom: 14px; }
   .inner p { margin: 0 0 14px; font-size: 15px; line-height: 1.55; }
   .inner p:last-child { margin-bottom: 0; }
   .inner p b { color: var(--fg-gold-pale); }
-  .nodes > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--fg-line-faint); }
+  .nodes > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 45px; padding: 11px 0; border-bottom: 1px solid var(--fg-line-faint); }
   .nodes > div:last-child { border-bottom: 0; }
   #nodes > div { font: 14px/1.4 var(--fg-font-mono); word-break: break-all; }
   #nodes button { flex: none; }
