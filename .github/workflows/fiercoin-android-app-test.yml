@@ -6,7 +6,8 @@
 #      links and licenses, and no old link. Its node runs as on a phone (QEMU, Android's own system
 #      files, the app's own options): compat.sh next to a 0.21.4.3 node, upgrade.sh on a wallet made
 #      by the published app (the one on the branch this pull request goes into).
-#   3. live.sh: the same node syncs the live chain from the real FierCoin network.
+#   3. live.sh: the same node syncs the live chain from the real FierCoin network. Then it takes over
+#      the folder of the published app's node, once that has the real chain too.
 #   4. If this pull request changes the published app (fiercoin-site/download/FierCoin-Android.apk),
 #      it must be the tested, signed app from next/, and the guide must name its version.
 # The node never mines on the real network here and takes no incoming connections. No secrets.
@@ -139,13 +140,28 @@ jobs:
       - name: Get Android's own system files (setup.sh)
         run: $TESTS/setup.sh
 
-      - name: Sync the live chain, as a phone does
+      - name: Sync the live chain, as a phone does, then update a phone that has it
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           NEW=fiercoin-release/android-app/next/FierCoin-Android-$APP_VERSION.apk
           [ -f "$NEW" ] || NEW=fiercoin-release/android-app/next/FierCoin-Android-$APP_VERSION-unsigned.apk
-          $TESTS/live.sh "$NEW"
+          # The app people have today, as in the other job. If it is already the new one, there is
+          # nothing to update.
+          OLD=$RUNNER_TEMP/published.apk
+          if [ -n "$BASE" ]; then
+            git fetch --quiet --depth=1 origin "$BASE"
+            git show "$BASE:fiercoin-site/download/FierCoin-Android.apk" > "$OLD"
+          else
+            cp fiercoin-site/download/FierCoin-Android.apk "$OLD"
+          fi
+          if cmp -s "$OLD" "$NEW"; then OLD=; fi
+          $TESTS/live.sh "$NEW" "$OLD"
 
       - name: The node's own log, if something failed
         if: failure()
         run: |
-          tail -n 80 ~/fiercoin-android-app-test/live/data/debug.log 2>/dev/null || true
+          for f in ~/fiercoin-android-app-test/live/*/debug.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; tail -n 80 "$f"; echo "::endgroup::"
+          done
