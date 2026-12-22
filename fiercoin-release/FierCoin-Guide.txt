@@ -133,11 +133,12 @@ first: your wallet, coins and settings stay as they are.
 ON AN ANDROID PHONE
 -------------------
 1. On your phone, download "FierCoin-Android.apk" from the FierCoin website and open it.
+   If your browser says the file might be harmful, tap "Download anyway".
 2. If Android asks, allow installs from this source, then tap "Install".
    It isn't from the Play Store, so you may see a warning. Tap "More details", then "Install anyway".
-   In some countries (and everywhere from 2027), Android may also ask you to wait or to confirm
-   a few more times before installing an app from outside the Play Store. Follow the steps on
-   the screen: that's normal for apps like FierCoin.
+   From 2027, Android may also ask you to wait or to confirm a few more times before installing
+   an app from outside the Play Store. Follow the steps on the screen: that's normal for apps
+   like FierCoin.
    Does a Samsung phone block it? Turn off "Auto Blocker" (Settings > Security and privacy),
    install FierCoin, then turn "Auto Blocker" on again.
 3. Open "FierCoin". It starts by itself and joins the FierCoin network.
@@ -150,10 +151,21 @@ ON AN ANDROID PHONE
 6. Do this once, so mining doesn't stop when the screen turns off:
    More > Settings > "Let FierCoin run in the background".
 
-To update the app later: back up first, then download the new version, open it and tap "Update"
-(older phones say "Install"). Then open FierCoin again. If you were mining, tap "Start mining"
-again: updating stops it. Never uninstall the old app: that deletes your wallet. If the phone
-refuses the update, leave the old app as it is.
+
+UPDATING THE ANDROID APP
+------------------------
+When a new version comes out, install it over the old one. Never uninstall the old app: that
+deletes your wallet. After the update, your wallet, coins and settings are still there.
+1. Back up first: More > "Keep your coins safe" > "Back up wallet". Copy the file it names to a
+   computer or a USB stick. (Have more than one wallet? Choose each one under More > "Wallets"
+   and back it up too.)
+2. Download the new "FierCoin-Android.apk" from the website. If asked, tap "Download again"
+   or "Download anyway".
+3. Open the newest file (it may be called "FierCoin-Android (1).apk") and tap "Update" (older
+   phones say "Install"). If Android warns you, see step 2 of "ON AN ANDROID PHONE" above.
+4. Open FierCoin again. If you were mining, tap "Start mining" again: updating stops it.
+5. If the phone refuses the update, leave the old app as it is and ask for help. Your wallet is
+   still in it.
 
 
 ON AN IPHONE
