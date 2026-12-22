@@ -1,0 +1,357 @@
+/* FierCoin Explorer: page layout. The colours, letters, buttons and cards are in fier-gold.css (shared with the
+   website and the apps; its master copy is fiercoin-release/branding/style). index.html, wrap.html and
+   pay/index.html all use this file. Phones: 640 px wide or less. */
+
+:root { color-scheme: dark; }
+html { scroll-padding-top: 52px; } /* the Tab key stops below the menu bar, not behind it */
+.ex { font-size: 16px; line-height: 1.55; }
+
+/* ---------- The bar on top: "FierCoin" with a small "Explorer" under it ---------- */
+
+.ex-brand__name { display: grid; justify-items: center; }
+.ex-brand__name small { margin: 6px -.4em 0 0; font-size: 9px; line-height: 1; font-weight: 700; letter-spacing: .4em; color: var(--fg-gold-label); }
+/* Easy to hit with a finger: the area that answers to a tap reaches a little further than what you see. */
+.ex .fg-pill, .ex .fg-brand, .ex-more a, a.ex-code, a.ex-link, .ex-alone, .ex-copy { position: relative; }
+.ex .fg-pill::after, .ex .fg-brand::after, .ex-more a::after, a.ex-code::after, a.ex-link::after, .ex-alone::after, .ex-copy::after { content: ""; position: absolute; inset: -13px 0; }
+.ex .fg-pill::after, .ex .fg-brand::after { inset: -8px -5px; }
+@media (max-width: 720px) { .ex-wide { display: none; } }
+@media (max-width: 379px) { .ex-brand__name small { font-size: 8.5px; letter-spacing: .34em; margin-right: -.34em; } }
+
+/* ---------- The first screen (home page only) ---------- */
+
+html:not(.ex-home) .ex-hero { display: none; }
+.ex-hero { padding-top: clamp(36px, 4.4vw, 56px); padding-bottom: clamp(34px, 4vw, 48px); }
+.ex-title { margin: 0; }
+.ex-wordmark { display: block; }
+.ex-wordmark__sub { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 12px 0 18px; font: 700 12px/1 var(--fg-font-display); letter-spacing: .4em; text-transform: uppercase; color: var(--fg-gold-label); }
+.ex-wordmark__sub::before, .ex-wordmark__sub::after { content: ""; width: 34px; height: 1px; background: var(--fg-line-strong); }
+.ex-wordmark__sub::after { margin-left: -.4em; }
+.ex-hero .fg-motto { margin-bottom: 16px; text-wrap: balance; }
+.ex-hero .fg-lede { margin-bottom: 26px; max-width: 33em; }
+.ex-hero .fg-actions { max-width: 600px; }
+.ex-hero .fg-actions .fg-btn { flex: 1 1 auto; white-space: nowrap; }
+
+/* "Newest block #8,769 · 36 sec ago". Invisible until a real block is known; its place is kept, so nothing
+   jumps when it appears. */
+.ex-live { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 17px; margin: 22px 0 0; font: 700 11px/1.5 var(--fg-font-display); letter-spacing: .16em; text-transform: uppercase; color: var(--fg-muted); visibility: hidden; opacity: 0; transition: opacity .9s var(--fg-ease); }
+.ex-live.is-on { visibility: visible; opacity: 1; }
+.ex-live b { font-weight: 700; color: var(--fg-gold); }
+
+@media (max-width: 560px) { /* phones: a tighter first screen, so the search box shows without scrolling */
+  .ex-hero { padding-top: 22px; padding-bottom: 26px; }
+  .ex-hero .fg-coin { --fg-coin-size: 128px; }
+  .ex-wordmark { margin-top: 20px; }
+  .ex-wordmark__sub { margin: 10px 0 14px; }
+  .ex-hero .fg-motto { margin-bottom: 12px; }
+  .ex-hero .fg-lede { font-size: 16px; margin-bottom: 20px; }
+  .ex-live { margin-top: 16px; }
+}
+@media (max-width: 374px) { .ex-live { gap: 8px; letter-spacing: .07em; } }
+@media (min-width: 900px) { /* computers: the coin beside the words, so the numbers show on the first screen */
+  .ex-hero { text-align: left; background: radial-gradient(ellipse 34% 72% at 28% 50%, rgba(242, 193, 78, .13), rgba(242, 193, 78, 0) 70%), var(--fg-onyx); }
+  .ex-hero__in { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(44px, 6vw, 80px); max-width: 1000px; margin: 0 auto; }
+  .ex-hero .fg-coin { --fg-coin-size: 212px; margin: 0 26px; }
+  .ex-wordmark { margin-top: 0; padding-left: 0; }
+  .ex-wordmark__sub { justify-content: flex-start; }
+  .ex-wordmark__sub::before { display: none; }
+  .ex-hero .fg-motto, .ex-hero .fg-lede, .ex-hero .fg-actions { margin-left: 0; margin-right: 0; }
+  .ex-hero .fg-actions { justify-content: flex-start; }
+  .ex-live { justify-content: flex-start; }
+}
+
+/* ---------- Search ---------- */
+
+.ex-find { max-width: calc(780px + 2 * var(--fg-gutter)); margin: 0 auto; padding: clamp(22px, 2.4vw, 30px) var(--fg-gutter) 0; }
+.ex-home .ex-find { padding-top: 0; }
+.ex-search { display: flex; gap: 10px; margin: 0; }
+.ex-search .fg-field { flex: 1; min-width: 0; }
+.ex-search .fg-field::-webkit-search-cancel-button { -webkit-appearance: none; width: 30px; height: 30px; margin: 0 -6px 0 6px; cursor: pointer; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' stroke='%23d4ad5c' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M1.5 1.5l9 9M10.5 1.5l-9 9'/%3E%3C/svg%3E") center no-repeat; }
+.ex-search .fg-field:placeholder-shown { text-overflow: ellipsis; }
+.ex-search .fg-field:placeholder-shown::-webkit-search-cancel-button { display: none; } /* nothing to clear yet: the hint gets the room */
+.ex-search .fg-btn { flex: none; min-width: 142px; }
+.ex-find .fg-note { margin: 12px 0 0; }
+@media (max-width: 480px) { /* only the magnifier; the word is still there for people who listen to the page */
+  .ex-search .fg-field { padding-left: 13px; padding-right: 13px; }
+  .ex-search .fg-btn { min-width: 54px; padding: 0; }
+  .ex-search .fg-btn svg { width: 19px; height: 19px; }
+  .ex-search__word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* ---------- The page itself: cards, one under the other ---------- */
+
+.ex-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: var(--fg-page); margin: 0 auto; padding: clamp(22px, 2.4vw, 30px) var(--fg-gutter) clamp(40px, 6vw, 64px); outline: none; }
+.ex-main > :empty { display: none; }
+.ex-main[aria-busy="true"] { min-height: 60vh; opacity: .55; transition: opacity .25s linear .35s; } /* a slow answer: the page dims while it waits */
+:where(.ex-main) p { margin: 0 0 12px; }
+.ex-main .fg-note { margin: 0; }
+.ex-main .fg-card > p:last-child { margin-bottom: 0; }
+.ex-main p.fg-muted { font-size: 15px; }
+.ex-main .fg-card h1, .ex-main .fg-card h2 { margin: 0 0 12px; font-size: clamp(19px, 1.8vw, 22px); line-height: 1.3; color: var(--fg-gold); }
+.ex-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin-bottom: 8px; }
+.ex-main .ex-head h2 { margin: 0; }
+.ex-main .ex-head p { margin: 0; font-size: 14px; color: var(--fg-muted); }
+.ex-main .ex-head p.fg-info { color: var(--fg-info); }
+.ex-main .ex-head p.fg-error { color: var(--fg-error); }
+.ex-more { margin: 18px 0 0; padding: 0 2px; font-size: 15px; }
+.ex-small { margin: 16px 0 0; font-size: 13px; line-height: 1.6; color: var(--fg-muted); }
+.ex-unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* only for people who listen to the page */
+.ex-main .ex-list { margin: 0; }
+.ex-main .ex-list li { margin: 0; padding: 11px 0; border-top: 1px solid var(--fg-line-faint); }
+.ex-main .ex-list li:first-child { border-top: 0; padding-top: 2px; }
+.ex-main .ex-list li:last-child { padding-bottom: 0; }
+.ex-main .ex-list li::before { content: none; }
+
+/* ---------- Numbers ----------
+   --cols: how many stand side by side. Labels, numbers and notes line up across a row (subgrid). */
+
+.ex-nums { padding: 12px clamp(7px, 1.5vw, 18px); container-type: inline-size; }
+.ex-stats { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+.ex-stats--4 { --cols: 4; }
+.ex-stats--3 { --cols: 3; }
+.ex-stats + .ex-stats { border-top: 1px solid var(--fg-line-faint); }
+.ex-stats .fg-stat { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; padding: 18px 10px 22px; }
+.ex-stats .fg-stat::before { top: 24%; bottom: 24%; }
+.ex-stats .fg-stat__label { align-self: end; }
+.ex-stats .fg-stat__value { align-self: end; margin: 5px 0 6px; font-size: clamp(30px, 3.2vw, 40px); }
+.ex-stats--small .fg-stat { padding: 16px 10px 14px; }
+.ex-stats--small .fg-stat__label { font-size: 9.5px; color: var(--fg-muted); }
+.ex-stats--small .fg-stat__value { margin: 3px 0 1px; font-size: 22px; color: var(--fg-text); }
+/* A long number gets smaller letters instead of breaking in two. --n: how wide it is, in em (the page works it out). */
+@supports (width: 1cqi) {
+  .ex-stats .fg-stat__value { font-size: clamp(11px, calc((100cqi / var(--cols) - 20px) / var(--n, 5)), clamp(30px, 3.2vw, 40px)); }
+  .ex-stats--small .fg-stat__value { font-size: clamp(11px, calc((100cqi / var(--cols) - 20px) / var(--n, 5)), 22px); }
+}
+.ex .is-new { animation: ex-glow 1.8s ease-out; }
+@keyframes ex-glow { 0%, 30% { color: var(--fg-gold-pale); text-shadow: 0 0 22px rgba(242, 193, 78, .9); } }
+/* How much of all the coins there will ever be has been mined. */
+.ex-bar { display: block; width: min(150px, 86%); height: 2px; margin: 1px auto 11px; border-radius: 2px; background: rgba(212, 173, 92, .3); }
+.ex-bar i { display: block; min-width: 3px; max-width: 100%; height: 100%; border-radius: inherit; background: var(--fg-gold-pale); box-shadow: 0 0 6px rgba(242, 193, 78, .8); }
+
+@media (min-width: 641px) {
+  .ex-stats--3 .fg-stat:nth-child(3n+1)::before, .ex-stats--4 .fg-stat:nth-child(4n+1)::before { content: none; }
+  .ex-stats--3 .fg-stat:nth-child(n+4) { border-top: 1px solid var(--fg-line-faint); }
+  /* A last row that isn't full: one goes across, two share the row. */
+  .ex-stats--3 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ex-stats--3 .fg-stat { grid-column: span 2; }
+  .ex-stats--3 .fg-stat:nth-child(3n+1):last-child { grid-column: 1 / -1; }
+  .ex-stats--3 .fg-stat:nth-child(3n+1):nth-last-child(2), .ex-stats--3 .fg-stat:nth-child(3n+2):last-child { grid-column: span 3; }
+}
+@media (max-width: 640px) { /* phones: two by two, a last odd one goes across */
+  .ex-nums { padding-top: 6px; padding-bottom: 6px; }
+  .ex-stats--3, .ex-stats--4 { --cols: 2; }
+  .ex-stats .fg-stat { padding: 18px 8px 16px; }
+  .ex-stats--small .fg-stat { padding: 14px 8px 12px; }
+  .ex-stats .fg-stat:nth-child(odd)::before { content: none; }
+  .ex-stats .fg-stat:nth-child(n+3) { border-top: 1px solid var(--fg-line-faint); }
+  .ex-stats .fg-stat:nth-child(odd):last-child { grid-column: 1 / -1; }
+}
+
+/* ---------- Long codes: addresses, hashes and transaction IDs ----------
+   .ex-mid shortens one in the middle when there isn't room: a first part that ends in "…" where it has to, then
+   its last 6 letters. The whole code stays in the page, so selecting and copying it gives all of it.
+   On a computer and on paper it is one whole piece of text: there is room, and the browser's search finds it. */
+
+.ex-code { font-size: 13.5px; line-height: 1.7; color: var(--fg-text-soft); }
+a.ex-code { text-decoration: none; }
+.ex-mid { display: inline-block; max-width: 100%; white-space: nowrap; overflow-wrap: normal; vertical-align: bottom; }
+.ex-mid > span { display: inline-block; vertical-align: bottom; }
+.ex-mid > :first-child { max-width: calc(100% - 6ch); overflow: hidden; text-overflow: ellipsis; }
+@supports (width: round(down, 1px, 1ch)) { /* whole letters only, so there is no gap before the last 6 (the "…" needs a hair more than a letter) */
+  .ex-mid { max-width: round(down, calc(100% + .4px), 1ch); }
+  .ex-mid > :first-child { max-width: calc(round(down, calc(100% - 6ch + .4px), 1ch) + .5px); }
+}
+.ex-short .ex-mid > :first-child { max-width: calc(14ch + .5px); }
+a .ex-mid { background: linear-gradient(var(--fg-line-strong), var(--fg-line-strong)) 0 calc(100% - 2px) / 100% 1px no-repeat; }
+a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor); }
+.ex-link { font-weight: 600; text-decoration: none; white-space: nowrap; }
+.ex-link:hover { text-decoration: underline; }
+
+@media (min-width: 1100px) {
+  .ex-code:not(.ex-short) .ex-mid, .ex-code:not(.ex-short) .ex-mid > span { display: inline; white-space: normal; overflow-wrap: anywhere; }
+  .ex-code:not(.ex-short) .ex-mid { padding-bottom: 3px; }
+}
+
+/* ---------- Tables ---------- */
+
+.ex-main .fg-table { font-size: 15px; }
+.ex-main .fg-table tr > :first-child { padding-left: 2px; }
+.ex-main .fg-table tr > :last-child { padding-right: 2px; }
+.ex-main .fg-table .ex-r { text-align: right; }
+.ex-main .fg-table td.ex-r { font-variant-numeric: tabular-nums; }
+.ex-fit { white-space: nowrap; }
+.ex-grow { width: 100%; max-width: 0; } /* this column takes the room that is left, and shortens its codes to fit */
+.ex-pill { display: inline-block; padding: 5px 13px; border: 1px solid var(--fg-line-strong); border-radius: 99px; background: rgba(242, 193, 78, .05); font: 700 10px/1.3 var(--fg-font-display); letter-spacing: .13em; text-transform: uppercase; color: var(--fg-gold-pale); white-space: nowrap; }
+.ex-lock { display: inline-flex; align-items: center; gap: 6px; padding: 2px 11px 2px 9px; border: 1px solid var(--fg-line-strong); border-radius: 99px; background: rgba(242, 193, 78, .05); font-size: 13px; color: var(--fg-gold-pale); white-space: nowrap; }
+.ex-lock, .ex-lock + small { vertical-align: middle; }
+.ex-lock + small { margin-left: 5px; white-space: nowrap; }
+.ex-lock svg { flex: none; width: 13px; height: 13px; color: var(--fg-gold); }
+@media (max-width: 760px) { /* Tables with long codes: every row becomes a small block, the code on top and the rest under it. */
+  .ex-stack, .ex-stack tbody { display: block; }
+  .ex-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ex-stack tr { display: grid; grid-template-columns: minmax(92px, 1fr) auto; align-items: center; gap: 5px 14px; padding: 13px 0; border-bottom: 1px solid var(--fg-line-faint); }
+  .ex-stack tr:first-child { padding-top: 4px; }
+  .ex-stack tr:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .ex-main .ex-stack td { display: block; width: auto; max-width: none; min-width: 0; padding: 0 2px; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .ex-stack .ex-across { grid-column: 1 / -1; }
+  .ex-stack .ex-under { grid-row: 2; grid-column: 1 / -1; color: var(--fg-muted); font-size: 14px; }
+  .ex-stack a::after { inset: -13px 0 -4px; } /* two links, one above the other: each has its own half */
+  .ex-stack .ex-under a::after { inset: -4px 0 -13px; }
+  .ex-stack .ex-left { grid-column: 1; }
+  .ex-stack .ex-right { grid-column: 2; text-align: right; }
+  .ex-ranks tr { grid-template-columns: 1.6em minmax(0, 1fr); align-items: start; }
+  .ex-ranks td:last-child { grid-column: 2; }
+}
+@media (max-width: 640px) {
+  .ex-nophone { display: none; }
+  .ex-main .fg-table { font-size: 14.5px; }
+  .ex-main .fg-table td.ex-r { font-variant-numeric: normal; }
+  .ex-main .fg-table:where(:not(.ex-stack)) td { padding: 11px 6px; }
+  .ex-main .fg-table:where(:not(.ex-stack)) th { padding-left: 6px; padding-right: 6px; }
+  .fg-table:not(.ex-stack) td.ex-r { white-space: normal; } /* a very long reward takes a second line */
+}
+@media (max-width: 392px) { .ex-main .fg-table:where(:not(.ex-stack)) :is(td, th) { padding-left: 4px; padding-right: 4px; } }
+@media (max-width: 380px) { .ex-main .fg-table { font-size: 14px; } }
+@media (max-width: 350px) { .ex-main .fg-table { font-size: 13.5px; } .fg-table:not(.ex-stack) td.ex-fit { white-space: normal; } }
+
+/* ---------- One block, payment or address: labels with their values ---------- */
+
+.ex-kv { margin: 0; }
+.ex-kv > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: baseline; gap: 2px 20px; padding: 11px 0; border-top: 1px solid var(--fg-line-faint); }
+.ex-kv > div:first-child { border-top: 0; }
+.ex-kv > div:last-child { padding-bottom: 0; }
+.ex-kv dt { font: 700 11px/1.5 var(--fg-font-display); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-gold-label); }
+.ex-kv dd { margin: 0; overflow-wrap: anywhere; }
+.ex-whole { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; } /* a whole code with its Copy button */
+.ex-whole .ex-code { font-size: 14px; color: var(--fg-text); word-break: break-all; }
+.ex-copy { flex: none; margin: -6px 0; }
+.ex-copy::after { inset: -5px -6px; }
+@media (max-width: 640px) {
+  .ex-kv > div { display: block; padding: 11px 0 12px; }
+  .ex-kv dt { margin-bottom: 1px; }
+  .ex-whole .ex-code { max-width: 16ch; font-size: 13.5px; } /* a hash: four lines of 16 */
+  .ex-whole .ex-code--addr { max-width: 22ch; }
+  .ex-copy { margin-top: -3px; }
+}
+
+/* ---------- A payment: From, a round gold arrow, To, the fee ---------- */
+
+.ex-flow { display: grid; grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr); gap: 0 clamp(14px, 2.4vw, 28px); }
+.ex-main .ex-flow h2 { margin: 0 0 8px; font: 700 12.5px/1.5 var(--fg-font-display); letter-spacing: .18em; text-transform: uppercase; color: var(--fg-gold-label); }
+.ex-flow ul { margin: 0; }
+.ex-flow li { margin: 0; padding: 12px 0; border-top: 1px solid var(--fg-line-faint); }
+.ex-flow li:first-child { border-top: 0; padding-top: 6px; }
+.ex-flow li::before { content: none; }
+.ex-flow li > a, .ex-flow li > .fg-muted { display: block; max-width: 100%; }
+.ex-flow li > a::after { inset: -12px 0 -2px; }
+.ex-flow__sum a::after { inset: -3px 0 -12px; }
+.ex-flow__sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin-top: 5px; }
+.ex-flow__sum small { font-size: 13px; color: var(--fg-muted); }
+.ex-flow__sum .ex-code { font-size: 13px; }
+.ex-flow__sum > .ex-code { color: var(--fg-muted); }
+/* A payment put together from many small ones: its list scrolls in its own box, so To stays in sight. */
+.ex-long { max-height: 434px; overflow-y: auto; padding-right: 10px; border-bottom: 1px solid var(--fg-line-faint); scrollbar-width: thin; scrollbar-color: rgba(212, 173, 92, .5) transparent; }
+.ex-arrow { align-self: start; display: grid; place-items: center; width: 46px; height: 46px; margin-top: 26px; border: 1px solid var(--fg-line-strong); border-radius: 50%; background: radial-gradient(circle at 50% 30%, rgba(242, 193, 78, .16), rgba(242, 193, 78, .03) 70%); box-shadow: 0 0 18px -2px rgba(242, 193, 78, .3); color: var(--fg-gold); }
+.ex-arrow svg { width: 18px; height: 18px; }
+.ex-fee { grid-column: 1 / -1; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--fg-line-faint); color: var(--fg-muted); }
+@media (max-width: 640px) {
+  .ex-flow { display: block; }
+  .ex-arrow { margin: 14px auto 6px; }
+  .ex-arrow svg { transform: rotate(90deg); }
+  .ex-long { max-height: 330px; }
+}
+
+/* ---------- Coin vaults ---------- */
+
+.ex-vault { border-color: var(--fg-line-strong); box-shadow: inset 0 0 40px rgba(242, 193, 78, .06); }
+.ex-main .ex-vault h1, .ex-main .ex-vault h2 { display: flex; align-items: center; gap: 10px; }
+.ex-vault h1 svg, .ex-vault h2 svg { flex: none; width: 19px; height: 19px; }
+
+/* ---------- The Network page: gold bars and a gold map ---------- */
+
+.chart, .map { margin-top: 16px; }
+.chart svg, .map svg { display: block; width: 100%; height: auto; }
+.chart text { font-size: 12px; fill: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.chart line { stroke: rgba(212, 173, 92, .13); }
+#ex-gold stop { stop-color: #ffe6a3; } #ex-gold stop:nth-child(2) { stop-color: #f2c14e; } #ex-gold stop:nth-child(3) { stop-color: #c8921f; }
+.map path { fill: #2a251d; stroke: #0c0b08; stroke-width: .6; }
+.map .n1 { fill: #5c4114; } .map .n2 { fill: #98691c; } .map .n3 { fill: #d9a63c; } .map .n4 { fill: #fae9b0; }
+.map .on, .chart .on { stroke: #fff; stroke-width: 1.2; }
+.chart:focus-visible { outline: 2px solid var(--fg-gold-pale); outline-offset: 6px; border-radius: var(--fg-r-s); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 14px 0 18px; font-size: 13px; color: var(--fg-muted); }
+.key span { display: inline-flex; align-items: center; gap: 7px; }
+.key i { width: 12px; height: 12px; border: 1px solid rgba(255, 233, 168, .22); border-radius: 3px; background: #2a251d; }
+.key .n1 { background: #5c4114; } .key .n2 { background: #98691c; } .key .n3 { background: #d9a63c; } .key .n4 { background: #fae9b0; }
+#tip { position: fixed; left: 0; top: 0; z-index: 20; display: none; max-width: calc(100vw - 16px); padding: 7px 12px; border: 1px solid var(--fg-line-strong); border-radius: var(--fg-r-s); background: #000; box-shadow: 0 10px 26px rgba(0, 0, 0, .7); font-size: 14px; line-height: 1.45; color: var(--fg-text-soft); pointer-events: none; }
+#tip b { color: var(--fg-gold-pale); }
+
+/* ---------- "Block hash copied" ---------- */
+
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 30; pointer-events: none; width: max-content; max-width: calc(100vw - 32px); padding: 11px 20px; border: 1px solid var(--fg-line-strong); border-radius: 99px; background: #0b0a07; box-shadow: 0 14px 34px rgba(0, 0, 0, .8), 0 0 22px -6px rgba(242, 193, 78, .35); transform: translateX(-50%); font-size: 15px; line-height: 1.4; text-align: center; color: var(--fg-gold-pale); }
+
+#toast:empty { opacity: 0; }
+
+/* ---------- "New to FierCoin?" (every page but home) and the foot of the page ---------- */
+
+.ex-home .ex-new { display: none; }
+.ex-new { max-width: 640px; margin: 0 auto 46px; }
+.ex-main + .fg-footer h2, .ex-new h2 { margin: 0 0 10px; font: 700 12px/1.5 var(--fg-font-display); letter-spacing: .2em; text-transform: uppercase; color: var(--fg-gold-label); }
+.ex-new p { margin: 0 auto 22px; max-width: 31em; color: var(--fg-text-soft); text-wrap: balance; }
+.ex-new .fg-actions .fg-btn { flex: 1 1 0; }
+.ex .fg-footer .fg-brand { font-size: 18px; letter-spacing: .19em; gap: 13px; }
+.ex .fg-footer .fg-brand img { width: 40px; height: 40px; }
+
+/* ---------- wrap.html: one calm card ---------- */
+
+.ex-wrap { width: 100%; max-width: 560px; margin: 8px auto 0; padding: clamp(30px, 4vw, 42px) clamp(20px, 4vw, 44px) 26px; text-align: center; }
+.ex-wrap .fg-coin { --fg-coin-size: 112px; }
+.ex-main .ex-wrap h1 { margin: 26px 0 12px; font-size: clamp(21px, 6.3vw, 28px); }
+.ex-wrap > p { margin: 0 auto 22px; color: var(--fg-text-soft); text-wrap: balance; }
+.ex-wrap > .fg-btn { min-width: min(300px, 100%); }
+.ex-main .ex-wrap .fg-note { margin: 26px 0 22px; font-size: 15px; text-align: left; text-wrap: wrap; }
+.ex-wrap .fg-note .fg-mono { font-size: 13.5px; color: var(--fg-text); }
+@media (max-width: 359px) { .ex-wrap > .fg-btn { padding: 12px 8px; letter-spacing: .09em; } }
+
+/* ---------- pay/: a shop's customer pays here ----------
+   The names without ex- are the page's own from before; its script uses them. */
+
+.ex-pay { max-width: 460px; margin: 0 auto; padding: 20px 16px 44px; text-align: center; }
+.ex-pay .fg-brand { padding: 4px 6px; }
+.ex-pay .card { margin: 18px 0; padding: 26px clamp(16px, 5.4vw, 22px) 20px; container-type: inline-size; overflow-wrap: anywhere; }
+.ex-pay .shop { margin: 0; color: var(--fg-text-soft); }
+.ex-pay .memo { margin: 4px 0 0; font-size: 15px; color: var(--fg-muted); }
+.ex-pay .amt { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 14px; margin: 12px 0 20px; font-weight: 700; font-size: 44px; line-height: 1.15; color: var(--fg-gold); text-shadow: 0 0 26px rgba(242, 193, 78, .28); font-variant-numeric: tabular-nums; }
+.ex-pay .amt small { font: 600 17px/1.3 var(--fg-font-display); letter-spacing: .2em; color: var(--fg-gold-label); text-shadow: none; }
+@supports (width: 1cqi) { .ex-pay .amt { font-size: clamp(18px, calc(100cqi / (var(--n, 5) * .62)), 44px); } }
+.ex-pay .qr { width: min(236px, 82%); margin: 0 auto 16px; padding: 13px; border-radius: 3px; background: #fff; outline: 1px solid var(--fg-line-strong); outline-offset: 5px; box-shadow: 0 0 34px 2px rgba(242, 193, 78, .22); }
+.ex-pay .qr svg { display: block; width: 100%; height: auto; }
+.ex-pay .muted { margin: 0; font-size: 14px; color: var(--fg-muted); }
+.ex-pay .label { margin: 22px 0 8px; }
+.ex-pay .addr { padding: 12px 10px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: #0b0a07; font: 14px/1.55 var(--fg-font-mono); color: var(--fg-text); word-break: break-all; text-wrap: balance; }
+.ex-pay .row { display: flex; gap: 10px; }
+.ex-pay .row .btn { flex: 1 1 0; padding: 10px 6px; min-height: 46px; font-size: 12px; letter-spacing: .1em; }
+.ex-pay .btn { width: 100%; margin-top: 12px; text-wrap: balance; }
+/* Paid: the gold button is now "Back to the shop", so the pay button steps back to an outline. */
+.ex-pay .card:has(.status.paid) > .btn { border-color: var(--fg-line-strong); background: rgba(6, 6, 4, .9); box-shadow: none; text-shadow: none; color: var(--fg-gold); }
+.ex-pay .card:has(.status.paid) > .btn:hover { background: rgba(242, 193, 78, .1); color: var(--fg-gold-pale); filter: none; }
+.ex-pay .status { margin-top: 14px; padding: 14px 12px; border: 1px solid rgba(159, 195, 234, .3); border-radius: var(--fg-r-s); background: #0d1115; color: var(--fg-info); }
+.ex-pay .status:not(.paid)::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--fg-info); vertical-align: 1px; animation: ex-wait 2.4s ease-in-out infinite; }
+@keyframes ex-wait { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+.ex-pay .status.paid { border-color: rgba(143, 209, 158, .45); background: #0b120d; font-weight: 700; font-size: 21px; color: var(--fg-ok); }
+.ex-pay .status.paid .muted { font-size: 15px; color: var(--fg-text-soft); }
+.ex-pay .err { border-color: rgba(241, 154, 134, .4); color: var(--fg-text); }
+.ex-pay .err p { margin-top: 10px; }
+.ex-pay__foot { font-size: 14px; color: var(--fg-muted); text-wrap: balance; }
+
+/* ---------- For people who ask for less movement, and for a print on paper ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-live, .ex-main[aria-busy="true"] { transition: none; }
+  .ex .is-new, .ex-pay .status::before { animation: none !important; }
+}
+@media print {
+  .ex-hero, .ex-find, .ex-copy, .ex-new, .fg-tabs, .fg-pill, .fg-footer .fg-divider, .fg-footer__links { display: none; }
+  .ex-main, .ex-main *, .ex-pay, .ex-pay *, .fg-footer * { color: #000 !important; border-color: #999; box-shadow: none !important; text-shadow: none !important; }
+  .fg-top, .fg-card, .fg-footer, .ex-pay .addr, .ex-pay .status { background: none !important; }
+  .ex-long { max-height: none; }
+  .ex-code:not(.ex-short) .ex-mid, .ex-code:not(.ex-short) .ex-mid > span { display: inline; white-space: normal; overflow-wrap: anywhere; }
+}

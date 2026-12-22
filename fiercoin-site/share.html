@@ -9,46 +9,68 @@
 <meta property="og:title" content="Spread the word about FierCoin">
 <meta property="og:description" content="Share FierCoin in one tap: Freedom Is Everyone&rsquo;s Right. Ready-made posts for X, Facebook, Reddit, Telegram, WhatsApp and Discord.">
 <meta property="og:url" content="https://nest4fier.github.io/gittest/fiercoin/share.html">
-<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png">
+<meta property="og:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png">
-<link rel="icon" href="logo.png">
-<link rel="stylesheet" href="site.css">
+<meta name="twitter:image" content="https://nest4fier.github.io/gittest/fiercoin/og.png?v=2">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="logo-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="logo-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="logo-192.png">
+<link rel="preload" href="fonts/cinzel-fier.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fier-gold.css?v=1">
+<link rel="stylesheet" href="site.css?v=2">
 </head>
-<body>
-<div class="top"><div class="wrap"><a class="brand" href="index.html"><img src="logo.png" alt="">FierCoin</a><a class="pill" href="https://68-183-155-121.sslip.io/">Explorer</a></div></div>
-<nav class="tabs"><div class="wrap"><a href="index.html">Home</a><a href="why.html">Why FIER</a><a href="about.html">About</a><a href="accept.html">Accept</a><a href="share.html" class="on">Share</a><a href="wrap.html">Wrap</a></div></nav>
-<header>
-  <div class="wrap">
-    <h1>Spread the word</h1>
-    <p class="tag">FierCoin grows only if people hear about it. One tap gets a post ready; you choose where, and you press Post.</p>
-  </div>
-</header>
-<main class="wrap">
+<body class="fg-base">
+<a class="fg-skip" href="#main">Skip to content</a>
+<div class="top fg-top"><div class="fg-top__row">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="34" height="34">FierCoin</a>
+  <a class="fg-pill" href="https://68-183-155-121.sslip.io/"><span class="fg-pill__dot" aria-hidden="true"></span>Live explorer</a>
+</div></div>
+<nav class="tabs fg-tabs" aria-label="Main"><div class="fg-tabs__row"><a href="index.html">Home</a><a href="why.html">Why FIER</a><a href="about.html">About</a><a href="accept.html">Accept</a><a href="share.html" class="on" aria-current="page">Share</a><a href="wrap.html">Wrap</a></div></nav>
 
-<section>
-  <h2>Share in one tap</h2>
-  <p><button class="btn" id="nativeShare" style="display:none;width:100%;margin-bottom:10px" onclick="nativeShare()">Share from your phone</button></p>
-  <div class="sharegrid">
-    <a class="sbtn x" href="https://x.com/intent/tweet?text=Freedom%20Is%20Everyone%27s%20Right.%20That%27s%20what%20FIER%20stands%20for.%20FierCoin%20%28FIRC%29%20is%20a%20coin%20nobody%20owns%3A%20mine%20it%20free%20on%20your%20phone%20or%20PC.%20No%20ID%2C%20no%20bank%2C%20no%20permission.%20%23FierCoin&amp;url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">Post on X</a>
-    <a class="sbtn fb" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">Facebook</a>
-    <a class="sbtn rd" href="https://www.reddit.com/submit?url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F&amp;title=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC." target="_blank" rel="noopener">Reddit</a>
-    <a class="sbtn tg" href="https://t.me/share/url?url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F&amp;text=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC." target="_blank" rel="noopener">Telegram</a>
-    <a class="sbtn wa" href="https://wa.me/?text=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC.%20https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">WhatsApp</a>
-    <a class="sbtn li" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">LinkedIn</a>
-    <a class="sbtn " href="mailto:?subject=FierCoin%3A%20Freedom%20Is%20Everyone%27s%20Right&amp;body=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC.%0A%0Ahttps%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">Email a friend</a>
-    <button class="sbtn" onclick="copyText('linkText', this)">Copy link</button>
+<header class="read-head">
+  <h1>Spread the word</h1>
+  <p class="fg-lede">FierCoin grows only if people hear about it. One tap gets a post ready; you choose where, and you press Post.</p>
+  <hr class="fg-divider">
+</header>
+
+<main id="main" class="read">
+
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head"><h2>Share in one tap</h2></div>
+    <div class="share">
+      <div class="share__ways">
+        <button class="fg-btn fg-btn--block" id="nativeShare" style="display:none" onclick="nativeShare()">Share from your phone</button>
+        <div class="sharegrid">
+          <a class="sbtn x fg-btn fg-btn--ghost" href="https://x.com/intent/tweet?text=Freedom%20Is%20Everyone%27s%20Right.%20That%27s%20what%20FIER%20stands%20for.%20FierCoin%20%28FIRC%29%20is%20a%20coin%20nobody%20owns%3A%20mine%20it%20free%20on%20your%20phone%20or%20PC.%20No%20ID%2C%20no%20bank%2C%20no%20permission.%20%23FierCoin&amp;url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">Post on X</a>
+          <a class="sbtn fb fg-btn fg-btn--ghost" href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">Facebook</a>
+          <a class="sbtn rd fg-btn fg-btn--ghost" href="https://www.reddit.com/submit?url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F&amp;title=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC." target="_blank" rel="noopener">Reddit</a>
+          <a class="sbtn tg fg-btn fg-btn--ghost" href="https://t.me/share/url?url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F&amp;text=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC." target="_blank" rel="noopener">Telegram</a>
+          <a class="sbtn wa fg-btn fg-btn--ghost" href="https://wa.me/?text=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC.%20https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="sbtn li fg-btn fg-btn--ghost" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">LinkedIn</a>
+          <a class="sbtn fg-btn fg-btn--ghost" href="mailto:?subject=FierCoin%3A%20Freedom%20Is%20Everyone%27s%20Right&amp;body=FierCoin%20%28FIRC%29%3A%20Freedom%20Is%20Everyone%27s%20Right.%20A%20coin%20nobody%20owns.%20Mine%20it%20free%20on%20your%20phone%20or%20PC.%0A%0Ahttps%3A%2F%2Fnest4fier.github.io%2Fgittest%2Ffiercoin%2F" target="_blank" rel="noopener">Email a friend</a>
+          <button class="sbtn fg-btn fg-btn--ghost" onclick="copyText('linkText', this)">Copy link</button>
+        </div>
+        <p id="linkText">https://nest4fier.github.io/gittest/fiercoin/</p>
+      </div>
+      <figure class="share__pic">
+        <img src="og.png?v=2" alt="The FierCoin share picture: the gold coin beside the words Freedom Is Everyone&rsquo;s Right" width="1200" height="630">
+        <figcaption>Every share shows the FierCoin picture with &ldquo;Freedom Is Everyone&rsquo;s Right&rdquo; automatically.</figcaption>
+      </figure>
+    </div>
   </div>
-  <p class="muted" id="linkText" style="margin-top:14px">https://nest4fier.github.io/gittest/fiercoin/</p>
-  <p class="muted">Every share shows the FierCoin picture with &ldquo;Freedom Is Everyone&rsquo;s Right&rdquo; automatically.</p>
 </section>
 
-<section>
-  <h2>For Discord</h2>
-  <p>Post this in your own server, or in a channel that allows sharing projects.</p>
-  <div class="copybox" id="discordText">**🔥 FierCoin (FIRC): Freedom Is Everyone&#x27;s Right**
+<section class="sec">
+  <div class="wrap narrow">
+    <div class="sec-head">
+      <h2>For Discord</h2>
+      <p>Post this in your own server, or in a channel that allows sharing projects.</p>
+    </div>
+    <div class="copybox" id="discordText">**🔥 FierCoin (FIRC): Freedom Is Everyone&#x27;s Right**
 
 FierCoin is a coin nobody owns, built from Litecoin&#x27;s open code.
 ⛏️ Mine it free on your phone (Android or iPhone) or PC
@@ -61,23 +83,44 @@ FierCoin is a coin nobody owns, built from Litecoin&#x27;s open code.
 
 👉 Free wallet: https://nest4fier.github.io/gittest/fiercoin/
 ❓ Why FIER: https://nest4fier.github.io/gittest/fiercoin/why.html</div>
-  <button class="btn alt" style="width:100%" onclick="copyText('discordText', this)">Copy the Discord post</button>
-</section>
-
-<section>
-  <h2>What really helps</h2>
-  <ol>
-    <li><b>Tell people you know.</b> A friend telling a friend beats any ad.</li>
-    <li><b>Show it working.</b> Open the app, tap Mine, and let them see a block get found.</li>
-    <li><b>Help one person start.</b> Set up their wallet with them, and send them their first FIRC.</li>
-    <li><b>Ask a local shop</b> to <a href="accept.html">accept FIRC</a>, even just for a small discount.</li>
-    <li><b>Stay honest.</b> Never promise a price or profit. That&rsquo;s what scams do, and it isn&rsquo;t what FierCoin is about.</li>
-  </ol>
-  <div class="card warn">
-    <h3>Please don&rsquo;t spam</h3>
-    <div class="muted">Posting the same message in lots of groups, servers or comment sections gets accounts banned and makes FierCoin look like a scam. One honest post where it belongs is worth more than a hundred copies.</div>
+    <button class="fg-btn fg-btn--ghost fg-btn--block" onclick="copyText('discordText', this)">Copy the Discord post</button>
   </div>
 </section>
+
+<section class="sec">
+  <div class="wrap narrow">
+    <div class="sec-head"><h2>What really helps</h2></div>
+    <ol class="fg-roman steps">
+      <li><b>Tell people you know.</b> A friend telling a friend beats any ad.</li>
+      <li><b>Show it working.</b> Open the app, tap Mine, and let them see a block get found.</li>
+      <li><b>Help one person start.</b> Set up their wallet with them, and send them their first FIRC.</li>
+      <li><b>Ask a local shop</b> to <a href="accept.html">accept FIRC</a>, even just for a small discount.</li>
+      <li><b>Stay honest.</b> Never promise a price or profit. That&rsquo;s what scams do, and it isn&rsquo;t what FierCoin is about.</li>
+    </ol>
+    <div class="fg-card please">
+      <h3>Please don&rsquo;t spam</h3>
+      <p>Posting the same message in lots of groups, servers or comment sections gets accounts banned and makes FierCoin look like a scam. One honest post where it belongs is worth more than a hundred copies.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="fg-footer">
+  <hr class="fg-divider">
+  <a class="fg-brand" href="index.html"><img src="logo-small.svg" alt="" width="34" height="34">FierCoin</a>
+  <p class="fg-footer__motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</p>
+  <nav class="fg-footer__links" aria-label="More">
+    <a href="index.html#start">Get the free wallet</a>
+    <a href="https://68-183-155-121.sslip.io/">Live explorer</a>
+    <a href="download/FierCoin-Guide.txt">Guide</a>
+    <a href="node.html">Home node</a>
+    <a href="download/SHA256SUMS.txt">File fingerprints</a>
+    <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a>
+  </nav>
+  <div class="fg-inscription"><span class="fg-label">Genesis message</span><span class="fg-inscription__text">&ldquo;FierCoin 13/Nov/2026 Regaining our democracy in the USA&rdquo;</span></div>
+  <p class="fg-footer__small">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license).</p>
+</footer>
 
 <script>
 function copyText(id, btn) {
@@ -97,9 +140,5 @@ function nativeShare() {
   navigator.share({ title: 'FierCoin: Freedom Is Everyone\u2019s Right', text: "FierCoin (FIRC): Freedom Is Everyone's Right. A coin nobody owns. Mine it free on your phone or PC.", url: 'https://nest4fier.github.io/gittest/fiercoin/' }).catch(() => {});
 }
 </script>
-
-</main>
-
-<footer><div class="wrap">FierCoin is open source and built from Litecoin Core 0.21.4 (MIT license). <a href="https://github.com/NEST4FIER/gittest/tree/claude/salon-work-website-95l1m7/fiercoin-release">Source code</a></div></footer>
 </body>
 </html>

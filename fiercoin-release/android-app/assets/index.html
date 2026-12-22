@@ -4,171 +4,195 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>FierCoin</title>
+<link rel="stylesheet" href="fier-gold.css">
+<link rel="stylesheet" href="fier-gold-app.css">
 <style>
-  /* Mycelium-style look: black, flat, uppercase tabs, actions pinned to the bottom */
-  :root { --bg:#000; --card:#121212; --line:#262626; --text:#f2f2f2; --muted:#9e9e9e; --fire:#ff8f00; --red:#d84315; --ok:#66bb6a; --warn:#ffb74d; --bad:#ef5350; --btn:#1f1f1f; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 Roboto, system-ui, sans-serif; padding:0 0 96px; }
-  .top { display:flex; align-items:center; justify-content:space-between; padding:10px 12px 8px 16px; background:#0a0a0a; }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:20px; }
-  .brand img { width:30px; height:30px; }
-  .topicons { display:flex; align-items:center; gap:4px; }
-  .icbtn { width:42px; height:42px; border-radius:50%; background:none; border:0; color:var(--text); font-size:22px; padding:0; margin:0; display:flex; align-items:center; justify-content:center; }
-  .icbtn svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; }
-  .pill { width:auto; margin:0; flex:none; white-space:nowrap; border-radius:4px; padding:5px 8px; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.4px; background:var(--btn); color:var(--muted); border:0; }
-  .pill.ok { color:var(--ok); }
-  .pill.warn { color:var(--warn); }
-  .screen { display:none; padding:0 14px; }
-  .screen.on { display:block; }
-  h1 { font-size:20px; margin:6px 0 12px; font-weight:600; }
-  .card { background:var(--card); border-radius:6px; padding:14px; margin-bottom:12px; }
-  .card h2 { font-size:13px; margin:0 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.8px; font-weight:700; }
-  .label { color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:.6px; }
-  .sub { color:var(--muted); font-size:14px; margin-top:4px; }
-  .sub b { color:var(--warn); font-weight:600; }
-  button { width:100%; border:0; border-radius:4px; padding:14px; font-size:15px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; color:#fff; background:var(--fire); margin-top:10px; }
-  button.alt { background:var(--btn); color:var(--text); }
-  button.small { width:auto; padding:8px 12px; font-size:13px; margin:0; }
-  button:disabled { opacity:.5; }
-  input, select { width:100%; padding:12px 2px; border-radius:0; border:0; border-bottom:2px solid #333; background:transparent; color:var(--text); font-size:17px; margin-top:4px; outline:none; }
-  input:focus, select:focus { border-bottom-color:var(--fire); }
-  select { background:var(--card); }
-  .msg { padding:12px; border-radius:4px; background:#1b1b1b; margin-top:10px; display:none; font-size:14px; overflow-wrap:anywhere; }
-  .hidden { display:none !important; }
-  /* The wallet as a card. Tap it to get paid. */
-  .fcard { position:relative; overflow:hidden; aspect-ratio:1.586; max-width:400px; margin:14px auto 6px; border-radius:16px; padding:16px 18px 14px; color:#fff;
-           background:radial-gradient(120% 90% at 100% 0%, rgba(255,143,0,.55) 0%, rgba(255,143,0,0) 55%), linear-gradient(140deg, #d84315 0%, #a8320f 50%, #5a1406 100%);
-           box-shadow:0 10px 30px rgba(216,67,21,.22); display:flex; flex-direction:column; justify-content:space-between; gap:8px; }
-  .fc-top { display:flex; justify-content:space-between; align-items:center; gap:10px; }
-  .fc-brand { display:flex; align-items:center; gap:8px; font-weight:700; font-size:17px; }
-  .fc-brand img { width:26px; height:26px; }
-  .fc-name { font-size:12px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; background:rgba(0,0,0,.28); padding:4px 8px; border-radius:4px; max-width:55%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .fc-bal { font-size:34px; font-weight:400; letter-spacing:-.5px; line-height:1.1; overflow-wrap:anywhere; }
-  .fc-bal .unit { font-size:15px; font-weight:700; letter-spacing:.6px; margin-left:6px; opacity:.85; }
-  .fc-bottom { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; }
-  .fc-addr { font-family:monospace; font-size:14px; letter-spacing:.4px; }
-  .fc-copy { display:inline-block; margin-top:6px; font-size:12px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; border-bottom:1px solid rgba(255,255,255,.5); }
-  .fc-qr { background:#fff; border-radius:6px; padding:4px; width:74px; height:74px; flex:none; }
-  .fc-qr img { width:100%; height:100%; display:block; image-rendering:pixelated; }
-  .balwrap { text-align:center; padding:6px 0 8px; }
-  /* Get paid: charge an amount */
-  .rc-amt { font-size:28px; font-weight:400; margin:-4px 0 2px; }
-  .rc-status { color:var(--muted); font-size:14px; text-align:left; min-height:20px; margin-top:4px; }
-  .rc-status.wait { color:var(--warn); } .rc-status.bad { color:var(--bad); }
-  .paid { padding:6px 0 0; }
-  .paid .tick { width:108px; height:108px; border-radius:50%; background:var(--ok); color:#000; font-size:62px; line-height:108px; font-weight:700; margin:8px auto 12px; }
-  .paid-title { font-size:15px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; color:var(--ok); }
-  .paid-amt { font-size:34px; font-weight:300; margin:4px 0; }
-  /* pay-me card screen, and printing only the sheet of cards (10 per page, 3.5 x 2 in each) */
-  /* mesh radio */
-  textarea { width:100%; min-height:90px; resize:vertical; background:#0d0d0d; color:var(--text); border:1px solid #333; border-radius:4px; padding:10px; font:14px/1.4 monospace; margin-top:8px; outline:none; }
-  textarea:focus { border-color:var(--fire); }
-  .mline-n { color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.6px; text-transform:uppercase; margin-top:14px; }
-  .mline { background:#0d0d0d; border:1px solid #2a2a2a; border-radius:4px; padding:8px 10px; margin-top:6px; font-family:monospace; font-size:13px; word-break:break-all; }
-  #paycard { position:fixed; inset:0; background:var(--bg); z-index:9; display:none; overflow-y:auto; padding:0 14px 40px; }
-  .pc-img { width:100%; display:block; border-radius:6px; background:#fff; margin:6px 0 14px; }
-  #printSheet { display:none; }
-  @media print {
-    @page { margin:0.5in; }
-    html, body { background:#fff !important; }
-    body { padding:0 !important; margin:0 !important; }
-    body > :not(#printSheet) { display:none !important; }
-    #printSheet { display:grid !important; grid-template-columns:3.5in 3.5in; grid-auto-rows:2in; width:7in; margin:0 auto; }
-    #printSheet div { outline:0.6pt dashed #999; outline-offset:-0.3pt; overflow:hidden; break-inside:avoid; }
-    #printSheet img { width:3.5in; height:2in; display:block; }
+  /* The onyx and gold look is in the two files above. Their originals are in ../../branding/style, and
+     ../../branding/sync.sh copies them here. This block holds only what this app needs on top of them.
+     A phone can have an old WebView, so: plain selectors only, and top/right/bottom/left instead of "inset". */
+  html { scroll-padding: 62px 0 84px; } /* whatever is scrolled to stays clear of the tabs and of the Send and Receive bar */
+  body { margin: 0; padding: 0 0 96px; }
+  .click { cursor: pointer; }
+  .click:active { opacity: .75; }
+  label.label { display: block; margin-top: 15px; }
+  .card > button:first-child, .inner > button:first-child { margin-top: 0; }
+  .can { margin-top: 7px; }
+  .can b { color: var(--fg-text); }
+  .sub, .note { text-wrap: pretty; } /* no single word alone on the last line */
+  .balance2, button { text-wrap: balance; }  /* lines of about the same length */
+  .soft { color: var(--fg-text-soft); }
+  .warncard { border-color: var(--fg-line-strong); }
+  /* A long balance takes two lines: the card grows, and FIRC stays in one piece */
+  .fc-bal { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+  .fc-bal .unit { margin-left: 0; }
+  .check > div:first-child { padding-top: 4px; }
+  .list.card { padding-top: 6px; }
+  .card.jewel .sub { margin: 0; font-size: 15px; line-height: 1.6; }
+  .card.jewel button { margin-top: 16px; }
+  .mono, #sendTo, #meshTo { font-family: var(--fg-font-mono); }
+  .mono { font-size: 13px; word-break: break-all; }
+  /* Line icons (arrows, the scan corners) in the color of the words beside them */
+  .i { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+  .i.scan { width: 18px; height: 18px; }
+  /* Small buttons keep their looks, but a finger gets at least 44 px */
+  .pill, .link, .back button, button.small, .chip, .fc-copy { position: relative; }
+  .pill::after, .link::after, .back button::after, button.small::after, .chip::after, .fc-copy::after { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
+  .pill::after { top: -9px; bottom: -9px; }
+  .fc-copy::after { left: -8px; right: -8px; top: -16px; bottom: -14px; }
+  nav button { min-width: 44px; }
+  /* People can set bigger letters in their phone: then the bar, the tabs and the address on the card may take two lines */
+  .top, nav, .headrow { flex-wrap: wrap; }
+  .topicons { margin-left: auto; }
+  .fc-bottom > div:first-child { min-width: 0; }
+  .fc-addr { word-break: break-all; }
+  .headrow .link { flex: none; }
+  .list > div > .txl { flex: 1 1 0%; min-width: auto; } /* the words keep their room; a very long amount breaks instead */
+  .list > div > div:last-child { flex: 0 1 auto; max-width: 62%; }
+  .tag { white-space: normal; }
+  .amt-in, .amt-out { white-space: normal; word-break: break-all; }
+  .minebtn { padding: 0 22px; }
+
+  /* Starting up: the coin, the name, the motto */
+  #loading { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 8; display: flex; padding: 24px 20px; overflow-x: hidden; overflow-y: auto; text-align: center;
+    background: radial-gradient(ellipse 200px 300px at 50% calc(50% - 118px), rgba(242, 193, 78, .1), rgba(242, 193, 78, 0)), var(--fg-onyx); }
+  .splash { width: 100%; min-width: 0; max-width: 360px; margin: auto; }
+  .splash .fg-coin { width: 177px; height: 177px; }
+  .splash .fg-coin::before { top: -34%; right: -34%; bottom: -34%; left: -34%; }
+  .splash .fg-coin::after { top: -15px; right: -15px; bottom: -15px; left: -15px; }
+  .splash .fg-coin__shine { top: 1.6%; right: 1.6%; bottom: 1.6%; left: 1.6%; }
+  .splash .fg-wordmark { margin: 33px -20px 9px; font: 600 10.5vw/1.04 var(--fg-font-display); }
+  .splash .fg-motto { margin: 0; font: 500 5vw/1.3 var(--fg-font-display); text-wrap: balance; }
+  .splash .spin { margin: 36px auto 18px; }
+  .splash .sub { margin: 0; font-size: 15px; color: var(--fg-text-soft); overflow-wrap: anywhere; }
+  .splash .spin.hidden + .sub { margin-top: 30px; }
+  .splash button { margin-top: 24px; }
+  @media (min-width: 440px) { .splash .fg-wordmark { font-size: 45px; } .splash .fg-motto { font-size: 21px; } }
+
+  /* Mining */
+  .minewrap { text-align: center; }
+  #mineStatus { margin: 0; }
+  #mineStats .item-main { color: var(--fg-gold-pale); text-align: right; }
+  #mineStats .item-sub { font-size: 15px; }
+
+  /* Mesh radio: the messages to copy */
+  .mline-n { margin-top: 18px; }
+  .mline { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--fg-line); border-radius: var(--fg-r-s); background: #0b0a07; font: 13px/1.5 var(--fg-font-mono); word-break: break-all; }
+
+  /* Get paid */
+  .paybox { text-align: center; }
+  .paybox .label { text-align: left; }
+  .rc-amt { font-size: 30px; }
+  .paid:not(.hidden) ~ .rc-status { text-align: center; text-wrap: balance; }
+  #rcAsk .link { display: block; }
+
+  /* More */
+  #scr-more { padding-top: 12px; }
+  .inner > .note:first-child { margin-top: 0; margin-bottom: 14px; }
+  .inner p { margin: 0 0 14px; font-size: 15px; line-height: 1.55; }
+  .inner p:last-child { margin-bottom: 0; }
+  .inner p b { color: var(--fg-gold-pale); }
+  .nodes > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 45px; padding: 11px 0; border-bottom: 1px solid var(--fg-line-faint); }
+  .nodes > div:last-child { border-bottom: 0; }
+  #nodes > div { font: 14px/1.4 var(--fg-font-mono); word-break: break-all; }
+  #nodes button { flex: none; }
+
+  /* The screens that lie on top: explorer, pay-me card, camera */
+  #explorer, #paycard { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9; display: none; overflow-y: auto; background: var(--fg-onyx); padding: 0 0 40px; }
+  .col { padding: 0 16px; }
+  #explorer header { display: flex; align-items: center; gap: 13px; margin-bottom: 16px; padding: 14px 16px 13px; background: var(--fg-onyx-1); border-bottom: 1px solid var(--fg-line-faint); }
+  #explorer header img { display: block; flex: none; width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 16px rgba(242, 193, 78, .28); }
+  #explorer h1 { margin: 0 0 3px; font-size: 17px; line-height: 1.2; letter-spacing: .2em; text-transform: uppercase; }
+  #explorer small { font-size: 13px; color: var(--fg-muted); }
+  #explorer .nodes { font-size: 14px; line-height: 1.45; }
+  input { text-overflow: ellipsis; } /* "..." when an address or a hint is longer than the field */
+  #exSearch::placeholder { font-size: 15px; }
+  @media (max-width: 454px) { #exSearch::placeholder { font-size: 3.3vw; } } /* the whole hint fits, also on a small phone */
+  #explorer .nodes span:last-child { flex: none; text-align: right; }
+  #explorer .row { justify-content: space-between; gap: 14px; padding: 7px 0; font-size: 15px; }
+  #explorer .row > span { flex: none; }
+  #explorer .row > span:first-child { color: var(--fg-muted); }
+  #explorer .row > span:last-child { flex: 1; min-width: 0; }
+  .ago { color: var(--fg-muted); }
+  .mono .ago { font-family: var(--fg-font-body); }
+  #scanner { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px; background: #000; }
+  #scanner p { margin: 0 0 16px; text-align: center; color: var(--fg-text); }
+  #scanner video, #scanner button { max-width: 480px; }
+  #scanner video { max-height: 68vh; } /* Cancel stays in view with the phone on its side */
+
+  /* Narrow phones: a little closer together, so the bar (also with "Connecting...") and the tabs stay on one line */
+  @media (max-width: 379px) {
+    .brand { gap: 10px; font-size: 15px; letter-spacing: .15em; }
+    button.pill { gap: 8px; padding: 0 11px; }
+    nav button { letter-spacing: .06em; }
   }
-  .status { text-align:center; color:var(--muted); font-size:13px; margin-top:6px; }
-  /* bottom action bar (SEND / RECEIVE) */
-  .actions { position:fixed; left:0; right:0; bottom:0; display:flex; gap:1px; background:var(--line); z-index:6; padding-bottom:env(safe-area-inset-bottom); }
-  .actions button { flex:1; margin:0; border-radius:0; padding:18px 8px; font-size:15px; background:#141414; display:flex; align-items:center; justify-content:center; gap:10px; }
-  .actions button .ic { font-size:22px; line-height:1; color:var(--fire); }
-  /* mining */
-  .minewrap { text-align:center; padding:6px 0 4px; }
-  .minebtn { width:180px; height:180px; border-radius:50%; margin:10px auto 12px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:18px; padding:0; background:var(--btn); border:3px solid var(--fire); color:var(--text); text-transform:none; letter-spacing:0; }
-  .minebtn small { font-size:13px; font-weight:400; color:var(--muted); margin-top:4px; }
-  .minebtn.on { border-color:var(--ok); background:#0f1f10; box-shadow:0 0 0 0 rgba(102,187,106,.6); animation:pulse 2s infinite; }
-  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(102,187,106,.5); } 70% { box-shadow:0 0 0 22px rgba(102,187,106,0); } 100% { box-shadow:0 0 0 0 rgba(102,187,106,0); } }
-  .chips { display:flex; gap:1px; justify-content:center; margin-top:8px; background:var(--line); border-radius:4px; overflow:hidden; }
-  .chip { flex:1; border-radius:0; padding:11px 6px; background:var(--btn); color:var(--muted); font-size:13px; margin:0; }
-  .chip.sel { background:var(--fire); color:#fff; }
-  /* lists: Mycelium transaction rows with a confirmation "pie" */
-  .list > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line); }
-  .list > div:last-child { border-bottom:0; }
-  .txl { display:flex; align-items:center; gap:12px; min-width:0; }
-  .pie { width:26px; height:26px; border-radius:50%; flex:none; position:relative; }
-  .pie::after { content:''; position:absolute; inset:5px; border-radius:50%; background:var(--card); }
-  .pie.full { background:var(--ok) !important; }
-  .pie.full::after { background:var(--ok); }
-  .pie.lost { background:var(--bad) !important; }
-  .item-main { font-weight:500; }
-  .item-sub { color:var(--muted); font-size:12px; }
-  .amt-in { color:var(--ok); font-weight:500; white-space:nowrap; font-size:16px; }
-  .amt-out { color:var(--bad); font-weight:500; white-space:nowrap; font-size:16px; }
-  .tag { font-size:11px; color:var(--muted); white-space:nowrap; display:block; margin-top:2px; }
-  .tag.wait { color:var(--warn); } .tag.bad { color:var(--bad); }
-  .link { color:var(--fire); font-weight:700; background:none; padding:6px 0; margin:0; width:auto; font-size:13px; }
-  /* checklist */
-  .check > div { display:flex; gap:12px; align-items:center; padding:9px 0; }
-  .check .box { width:24px; height:24px; border-radius:50%; border:2px solid var(--muted); display:flex; align-items:center; justify-content:center; font-size:13px; flex:none; }
-  .check .done .box { background:var(--ok); border-color:var(--ok); color:#000; }
-  .check .done span { color:var(--muted); text-decoration:line-through; }
-  .warncard { border-left:3px solid var(--warn); }
-  /* receive */
-  #qrbox { background:#fff; border-radius:4px; padding:12px; width:260px; margin:8px auto 14px; }
-  #qrbox img { width:236px; height:236px; display:block; image-rendering:pixelated; }
-  .addr { word-break:break-all; font-family:monospace; font-size:15px; padding:8px 0; text-align:center; }
-  .row2 { display:flex; gap:10px; } .row2 button { flex:1; }
-  /* more */
-  details { background:var(--card); border-radius:6px; margin-bottom:8px; }
-  summary { list-style:none; padding:16px 14px; font-weight:500; font-size:16px; display:flex; justify-content:space-between; }
-  summary::-webkit-details-marker { display:none; }
-  details > .inner { padding:0 14px 14px; }
-  .note { color:var(--muted); font-size:13px; margin-top:8px; }
-  .nodes div { display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-family:monospace; font-size:14px; }
-  /* top tabs: uppercase, like Mycelium */
-  nav { position:sticky; top:0; display:flex; background:#0a0a0a; border-bottom:1px solid var(--line); margin:0 0 4px; padding:0 4px; z-index:5; overflow-x:auto; }
-  nav button { flex:1; background:none; border-radius:0; margin:0; padding:13px 4px 11px; font-size:13px; color:var(--muted); border-bottom:3px solid transparent; white-space:nowrap; }
-  nav button.on { color:var(--text); border-bottom-color:var(--fire); }
-  .back { display:flex; align-items:center; gap:10px; margin:10px 0 12px; }
-  .back button { width:auto; margin:0; padding:8px 12px; font-size:13px; }
-  .back h1 { margin:0; }
-  .center { text-align:center; }
-  .sendrow { display:flex; gap:8px; align-items:flex-end; }
-  .sendrow input { flex:1; }
-  .sendrow button { width:auto; margin:0 0 2px; padding:10px 12px; font-size:12px; }
-  /* loading */
-  #loading { position:fixed; inset:0; background:var(--bg); z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
-  #loading img { width:88px; height:88px; margin-bottom:16px; }
-  .spin { width:30px; height:30px; border:3px solid #333; border-top-color:var(--fire); border-radius:50%; animation:spin 1s linear infinite; margin:16px auto; }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  /* explorer + scanner overlays */
-  #explorer { position:fixed; inset:0; background:var(--bg); z-index:9; display:none; overflow-y:auto; padding:14px 14px 40px; }
-  #explorer header { display:flex; align-items:center; gap:12px; margin-bottom:12px; } #explorer header img { width:36px; } #explorer h1 { margin:0; font-size:18px; }
-  #explorer .row { display:flex; justify-content:space-between; gap:8px; padding:4px 0; } #explorer .row span:first-child { color:var(--muted); }
-  #explorer .nodes div { font-family:inherit; }
-  .mono { font-family:monospace; font-size:13px; word-break:break-all; }
-  .click { cursor:pointer; }
-  #scanner { position:fixed; inset:0; background:#000; z-index:10; display:none; flex-direction:column; align-items:center; justify-content:center; padding:16px; }
-  #scanner video { width:100%; max-width:480px; border-radius:4px; border:2px solid var(--fire); }
-  #scanner p { color:#fff; text-align:center; }
-  #scanner button { max-width:480px; }
+  /* Very narrow phones: a little smaller, so the bar and long amounts fit */
+  @media (max-width: 359px) {
+    .top { gap: 6px; padding-right: 6px; }
+    .brand { gap: 8px; font-size: 13.5px; letter-spacing: .1em; }
+    button.pill { gap: 7px; padding: 0 9px; font-size: 10px; letter-spacing: .08em; }
+    nav button { font-size: 10.5px; }
+    .fcard { padding: 14px 16px 12px; }
+    .fc-bal { font-size: 31px; }
+    .fc-addr { font-size: 13px; }
+    .fc-qr { width: 66px; height: 66px; }
+    .amt-in, .amt-out { font-size: 14px; }
+    .list.card { padding-left: 13px; padding-right: 13px; }
+    .list > div { gap: 8px; }
+    .txl { gap: 10px; }
+  }
+  /* Tablets, and phones on their side: one column in the middle */
+  @media (min-width: 640px) {
+    .screen, .col { max-width: 600px; margin-left: auto; margin-right: auto; }
+    .top, nav, #explorer header { padding-left: calc(50% - 284px); padding-right: calc(50% - 284px); }
+    .actions { justify-content: center; }
+    .actions button { max-width: 300px; }
+  }
+  @media (max-height: 540px) {
+    .splash .fg-coin { width: 104px; height: 104px; }
+    .splash .fg-wordmark { margin-top: 20px; }
+    .splash .spin { margin: 18px auto 10px; }
+  }
+
+  /* Old WebViews (Android 8 to 10, never updated) don't know "gap" in a row, "aspect-ratio" or "overflow-wrap: anywhere" */
+  @supports not (overflow-wrap: anywhere) { .msg, .sub, .item-sub, .fc-bal { word-break: break-word; } }
+  @supports not (aspect-ratio: 1) { .fcard { min-height: 222px; } }
+  @supports not (appearance: none) {
+    .brand img, .fc-brand img, #explorer header img, .ringic, .check .box, .pie, .actions .ic, .pill::before, button > .i { margin-right: 11px; }
+    button > .i.end { margin: 0 0 0 11px; }
+    .fc-bal .unit, .sendrow button, .row2 > * + *, .list > div > * + *, .nodes > div > * + *, #explorer .row > * + *, .headrow .link, .back h1, .fc-bottom .fc-qr { margin-left: 10px; }
+  }
+
+  /* Printing pay-me cards: only the sheet, 10 cards per page, 3.5 x 2 in each */
+  #printSheet { display: none; }
+  @media print {
+    @page { margin: 0.5in; }
+    html, body { background: #fff !important; }
+    body { padding: 0 !important; margin: 0 !important; }
+    body > :not(#printSheet) { display: none !important; }
+    #printSheet { display: grid !important; grid-template-columns: 3.5in 3.5in; grid-auto-rows: 2in; width: 7in; margin: 0 auto; }
+    #printSheet div { outline: 0.6pt dashed #999; outline-offset: -0.3pt; overflow: hidden; break-inside: avoid; }
+    #printSheet img { width: 3.5in; height: 2in; display: block; }
+  }
 </style>
 </head>
 <body>
 
 <div id="loading">
-  <img src="logo.png" alt="">
-  <h1 style="margin:0">FierCoin</h1>
-  <div class="spin" id="loadSpin"></div>
-  <div id="loadText" class="sub">Getting FierCoin ready&hellip;<br>The first time can take about a minute.</div>
-  <button id="loadBtn" class="hidden" onclick="startNode()">Start FierCoin</button>
+  <div class="splash">
+    <div class="fg-coin"><img src="logo.svg" alt=""><span class="fg-coin__shine" aria-hidden="true"></span></div>
+    <h1 class="fg-wordmark">Fier<wbr>Coin</h1>
+    <div class="fg-motto"><span class="fl">F</span>reedom <span class="fl">I</span>s <span class="fl">E</span>veryone&rsquo;s <span class="fl">R</span>ight</div>
+    <div class="spin" id="loadSpin"></div>
+    <div id="loadText" class="sub">Getting FierCoin ready&hellip;<br>The first time can take about a minute.</div>
+    <button id="loadBtn" class="hidden" onclick="startNode()">Start FierCoin</button>
+  </div>
 </div>
 
 <div class="top">
-  <div class="brand"><img src="logo.png" alt="">FierCoin</div>
+  <div class="brand"><img src="logo-small.svg" alt="">FierCoin</div>
   <div class="topicons">
     <button class="pill" id="pill" onclick="openConnect()">Starting&hellip;</button>
-    <button class="icbtn" title="Scan a QR code to pay" onclick="tab('send'); startScan()"><svg viewBox="0 0 24 24"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M7 12h10"/></svg></button>
+    <button class="icbtn" title="Scan a QR code to pay" onclick="tab('send'); startScan()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M7 12h10"/></svg></button>
   </div>
 </div>
 
@@ -182,56 +206,55 @@
 <!-- ===================== HOME ===================== -->
 <div class="screen on" id="scr-home">
   <div class="fcard click" id="fcard" onclick="openReceive()">
-    <div class="fc-top"><span class="fc-brand"><img src="logo.png" alt="">FierCoin</span><span class="fc-name" id="fcName"></span></div>
+    <div class="fc-top"><span class="fc-brand"><img src="logo-small.svg" alt="">FierCoin</span><span class="fc-name" id="fcName"></span></div>
     <div class="fc-bal" id="bal">0<span class="unit">FIRC</span></div>
     <div class="fc-bottom">
       <div>
         <div class="fc-addr" id="addrMini">&hellip;</div>
-        <span class="fc-copy" id="copyMini" onclick="event.stopPropagation(); copyAddr()">Copy address</span>
+        <span class="fc-copy" id="copyMini" role="button" tabindex="0" onclick="event.stopPropagation(); copyAddr()">Copy address</span>
       </div>
       <div class="fc-qr"><img id="qrmini" alt="Your address as a QR code"></div>
     </div>
   </div>
   <div class="balwrap">
-    <div class="sub center" id="balSub"></div>
+    <div class="sub center balance2" id="balSub"></div>
     <div class="status" id="netLine"></div>
     <div class="msg" id="walletErr"></div>
   </div>
-
-  <div class="card hidden" id="wlCard">
+  <div class="card jewel hidden" id="wlCard">
     <h2>Welcome to FierCoin</h2>
-    <div class="sub" id="wlText" style="margin-top:0"></div>
+    <div class="sub soft balance2" id="wlText"></div>
     <button id="wlBtn" onclick="claimWelcome()"></button>
   </div>
 
   <div class="card warncard" id="setupCard">
     <h2>Keep your coins safe (2 steps)</h2>
     <div class="check">
-      <div id="stepPass" onclick="encryptWallet(true)"><div class="box">1</div><span>Set a wallet password</span></div>
-      <div id="stepBackup" onclick="backup(true)"><div class="box">2</div><span>Back up your wallet</span></div>
+      <div id="stepPass" role="button" tabindex="0" onclick="encryptWallet(true)"><div class="box">I</div><span>Set a wallet password</span></div>
+      <div id="stepBackup" role="button" tabindex="0" onclick="backup(true)"><div class="box">II</div><span>Back up your wallet</span></div>
     </div>
     <div class="msg" id="setupMsg"></div>
   </div>
 
   <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Recent transactions</h2><button class="link" onclick="tab('history')">See all</button></div>
+    <div class="headrow"><h2>Recent transactions</h2><button class="link" onclick="tab('history')">See all</button></div>
     <div class="list" id="recent"><div><span class="item-sub">Nothing yet. Start mining or ask someone to send you FIRC.</span></div></div>
   </div>
 </div>
 
 <div class="actions" id="actionBar">
-  <button onclick="tab('send')"><span class="ic">&#8593;</span>Send</button>
-  <button onclick="openReceive()"><span class="ic">&#8595;</span>Receive</button>
+  <button onclick="tab('send')"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.5v-11M3.5 7 8 2.5 12.5 7"/></svg></span>Send</button>
+  <button onclick="openReceive()"><span class="ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9"/></svg></span>Receive</button>
 </div>
 
 <!-- ===================== MINING ===================== -->
 <div class="screen" id="scr-mine">
   <div class="card minewrap">
-    <div class="sub" id="mineStatus" style="margin:0 0 4px"></div>
-    <button class="minebtn" id="mineBtn" onclick="toggleMining()">&#9935; Start mining<small>Tap to earn FIRC</small></button>
-    <div class="label">How hard should your phone work?</div>
+    <div class="sub" id="mineStatus"></div>
+    <button class="minebtn" id="mineBtn" onclick="toggleMining()"><svg class="pick" viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M7.6 3.9Q18.6 2.6 20.1 16.4Q17.6 9.8 15.5 8.5Q13.6 6.4 7.6 3.9Z"/><path d="M15.2 8.8 4.2 19.8"/></svg>Start mining<small>Tap to earn FIRC</small></button>
+    <div class="label balance2">How hard should your phone work?</div>
     <div class="chips" id="chips"></div>
-    <div class="sub" id="mineInfo">Mining uses your phone's power to find new coins. Best while charging.</div>
+    <div class="sub balance2" id="mineInfo">Mining uses your phone's power to find new coins. Best while charging.</div>
   </div>
 
   <div class="card">
@@ -248,22 +271,22 @@
 
 <!-- ===================== SEND ===================== -->
 <div class="screen" id="scr-send">
-  <div class="back"><button class="alt" onclick="tab('home')">&larr; Back</button><h1>Send FIRC</h1></div>
+  <div class="back"><button class="alt" onclick="tab('home')"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5"/></svg>Back</button><h1>Send FIRC</h1></div>
   <div class="card">
-    <button onclick="startScan()">Scan QR code</button>
+    <button class="alt" onclick="startScan()"><svg class="i scan" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M7 12h10"/></svg>Scan QR code</button>
     <button class="link" onclick="$('qrFile').click()" style="width:100%">or pick a screenshot of a QR code</button>
     <input type="file" id="qrFile" accept="image/*" class="hidden" onchange="scanPicture(this)">
-    <div class="label" style="margin-top:14px">Send to</div>
+    <label class="label" for="sendTo">Send to</label>
     <div class="sendrow">
       <input id="sendTo" placeholder="firc1..." autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="alt" onclick="pasteAddr()">Paste</button>
     </div>
-    <div class="label" style="margin-top:14px">Amount (FIRC)</div>
+    <label class="label" for="sendAmt">Amount (FIRC)</label>
     <div class="sendrow">
       <input id="sendAmt" placeholder="0" inputmode="decimal">
       <button class="alt" onclick="sendMax()">Max</button>
     </div>
-    <div class="sub">You can send: <b id="canSend" style="color:var(--text)">0</b> FIRC</div>
+    <div class="sub can">You can send: <b id="canSend">0</b> FIRC</div>
     <button onclick="sendCoins()">Send</button>
     <div class="msg" id="sendMsg"></div>
   </div>
@@ -273,25 +296,25 @@
 
 <!-- ===================== MESH RADIO (no internet) ===================== -->
 <div class="screen" id="scr-mesh">
-  <div class="back"><button class="alt" onclick="tab('more')">&larr; Back</button><h1>Pay over mesh radio</h1></div>
+  <div class="back"><button class="alt" onclick="tab('more')"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5"/></svg>Back</button><h1>Pay over mesh radio</h1></div>
   <div class="card">
     <div class="sub" style="margin:0">For when there's no internet. You need the Meshtastic app with a radio, and a FierCoin gateway within radio reach (see the guide). Your phone makes and signs the payment itself. You copy a few short messages into the Meshtastic app.</div>
-    <div class="sub" id="meshNet"></div>
+    <div class="sub soft" id="meshNet"></div>
   </div>
   <div class="card" id="meshForm">
     <h2>1. Who and how much</h2>
-    <button onclick="startScan('mesh')">Scan QR code</button>
-    <div class="label" style="margin-top:14px">Send to</div>
+    <button class="alt" onclick="startScan('mesh')"><svg class="i scan" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M7 12h10"/></svg>Scan QR code</button>
+    <label class="label" for="meshTo">Send to</label>
     <div class="sendrow">
       <input id="meshTo" placeholder="firc1..." autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="alt" onclick="pasteAddr('meshTo', 'meshMsg')">Paste</button>
     </div>
-    <div class="label" style="margin-top:14px">Amount (FIRC)</div>
+    <label class="label" for="meshAmt">Amount (FIRC)</label>
     <div class="sendrow">
       <input id="meshAmt" placeholder="0" inputmode="decimal">
       <button class="alt" onclick="meshMax()">Max</button>
     </div>
-    <div class="sub">You can send: <b id="meshCan" style="color:var(--text)">0</b> FIRC</div>
+    <div class="sub can">You can send: <b id="meshCan">0</b> FIRC</div>
     <button onclick="meshMake()">Make the radio messages</button>
     <div class="msg" id="meshMsg"></div>
   </div>
@@ -300,9 +323,9 @@
     <div class="sub" style="margin:0">In the Meshtastic app, send each message below, in order, on the gateway's channel.</div>
     <div id="meshLines"></div>
     <div class="msg" id="meshCopied"></div>
-    <h2 style="margin-top:18px">3. Check the gateway's answer</h2>
-    <div class="sub" style="margin:0">Paste the gateway's answer here. It starts with "FIRC ok" or "FIRC err".</div>
-    <textarea id="meshRes" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="FIRC ok …"></textarea>
+    <h2 style="margin-top:22px">3. Check the gateway's answer</h2>
+    <div class="sub" style="margin:0 0 10px">Paste the gateway's answer here. It starts with "FIRC ok" or "FIRC err".</div>
+    <textarea id="meshRes" aria-label="The gateway's answer" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="FIRC ok …"></textarea>
     <button class="alt" onclick="meshReadResult()">Check the answer</button>
     <div class="msg" id="meshDone"></div>
     <button class="alt" onclick="meshNew()">Make another payment</button>
@@ -311,11 +334,11 @@
 
 <!-- ===================== RECEIVE ===================== -->
 <div class="screen" id="scr-receive">
-  <div class="back"><button class="alt" onclick="tab('home')">&larr; Back</button><h1>Get paid</h1></div>
-  <div class="card" style="text-align:center">
+  <div class="back"><button class="alt" onclick="tab('home')"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5"/></svg>Back</button><h1>Get paid</h1></div>
+  <div class="card paybox">
     <div id="rcAsk">
-      <div class="sub" style="margin:0 0 8px">Let them scan this, or send them your address.</div>
-      <div id="qrbox"><img id="qrimg" alt="Your address as a QR code"></div>
+      <div class="sub" style="margin:0">Let them scan this, or send them your address.</div>
+      <div id="qrbox" class="qrframe"><img id="qrimg" alt="Your address as a QR code"></div>
       <div class="rc-amt" id="rcAmt"></div>
       <div class="addr" id="addr">&hellip;</div>
       <div class="row2"><button class="alt" onclick="copyAddr()">Copy</button><button class="alt" onclick="shareAddr()">Share</button></div>
@@ -327,7 +350,7 @@
       <div class="paid-amt" id="rcPaidAmt"></div>
     </div>
     <div id="rcForm">
-      <div class="label" style="text-align:left;margin-top:14px">Charge an amount (optional)</div>
+      <label class="label" for="rcInput">Charge an amount (optional)</label>
       <input id="rcInput" inputmode="decimal" placeholder="0" autocomplete="off" oninput="chargeInput()">
     </div>
     <div class="rc-status" id="rcStatus"></div>
@@ -340,26 +363,26 @@
 <!-- ===================== MORE ===================== -->
 <div class="screen" id="scr-more">
 
-  <details id="dConnect"><summary>Connect to other computers</summary><div class="inner">
-    <div class="note" style="margin-top:0">FierCoin connects to the worldwide FierCoin network by itself, like Bitcoin. You don't need to do anything here. Optional: add another FierCoin computer's address (for example your laptop, like <b>192.168.1.20</b>).</div>
-    <input id="nodeIp" placeholder="IP address" autocomplete="off" autocapitalize="off" inputmode="url">
-    <button onclick="addNode()">Connect</button>
+  <details id="dConnect"><summary><span class="ringic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.9"/><circle cx="12" cy="3.9" r="1.9"/><circle cx="12" cy="12.1" r="1.9"/><path d="M5.7 7.1 10.3 4.8M5.7 8.9l4.6 2.3"/></svg></span>Connect to other computers</summary><div class="inner">
+    <div class="note">FierCoin connects to the worldwide FierCoin network by itself, like Bitcoin. You don't need to do anything here. Optional: add another FierCoin computer's address (for example your laptop, like <b>192.168.1.20</b>).</div>
+    <input id="nodeIp" placeholder="IP address" aria-label="IP address" autocomplete="off" autocapitalize="off" inputmode="url">
+    <button class="alt" onclick="addNode()">Connect</button>
     <div class="nodes" id="nodes"></div>
     <div class="note" id="connInfo"></div>
   </div></details>
 
-  <details id="dMesh"><summary>No internet? Pay over mesh radio</summary><div class="inner">
-    <div class="note" style="margin-top:0">Pay with no internet, through Meshtastic radios and a FierCoin gateway within radio reach. Your phone makes and signs the payment itself. The guide shows how to get set up.</div>
-    <button onclick="openMesh()">Pay over mesh radio</button>
+  <details id="dMesh"><summary><span class="ringic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="6.6" r="1.1"/><path d="M8 7.7V14M6 14h4M5.4 9.2a3.7 3.7 0 0 1 0-5.2M10.6 4a3.7 3.7 0 0 1 0 5.2M3.4 11.2a6.5 6.5 0 0 1 0-9.2M12.6 2a6.5 6.5 0 0 1 0 9.2"/></svg></span>No internet? Pay over mesh radio</summary><div class="inner">
+    <div class="note">Pay with no internet, through Meshtastic radios and a FierCoin gateway within radio reach. Your phone makes and signs the payment itself. The guide shows how to get set up.</div>
+    <button class="alt" onclick="openMesh()">Pay over mesh radio</button>
   </div></details>
 
-  <details><summary>Explorer</summary><div class="inner">
-    <div class="note" style="margin-top:0">Look at every block and transaction on the FierCoin blockchain.</div>
+  <details><summary><span class="ringic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="M10.3 10.3 14 14"/></svg></span>Explorer</summary><div class="inner">
+    <div class="note">Look at every block and transaction on the FierCoin blockchain.</div>
     <button class="alt" onclick="openExplorer()">Open explorer</button>
     <button class="alt" onclick="Fier.openUrl('http://68.183.155.121/')">Open the public explorer website</button>
   </div></details>
 
-  <details id="dSafe"><summary>Keep your coins safe</summary><div class="inner">
+  <details id="dSafe"><summary><span class="ringic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13 3.6v4c0 3.2-2.1 5.4-5 6.6-2.9-1.2-5-3.4-5-6.6v-4ZM5.7 7.9l1.6 1.6 3-3.1"/></svg></span>Keep your coins safe</summary><div class="inner">
     <button class="alt" onclick="encryptWallet()">Set a wallet password</button>
     <button class="alt" onclick="backup()">Back up wallet (saves to Downloads)</button>
     <button class="alt" onclick="$('restoreFile').click()">Restore from a backup file</button>
@@ -368,23 +391,23 @@
     <div class="note">Lose your phone with no backup = coins gone forever. Nobody can get them back.</div>
   </div></details>
 
-  <details><summary>Wallets</summary><div class="inner">
-    <div class="note" style="margin-top:0">Switch between your wallets. Each one has its own coins and addresses.</div>
-    <select id="walletPick" onchange="switchWallet(this.value)"></select>
-    <div class="label" style="margin-top:16px">Make a new wallet</div>
+  <details><summary><span class="ringic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.2 5V3.1H3.9a1.7 1.7 0 0 0 0 3.4M2.2 4.8v6.6c0 .9.7 1.6 1.7 1.6h9.7V5.6H3.9"/><path d="M10.9 9.3h.1"/></svg></span>Wallets</summary><div class="inner">
+    <div class="note">Switch between your wallets. Each one has its own coins and addresses.</div>
+    <select id="walletPick" aria-label="Your wallets" onchange="switchWallet(this.value)"></select>
+    <label class="label" for="newWalletName">Make a new wallet</label>
     <input id="newWalletName" placeholder="Name, like Savings" maxlength="40" autocomplete="off">
     <button onclick="createNewWallet()">Create wallet</button>
     <div class="msg" id="walletMsg"></div>
   </div></details>
 
-  <details><summary>Settings</summary><div class="inner">
+  <details><summary><span class="ringic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.8M12.2 5H14M2 11h1.8M7.2 11H14"/><circle cx="10.5" cy="5" r="1.7"/><circle cx="5.5" cy="11" r="1.7"/></svg></span>Settings</summary><div class="inner">
     <button class="alt" onclick="Fier.batterySettings()">Let FierCoin run in the background</button>
     <div class="note">Do this once so your phone doesn't stop mining when the screen is off.</div>
-    <button class="alt" onclick="stopNode()" style="color:#ffab91">Turn FierCoin off</button>
+    <button class="alt danger" onclick="stopNode()">Turn FierCoin off</button>
   </div></details>
 
-  <details><summary>Help</summary><div class="inner">
-    <p><b>How do I earn FIRC?</b><br>Tap the big Mine button on Home. Each block you find pays 50 FIRC.</p>
+  <details><summary><span class="ringic"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M6.2 6.5a1.8 1.8 0 1 1 2.6 1.6c-.5.3-.8.6-.8 1.2M8 11.4h.1"/></svg></span>Help</summary><div class="inner">
+    <p><b>How do I earn FIRC?</b><br>Tap the big Start mining button on the Mining tab. Each block you find pays 50 FIRC.</p>
     <p><b>Why "waiting"?</b><br>Mined coins must wait 100 blocks (about 4 hours) before you can spend them. Every mined coin works this way.</p>
     <p><b>What does "lost" mean?</b><br>Another computer found the same block first, so yours didn't count. That's normal.</p>
     <p><b>How does the network work?</b><br>Like Bitcoin: your phone connects to other FierCoin computers by itself, and everyone shares one blockchain. That's what lets you send coins to anyone, anywhere. Top right shows how many computers you're connected to.</p>
@@ -392,39 +415,39 @@
   </div></details>
 </div>
 
-
-
 <div id="explorer">
-  <header style="justify-content:space-between">
-    <div style="display:flex;align-items:center;gap:12px"><img src="logo.png" alt=""><div><h1>Explorer</h1><small>FierCoin blockchain</small></div></div>
-  </header>
-  <button class="alt" onclick="closeExplorer()" style="margin-top:0">&larr; Back to wallet</button>
-  <div class="card" style="margin-top:12px">
-    <input id="exSearch" placeholder="Block number, block hash, or transaction ID" autocomplete="off" autocapitalize="off">
-    <button onclick="exSearch()">Search</button>
-    <div class="msg" id="exMsg"></div>
+  <header><img src="logo-small.svg" alt=""><div><h1>Explorer</h1><small>FierCoin blockchain</small></div></header>
+  <div class="col">
+    <button class="alt" onclick="closeExplorer()" style="margin-top:0"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5"/></svg>Back to wallet</button>
+    <div class="card">
+      <input id="exSearch" placeholder="Block number, block hash, or transaction ID" aria-label="Block number, block hash, or transaction ID" autocomplete="off" autocapitalize="off">
+      <button onclick="exSearch()">Search</button>
+      <div class="msg" id="exMsg"></div>
+    </div>
+    <div id="exBody"></div>
   </div>
-  <div id="exBody"></div>
 </div>
 
 <div id="scanner">
   <p>Point the camera at a FierCoin QR code</p>
   <video id="scanVideo" playsinline muted></video>
   <canvas id="scanCanvas" class="hidden"></canvas>
-  <button class="stop" onclick="stopScan()">Cancel</button>
+  <button class="alt stop" onclick="stopScan()">Cancel</button>
 </div>
 
 <div id="paycard">
-  <div class="back"><button class="alt" onclick="$('paycard').style.display = 'none'">&larr; Back</button><h1>Pay-me card</h1></div>
-  <div class="card">
-    <div class="sub" style="margin:0 0 8px">Hand it out or put it by your till. People scan it with the FierCoin app to pay you. It shows only your address, never your password or backup.</div>
-    <img class="pc-img" id="pcImg" alt="Your pay-me card">
-    <div class="label">Name on the card (optional)</div>
-    <input id="pcName" maxlength="40" placeholder="Like Maria's Bakery" autocomplete="off" oninput="drawPayCard()">
-    <button onclick="printPayCards()">Print 10 cards</button>
-    <button class="alt" onclick="savePayCard()">Save as a picture</button>
-    <div class="msg" id="pcMsg"></div>
-    <div class="note">Print on plain paper and cut along the dashed lines, or on business-card sheets with 10 cards per page. The print screen can also save it as a PDF.</div>
+  <div class="col">
+    <div class="back"><button class="alt" onclick="$('paycard').style.display = 'none'"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5"/></svg>Back</button><h1>Pay-me card</h1></div>
+    <div class="card">
+      <div class="sub" style="margin:0">Hand it out or put it by your till. People scan it with the FierCoin app to pay you. It shows only your address, never your password or backup.</div>
+      <img class="pc-img" id="pcImg" alt="Your pay-me card">
+      <label class="label" for="pcName">Name on the card (optional)</label>
+      <input id="pcName" maxlength="40" placeholder="Like Maria's Bakery" autocomplete="off" oninput="drawPayCard()">
+      <button onclick="printPayCards()">Print 10 cards</button>
+      <button class="alt" onclick="savePayCard()">Save as a picture</button>
+      <div class="msg" id="pcMsg"></div>
+      <div class="note">Print on plain paper and cut along the dashed lines, or on business-card sheets with 10 cards per page. The print screen can also save it as a PDF.</div>
+    </div>
   </div>
 </div>
 <div id="printSheet" aria-hidden="true"></div>
@@ -439,6 +462,11 @@ const $ = id => document.getElementById(id);
 let ready = false, mining = false, polling = null, peerCount = 0, spendable = 0, startedAt = 0;
 let charge = null; // "Charge an amount" on the Receive screen
 
+// Drawn, because the lettering font has no arrows and no pickaxe
+const PICK = '<svg class="pick" viewBox="0 0 24 24" aria-hidden="true"><path class="h" d="M7.6 3.9Q18.6 2.6 20.1 16.4Q17.6 9.8 15.5 8.5Q13.6 6.4 7.6 3.9Z"/><path d="M15.2 8.8 4.2 19.8"/></svg>';
+const OLDER = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8H2M7 3 2 8l5 5"/></svg>';
+const NEWER = '<svg class="i end" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9 3l5 5-5 5"/></svg>';
+
 // ---------- basics ----------
 function call(method, params, wallet) {
   const reply = wallet ? Fier.walletRpc(method, JSON.stringify(params || [])) : Fier.rpc(method, JSON.stringify(params || []));
@@ -449,7 +477,7 @@ function call(method, params, wallet) {
 }
 function show(id, text, ok) {
   const el = $(id); el.style.display = 'block'; el.textContent = text;
-  el.style.background = ok === false ? '#4a1a12' : '#2e2119';
+  el.classList.toggle('bad', ok === false);
 }
 function fmt(n) { return (Math.round(Number(n) * 1e8) / 1e8).toLocaleString(undefined, { maximumFractionDigits: 8 }); }
 function shortAddr(a) { return a && a.length > 16 ? a.slice(0, 10) + '...' + a.slice(-6) : (a || ''); }
@@ -558,7 +586,7 @@ function refresh() {
     $('meshNet').textContent = peerCount > 0 ? 'You’re online right now, so the payment also goes out over the internet.' : 'No internet right now: the radio messages are how this payment gets out.';
     resendRadio();
     const pill = $('pill');
-    if (peerCount > 0) { pill.className = 'pill ok'; pill.textContent = '● ' + peerCount + (peerCount === 1 ? ' peer' : ' peers'); }
+    if (peerCount > 0) { pill.className = 'pill ok'; pill.textContent = peerCount + (peerCount === 1 ? ' peer' : ' peers'); }
     else { pill.className = 'pill'; pill.textContent = 'Connecting…'; }
     $('netLine').textContent = 'Block ' + Number(blocks).toLocaleString() + (peerCount > 0 ? ' · connected to ' + peerCount + (peerCount === 1 ? ' computer' : ' computers') : ' · connecting…');
   } catch (e) { $('pill').className = 'pill'; $('pill').textContent = 'Starting…'; }
@@ -599,7 +627,7 @@ function activityItems(all) {
 }
 function activityRow(t) {
   const row = document.createElement('div');
-  row.className = 'click';
+  row.className = 'click'; row.tabIndex = 0; row.setAttribute('role', 'button');
   const left = document.createElement('div');
   const right = document.createElement('div'); right.style.textAlign = 'right';
   const title = document.createElement('div'); title.className = 'item-main';
@@ -622,7 +650,7 @@ function activityRow(t) {
   // Confirmation "pie": fills up as blocks confirm the payment (6 = safe; mined coins: 100 = spendable)
   const need = (t.category === 'immature' || t.category === 'generate') ? 100 : 6;
   const c = Math.max(0, t.confirmations || 0), pct = Math.min(100, Math.round(c / need * 100));
-  pie.style.background = 'conic-gradient(var(--ok) ' + pct + '%, #333 0)';
+  pie.style.backgroundImage = 'conic-gradient(var(--ok) ' + pct + '%, var(--pie-track) 0)';
   if (t.category === 'orphan') { pie.className += ' lost'; tag.className += ' bad'; tag.textContent = 'Lost'; }
   else if (t.category === 'immature') { tag.className += ' wait'; tag.textContent = 'Spendable in ' + Math.max(0, 100 - c) + ' blocks'; }
   else if (c >= need) { pie.className += ' full'; tag.textContent = 'Confirmed'; }
@@ -635,8 +663,11 @@ function activityRow(t) {
   row.onclick = () => { $('explorer').style.display = 'block'; exTx(t.txid); };
   return row;
 }
+let drawnItems = '';
 function renderActivity(all) {
-  const items = activityItems(all);
+  const items = activityItems(all), now = JSON.stringify(items);
+  if (now === drawnItems) return; // nothing new: the rows stay, so nobody loses their place in the list
+  drawnItems = now;
   for (const [id, max] of [['recent', 5], ['activity', 100]]) {
     const box = $(id); box.innerHTML = '';
     if (!items.length) { box.innerHTML = '<div><span class="item-sub">Nothing yet. Mine some coins or ask someone to send you FIRC.</span></div>'; continue; }
@@ -672,11 +703,11 @@ function renderMining(blocks) {
   const btn = $('mineBtn');
   if (mining) {
     btn.className = 'minebtn on';
-    btn.innerHTML = '&#9935; Mining&hellip;<small>Tap to stop</small>';
+    btn.innerHTML = PICK + 'Mining&hellip;<small>Tap to stop</small>';
     $('mineStatus').textContent = 'Your phone is looking for the next block.';
   } else {
     btn.className = 'minebtn';
-    btn.innerHTML = '&#9935; Start mining<small>Tap to earn FIRC</small>';
+    btn.innerHTML = PICK + 'Start mining<small>Tap to earn FIRC</small>';
     $('mineStatus').textContent = '';
   }
   const rows = [
@@ -685,7 +716,7 @@ function renderMining(blocks) {
     ['Reward per block', '50 FIRC'],
     ['Blockchain height', Number(blocks).toLocaleString() + ' blocks'],
   ];
-  $('mineStats').innerHTML = rows.map(r => '<div><span class="item-sub" style="font-size:15px">' + esc(r[0]) + '</span><span class="item-main">' + esc(r[1]) + '</span></div>').join('');
+  $('mineStats').innerHTML = rows.map(r => '<div><span class="item-sub">' + esc(r[0]) + '</span><span class="item-main">' + esc(r[1]) + '</span></div>').join('');
 }
 function toggleMining() {
   try {
@@ -704,7 +735,7 @@ function renderSetup() {
   try { encrypted = call('getwalletinfo', [], true).unlocked_until !== undefined; } catch (e) {}
   const steps = [['stepPass', encrypted], ['stepBackup', localStorage.getItem('backedUp:' + W()) === '1']];
   let all = true;
-  for (const [id, done] of steps) { $(id).classList.toggle('done', done); $(id).querySelector('.box').textContent = done ? '✓' : String(steps.findIndex(s => s[0] === id) + 1); all = all && done; }
+  for (const [id, done] of steps) { $(id).classList.toggle('done', done); $(id).querySelector('.box').textContent = done ? '✓' : ['I', 'II'][steps.findIndex(s => s[0] === id)]; all = all && done; }
   $('setupCard').classList.toggle('hidden', all);
 }
 
@@ -804,6 +835,8 @@ function openPayCard() {
   $('pcMsg').style.display = 'none';
   drawPayCard();
   $('paycard').style.display = 'block'; $('paycard').scrollTop = 0;
+  // Draw it again once the lettering font has arrived
+  if (document.fonts && document.fonts.load) document.fonts.load('600 40px Cinzel').then(() => { if ($('paycard').style.display === 'block') drawPayCard(); }, () => {});
 }
 function drawPayCard() {
   const key = 'cardname:' + $('addr').textContent, name = $('pcName').value.trim();
@@ -847,7 +880,7 @@ function sendCoins() {
   try {
     if (!unlockIfNeeded()) return;
     call('sendtoaddress', all ? [to, amt, '', '', true] : [to, amt], true);
-    show('sendMsg', '✅ Sent! It shows in Transactions and is confirmed in a few minutes.');
+    show('sendMsg', '✓ Sent! It shows in Transactions and is confirmed in a few minutes.');
     $('sendTo').value = ''; $('sendAmt').value = ''; sendAll = false;
     refresh();
   } catch (e) { show('sendMsg', 'Not sent: ' + (e.message || e), false); }
@@ -949,7 +982,7 @@ function meshReadResult() {
   const later = 'Your phone keeps this payment and sends it over the internet by itself once it’s back online. You can also send the same messages again.';
   if (r.conflict) return show('meshDone', 'You got both "sent" and "not sent" answers for this payment, so someone may be faking them. ' + later, false);
   if (r.ok && r.txid.toLowerCase() !== p.txid) return show('meshDone', 'This "sent" answer has the wrong payment number, so it may be fake. ' + later, false);
-  if (r.ok) return show('meshDone', '✅ Sent! It will confirm in about 2.5 minutes. Payment number: ' + r.txid);
+  if (r.ok) return show('meshDone', '✓ Sent! It will confirm in about 2.5 minutes. Payment number: ' + r.txid);
   show('meshDone', 'The gateway says it was not sent: ' + r.message.replace(/[.!?]?$/, '.') + ' ' + later, false);
 }
 // Radio payments stay on this phone until they're in a block. Back online, the phone sends them out too.
@@ -987,7 +1020,7 @@ function renderNodes() {
     btn.onclick = () => { Fier.removeNode(n); renderNodes(); };
     row.appendChild(label); row.appendChild(btn); $('nodes').appendChild(row);
   }
-  $('connInfo').textContent = peerCount > 0 ? '✅ Connected to ' + peerCount + (peerCount === 1 ? ' computer.' : ' computers.') : 'Connecting to the FierCoin network… (needs internet; can take a minute).';
+  $('connInfo').textContent = peerCount > 0 ? '✓ Connected to ' + peerCount + (peerCount === 1 ? ' computer.' : ' computers.') : 'Connecting to the FierCoin network… (needs internet; can take a minute).';
 }
 function addNode() {
   const ip = $('nodeIp').value.trim();
@@ -1091,7 +1124,7 @@ function exHome() {
     for (let h = tip; h >= Math.max(0, tip - 19); h--) {
       const b = call('getblock', [call('getblockhash', [h]), 2]);
       const miner = b.tx && b.tx[0] ? exAddr(b.tx[0].vout[0] && b.tx[0].vout[0].scriptPubKey) : '';
-      html += '<div class="click" onclick="exBlock(' + h + ')"><span>#' + h + ' &middot; ' + b.nTx + ' tx<br><small class="mono" style="color:var(--muted)">' + esc(shortAddr(miner)) + '</small></span><span style="color:var(--muted)">' + ago(b.time) + '</span></div>';
+      html += '<div class="click" role="button" tabindex="0" onclick="exBlock(' + h + ')"><span>#' + h + ' &middot; ' + b.nTx + ' tx<br><small class="mono ago">' + esc(shortAddr(miner)) + '</small></span><span class="ago">' + ago(b.time) + '</span></div>';
     }
     html += '</div>';
     $('exBody').innerHTML = exCard('Latest blocks (tap one)', html);
@@ -1108,12 +1141,12 @@ function exBlock(hOrHash) {
     for (const t of b.tx) {
       const total = t.vout.reduce((a, o) => a + o.value, 0);
       const coinbase = t.vin[0] && t.vin[0].coinbase !== undefined;
-      txs += '<div class="click" onclick="exTx(\'' + t.txid + '\',\'' + b.hash + '\')"><span class="mono">' + t.txid.slice(0, 16) + '&hellip;<br><small style="color:var(--muted)">' + (coinbase ? 'Mining reward' : 'Transfer') + '</small></span><span>' + fmt(total) + ' FIRC</span></div>';
+      txs += '<div class="click" role="button" tabindex="0" onclick="exTx(\'' + t.txid + '\',\'' + b.hash + '\')"><span class="mono">' + t.txid.slice(0, 16) + '&hellip;<br><small class="ago">' + (coinbase ? 'Mining reward' : 'Transfer') + '</small></span><span>' + fmt(total) + ' FIRC</span></div>';
     }
     txs += '</div>';
-    let nav = '<div style="display:flex;gap:8px">';
-    if (b.height > 0) nav += '<button class="alt" onclick="exBlock(' + (b.height - 1) + ')">&larr; Older</button>';
-    if (b.nextblockhash) nav += '<button class="alt" onclick="exBlock(' + (b.height + 1) + ')">Newer &rarr;</button>';
+    let nav = '<div class="row2">';
+    if (b.height > 0) nav += '<button class="alt" onclick="exBlock(' + (b.height - 1) + ')">' + OLDER + 'Older</button>';
+    if (b.nextblockhash) nav += '<button class="alt" onclick="exBlock(' + (b.height + 1) + ')">Newer' + NEWER + '</button>';
     nav += '</div><button class="alt" onclick="exHome()">Latest blocks</button>';
     $('exBody').innerHTML = exCard('Block #' + b.height, html) + exCard('Transactions (tap one)', txs) + nav;
     $('explorer').scrollTop = 0;
@@ -1131,7 +1164,7 @@ function exTx(txid, blockhash) {
       if (i.coinbase !== undefined) { from += '<div><span>New coins (mining reward)</span><span></span></div>'; continue; }
       let who = i.txid.slice(0, 12) + '&hellip;:' + i.vout, amt = '';
       try { const p = call('getrawtransaction', [i.txid, true]).vout[i.vout]; who = esc(shortAddr(exAddr(p.scriptPubKey))); amt = fmt(p.value) + ' FIRC'; } catch (e) {}
-      from += '<div class="click" onclick="exTx(\'' + i.txid + '\')"><span class="mono">' + who + '</span><span>' + amt + '</span></div>';
+      from += '<div class="click" role="button" tabindex="0" onclick="exTx(\'' + i.txid + '\')"><span class="mono">' + who + '</span><span>' + amt + '</span></div>';
     }
     from += '</div>';
     let to = '<div class="nodes">';
@@ -1166,7 +1199,7 @@ function handleQr(text) {
   if (qi >= 0) {
     const params = addr.slice(qi + 1).split('&');
     addr = addr.slice(0, qi);
-    for (const p of params) { const kv = p.split('='); if (kv[0].toLowerCase() === 'amount') amount = decodeURIComponent(kv[1] || ''); }
+    for (const p of params) { const kv = p.split('='); if (kv[0].toLowerCase() === 'amount') try { amount = decodeURIComponent(kv[1] || ''); } catch (e) {} }
   }
   addr = addr.replace(/^\/\//, '').trim();
   let valid = false;
@@ -1223,6 +1256,11 @@ function scanPicture(input) {
   img.src = URL.createObjectURL(f);
 }
 
+
+// Steps and rows that aren't real buttons: Enter or Space works like a tap
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute('role') === 'button') { e.preventDefault(); e.target.click(); }
+});
 
 // ---------- go ----------
 renderChips();

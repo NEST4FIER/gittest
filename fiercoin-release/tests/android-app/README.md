@@ -30,21 +30,21 @@ sudo apt install qemu-user-static unzip e2fsprogs python3 curl
 `setup.sh` downloads Google's Android 9 system image once (about 430 MB, checked against a fixed checksum) and takes out of it only what a program like the node needs (Android's program loader, its libraries, time zones and character tables). Without `qemu-user-static` installed, it also takes QEMU from Debian's package.
 
 ```sh
-./run-all.sh /path/to/FierCoin-Android.apk /path/to/new-app.apk 0.21.4.4
+./run-all.sh /path/to/FierCoin-Android.apk /path/to/new-app.apk 0.21.4.4-2
 ```
 
-The first file is the app people have today: take it from `fiercoin-site/download` on the website's branch. The second is the new one (signed or not). The tests take about 3 minutes. Every line that starts with `FAIL` is a problem. The logs are in `$WORK` (`~/fiercoin-android-app-test` unless you set it). `LIVE=1 ./run-all.sh ...` also runs `live.sh`, which can take up to 45 minutes.
+The first file is the app people have today: take it from `fiercoin-site/download` on the website's branch. The second is the new one (signed or not). The last word is the new app's version: its node's version, and `-2`, `-3`... for a newer app around the same node. The tests take about 3 minutes. Every line that starts with `FAIL` is a problem. The logs are in `$WORK` (`~/fiercoin-android-app-test` unless you set it). `LIVE=1 ./run-all.sh ...` also runs `live.sh`, which can take up to 45 minutes.
 
 To run one test alone:
 
 ```sh
-python3 check-apk.py NEW.apk 0.21.4.4 --older-than PUBLISHED.apk
+python3 check-apk.py NEW.apk 0.21.4.4-2 --older-than PUBLISHED.apk
 ./compat.sh NEW.apk
 ./upgrade.sh PUBLISHED.apk NEW.apk
 ./live.sh NEW.apk PUBLISHED.apk
 ```
 
-Once the owner has signed the app, run `python3 check-apk.py SIGNED.apk 0.21.4.4 --signed` again: it then also checks that the app is signed with FierCoin's own certificate, which phones need to accept it as an update. (With `apksigner` installed, from Android's build tools, it checks the signature itself too.)
+Once the owner has signed the app, run `python3 check-apk.py SIGNED.apk 0.21.4.4-2 --signed` again: it then also checks that the app is signed with FierCoin's own certificate, which phones need to accept it as an update. (With `apksigner` installed, from Android's build tools, it checks the signature itself too.)
 
 `NODE` and `CLI` choose another Linux `fiercoind` and `fiercoin-cli` to test against (`env.sh`). The nodes use the ports 29870-29899 on `127.0.0.1`.
 
