@@ -80,6 +80,7 @@ main .fg-plain { line-height: 0; }
 main .fg-btn { padding-left: 28px; padding-right: 28px; }
 @media (max-width: 359px) { main .fg-btn { padding-left: 16px; padding-right: 16px; } }
 main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
+@media (max-width: 560px) { main .fg-btn:not(.fg-btn--small) { width: 100%; } main .paid > .fg-btn:not(.fg-btn--small) { width: calc(100% - 32px); } } /* as wide as the fields */
 .wallet-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; }
 .wallet-line > span { font-size: 14px; color: var(--fg-muted); }
 
