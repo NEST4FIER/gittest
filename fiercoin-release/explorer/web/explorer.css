@@ -166,8 +166,8 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
 /* ---------- Tables ---------- */
 
 .ex-main .fg-table { font-size: 15px; }
-.ex-main .fg-table th:first-child, .ex-main .fg-table td:first-child { padding-left: 2px; }
-.ex-main .fg-table th:last-child, .ex-main .fg-table td:last-child { padding-right: 2px; }
+.ex-main .fg-table tr > :first-child { padding-left: 2px; }
+.ex-main .fg-table tr > :last-child { padding-right: 2px; }
 .ex-main .fg-table .ex-r { text-align: right; }
 .ex-main .fg-table td.ex-r { font-variant-numeric: tabular-nums; }
 .ex-fit { white-space: nowrap; }
@@ -197,7 +197,7 @@ a:hover .ex-mid { background-image: linear-gradient(currentColor, currentColor);
   .ex-ranks tr { grid-template-columns: 1.6em minmax(0, 1fr); align-items: start; }
   .ex-ranks td:last-child { grid-column: 2; }
 }
-@media (max-width: 350px) { .ex-main .fg-table { font-size: 13.5px; } .ex-main .fg-table td, .ex-main .fg-table th { padding-left: 4px; padding-right: 4px; } }
+@media (max-width: 350px) { .ex-main .fg-table { font-size: 13.5px; } .ex-main .fg-table:where(:not(.ex-stack)) :is(td, th) { padding-left: 4px; padding-right: 4px; } }
 
 /* ---------- One block, payment or address: labels with their values ---------- */
 

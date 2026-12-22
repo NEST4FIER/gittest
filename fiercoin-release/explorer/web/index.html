@@ -282,6 +282,8 @@ function tip(e, html) {
   t.style.left = Math.max(8, Math.min(e.clientX + 12, innerWidth - t.offsetWidth - 8)) + 'px';
   t.style.top = (matchMedia('(hover: none)').matches ? (above > 8 ? above : below) : (below + t.offsetHeight < innerHeight - 4 ? below : above)) + 'px';
 }
+// The mouse went away. A finger always does after a tap, and then the note stays open to be read.
+const mouseGone = (e) => { if (e.pointerType === 'mouse') tip(); };
 // Drawn as wide as its card, so the letters stay readable on a phone.
 function paymentsChart(days, width) {
   const W = Math.max(260, Math.min(1000, width || 1000)), H = W < 560 ? 200 : 230, B = 26, T = 10, max = Math.max(4, ...days.map((d) => Number(d.payments) || 0));
@@ -337,7 +339,7 @@ function drawMap(countries) {
   const point = (e) => { const p = e.target.closest('path'); tip(e); if (!p) return; p.classList.add('on'); const n = Number(p.dataset.n || 0); tip(e, esc(p.dataset.name) + ': <b>' + num(n) + '</b> ' + (n === 1 ? 'computer' : 'computers')); };
   map.addEventListener('mousemove', point);
   map.addEventListener('click', point); // a tap on a phone
-  map.addEventListener('mouseleave', (e) => tip(e));
+  map.addEventListener('pointerleave', mouseGone);
   document.querySelectorAll('td[data-cc]').forEach((td) => { const p = map.querySelector('#' + CSS.escape(td.dataset.cc)); if (p) td.textContent = p.dataset.name; });
 }
 function drawChart(days) {
@@ -348,7 +350,7 @@ function drawChart(days) {
   const over = (e) => point(e, e.target.closest('rect[data-tip]'));
   chart.addEventListener('mousemove', over);
   chart.addEventListener('click', over); // a tap on a phone
-  chart.addEventListener('mouseleave', (e) => tip(e));
+  chart.addEventListener('pointerleave', mouseGone);
   // With the keyboard, the arrow keys go from day to day, and a screen reader says each one.
   let at = days.length - 1;
   const go = (i) => {
