@@ -45,9 +45,13 @@ public class MainActivity extends Activity {
         chrome = new ChromeClient(this); // dialogs, camera for QR scanning, picture picker
         web.setWebChromeClient(chrome);
         s.setMediaPlaybackRequiresUserGesture(false);
-        web.addJavascriptInterface(new Bridge(this), "Fier");
+        Bridge bridge = new Bridge(this);
+        web.addJavascriptInterface(bridge, "Fier");
         web.loadUrl("file:///android_asset/index.html");
         setContentView(web);
+        // The page starts the node too. But a slow phone draws the page first, for so long that Android would say
+        // "FierCoin isn't responding".
+        bridge.start();
     }
 
     @Override

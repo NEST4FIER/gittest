@@ -32,7 +32,14 @@ Bridge(MainActivity a) {
 
     @JavascriptInterface
     public void start() {
-        a.startForegroundService(new Intent(a, NodeService.class));
+        Intent node = new Intent(a, NodeService.class);
+        try {
+            // Not startForegroundService(): after that, Android closes the app if a slow phone is still busy
+            // drawing the first screen 10 seconds later.
+            a.startService(node);
+        } catch (IllegalStateException e) {
+            a.startForegroundService(node); // the app is no longer on the screen
+        }
     }
 
     @JavascriptInterface
