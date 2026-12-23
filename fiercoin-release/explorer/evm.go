@@ -3,7 +3,7 @@ package main
 // evm.go: the few EVM and FIRC amount helpers the wrap endpoints need, without outside libraries.
 //
 // keccak256 is Ethereum's hash (the original Keccak padding, not SHA3-256's). It is only used for
-// EIP-55 address checksums, which catch a mistyped address before WFIRC is minted to it.
+// EIP-55 address checksums, which catch a mistyped address before wFIER is minted to it.
 
 import (
 	"encoding/binary"
@@ -105,22 +105,22 @@ func evmChecksum(hex40 string) string {
 	return "0x" + string(out)
 }
 
-// parseEVMAddress takes a BSC address only exactly as its EIP-55 checksum writes it, so a typing
-// mistake is caught before WFIRC is minted to an address nobody has.
+// parseEVMAddress takes a Base address only exactly as its EIP-55 checksum writes it, so a typing
+// mistake is caught before wFIER is minted to an address nobody has.
 func parseEVMAddress(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if !reEVMAddr.MatchString(s) {
-		return "", errors.New("That isn't a BSC address. It starts with 0x and has 40 more letters and digits.")
+		return "", errors.New("That isn't a Base address. It starts with 0x and has 40 more letters and digits.")
 	}
 	want := evmChecksum(s[2:])
 	if s[2:] != want[2:] {
 		if lower := strings.ToLower(s); s == lower || s == "0x"+strings.ToUpper(s[2:]) {
-			return "", errors.New("Copy your address exactly as MetaMask or BscScan shows it, with its capital letters: they let this page catch a typing mistake.")
+			return "", errors.New("Copy your address exactly as MetaMask or BaseScan shows it, with its capital letters: they let this page catch a typing mistake.")
 		}
 		return "", errors.New("This address has a typing mistake (its capital letters don't add up). Copy it again from your wallet.")
 	}
 	if strings.Trim(s[2:], "0") == "" {
-		return "", errors.New("That is the zero address. WFIRC can't be sent there.")
+		return "", errors.New("That is the zero address. wFIER can't be sent there.")
 	}
 	return want, nil
 }

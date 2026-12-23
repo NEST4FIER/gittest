@@ -256,15 +256,15 @@ func shellQuote(s string) string {
 // wrapRegisterByHand is the operator's way to register a deposit the explorer couldn't, or one they
 // stopped:
 //
-//	fiercoin-explorer -wrap-register <deposit txid> <0x BSC address>
+//	fiercoin-explorer -wrap-register <deposit txid> <0x Base address>
 //
 // with PENDING_FILE (and WFIRC_CONTRACT_ADDRESS) set as for the explorer. It checks the txid and the
-// address, which must have its checksum (as MetaMask and BscScan show it), so that a typo can't send
-// the wFIERC to an address nobody has. It puts the address in place of a stop, but never changes a
+// address, which must have its checksum (as MetaMask and BaseScan show it), so that a typo can't send
+// the wFIER to an address nobody has. It puts the address in place of a stop, but never changes a
 // registration to an address. It returns the exit status.
 func wrapRegisterByHand(pendingFile, contract string, args []string, out io.Writer) int {
 	if len(args) != 2 {
-		fmt.Fprintln(out, "Usage: fiercoin-explorer -wrap-register <deposit txid> <0x BSC address>  (with PENDING_FILE set, as for the explorer)")
+		fmt.Fprintln(out, "Usage: fiercoin-explorer -wrap-register <deposit txid> <0x Base address>  (with PENDING_FILE set, as for the explorer)")
 		return 2
 	}
 	if pendingFile == "" || !filepath.IsAbs(pendingFile) {
@@ -282,7 +282,7 @@ func wrapRegisterByHand(pendingFile, contract string, args []string, out io.Writ
 		return 2
 	}
 	if contract != "" && strings.EqualFold(evm, contract) {
-		fmt.Fprintln(out, "That is the wFIERC contract's own address: wFIERC minted to it can't be moved. Give the depositor's wallet address.")
+		fmt.Fprintln(out, "That is the wFIER contract's own address: wFIER minted to it can't be moved. Give the depositor's wallet address.")
 		return 2
 	}
 	if os.Geteuid() == 0 {

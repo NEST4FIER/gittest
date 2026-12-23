@@ -1,13 +1,13 @@
 package main
 
-// wrap.go: the explorer's part in wrapping FIRC into WFIRC (wFIERC, a BEP-20 token on BNB Smart Chain).
+// wrap.go: the explorer's part in wrapping FIRC into wFIER, an ERC-20 token on Base (chain 8453).
 //
-// The bridge (wrapped-token/bridge/bridge.py) mints WFIRC only for deposits listed in its pending
-// file, PENDING_FILE: {"<firc txid>": "0x<bsc address>"}, once per txid, for what the transaction
+// The bridge (wrapped-token/bridge/bridge.py) mints wFIER only for deposits listed in its pending
+// file, PENDING_FILE: {"<firc txid>": "0x<Base address>"}, once per txid, for what the transaction
 // paid to the custodian address. This is how a wrap started on the website gets into that file,
 // without letting someone who watches the custodian address claim a stranger's deposit:
 //
-//  1. POST /api/wrap/request {"evm_address", "amount"}: the user names the BSC address first. The
+//  1. POST /api/wrap/request {"evm_address", "amount"}: the user names the Base address first. The
 //     answer is the exact amount to send: the amount asked for, to 0.01 FIRC, plus a random tag in
 //     the last six decimals (12.5 -> 12.50731942). No payment the custodian address has had (in a
 //     block or in the mempool) and no other request has that amount, and no other request waiting
@@ -20,7 +20,7 @@ package main
 // The amount says where the deposit goes, and the depositor chose the address before paying.
 // Registering a deposit to any other address is refused (403), and a txid already in the file is
 // never given another address (409). Signatures can't do this: an EIP-191 signature only proves
-// who owns a BSC address (a thief signs for their own), and signmessage doesn't work for the
+// who owns a Base address (a thief signs for their own), and signmessage doesn't work for the
 // bech32 (firc1q...) addresses wallets pay from.
 //
 // The page offers a request's deposit details for 24 hours, but the explorer keeps the request, and
@@ -32,15 +32,18 @@ package main
 //
 //	GET  /api/wrap/request?id=  a request: waiting, paused, registered (with confirmations), stopped or expired
 //	GET  /api/wrap/custodian    the custodian address and the contract (public information)
-//	GET  /api/wrap/supply       WFIRC total supply on BSC (kept for a minute)
+//	GET  /api/wrap/supply       wFIER total supply on Base (kept for a minute)
 //
 // Settings come from the environment: WFIRC_CONTRACT_ADDRESS, CUSTODIAN_FIRC_ADDR, PENDING_FILE
-// (a full path: the same file the bridge reads), BSC_RPC_URL, WRAP_ORIGINS (websites whose pages
-// may post here, besides the explorer's own; https://nest4fier.github.io if unset) and
-// WRAP_MAX_WAITING (requests waiting for their payment at one time; 1000 if unset). Requests are
+// (a full path: the same file the bridge reads), BSC_RPC_URL (the Base server the supply is read
+// from; https://mainnet.base.org if unset), WRAP_ORIGINS (websites whose pages may post here,
+// besides the explorer's own; https://nest4fier.github.io if unset) and WRAP_MAX_WAITING
+// (requests waiting for their payment at one time; 1000 if unset). Requests are
 // kept in <datadir>/wrap-requests.json. Without PENDING_FILE, or whenever something that
 // registering the payment will need isn't working, no deposit details are handed out (503): a
-// deposit the explorer couldn't register would sit unminted.
+// deposit the explorer couldn't register would sit unminted. The settings, and the fields
+// "bsc_chain_id" and "wfirc" in the answers below, keep the names they had when the coin was WFIRC,
+// on BNB Smart Chain (BSC), so servers set up then, and whatever reads the answers, still work.
 
 import (
 	"bytes"
@@ -67,7 +70,7 @@ const (
 	wrapTagSpan    = 1_000_000                     // the tag is the last six decimals: 0.00000001 to 0.00999999 FIRC
 	wrapApart      = 100_000                       // amounts waiting at the same time are at least 0.001 FIRC apart
 	wrapNextBases  = 10                            // amounts tried: the one asked for to 0.01 FIRC, and up to 0.09 FIRC more
-	wrapMinSats    = satsPerFIRC                   // the smallest wrap, 1 FIRC (every mint costs the bridge BSC gas)
+	wrapMinSats    = satsPerFIRC                   // the smallest wrap, 1 FIRC (every mint costs the bridge gas on Base)
 	wrapOpenFor    = 24 * time.Hour                // how long the page offers a request's deposit details
 	wrapGrace      = 2 * time.Hour                 // how far off block times can be
 	wrapKeepFor    = 30 * 24 * time.Hour           // requests are kept this long, paid or not: no amount is handed out twice
@@ -82,9 +85,9 @@ const (
 var wrapHTTP = &http.Client{Timeout: 15 * time.Second}
 
 type wrapSettings struct {
-	Contract    string   // WFIRC_CONTRACT_ADDRESS
+	Contract    string   // WFIRC_CONTRACT_ADDRESS: wFIER's contract on Base
 	Custodian   string   // CUSTODIAN_FIRC_ADDR: where deposits are sent
-	BSCRPC      string   // BSC_RPC_URL, for the supply
+	BSCRPC      string   // BSC_RPC_URL: the Base server the supply is read from
 	PendingFile string   // PENDING_FILE: the bridge's list of deposits and where to mint them
 	RequestFile string   // where wrap requests are kept
 	Origins     []string // WRAP_ORIGINS: websites whose pages may post here (besides the explorer's own)
@@ -95,7 +98,7 @@ func wrapSettingsFromEnv(datadir string) wrapSettings {
 	set := wrapSettings{
 		Contract:    strings.TrimSpace(os.Getenv("WFIRC_CONTRACT_ADDRESS")),
 		Custodian:   strings.TrimSpace(os.Getenv("CUSTODIAN_FIRC_ADDR")),
-		BSCRPC:      getEnvOrDefault("BSC_RPC_URL", "https://bsc-dataseed.binance.org/"),
+		BSCRPC:      getEnvOrDefault("BSC_RPC_URL", "https://mainnet.base.org"),
 		PendingFile: strings.TrimSpace(os.Getenv("PENDING_FILE")),
 		RequestFile: filepath.Join(datadir, "wrap-requests.json"),
 	}
@@ -374,7 +377,7 @@ func (w *wrapAPI) newRequest(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.EqualFold(evm, w.set.Contract) {
-		writeErr(rw, http.StatusBadRequest, "That is the wFIERC contract's address, not a wallet. Give your own wallet's address (MetaMask shows it).")
+		writeErr(rw, http.StatusBadRequest, "That is the wFIER contract's address, not a wallet. Give your own wallet's address (MetaMask shows it).")
 		return
 	}
 	sats, err := parseFIRC(jsonText(body.Amount))
@@ -858,7 +861,7 @@ func (w *wrapAPI) registerLocked(txid, evm string, owners map[string]string, dep
 	if owner, ok := owners[txid]; ok {
 		switch {
 		case evm != "" && mintsTo(owner, evm):
-			return http.StatusConflict, "This deposit is already registered, to this address. The bridge mints the wFIERC once the deposit has enough confirmations.", q
+			return http.StatusConflict, "This deposit is already registered, to this address. The bridge mints the wFIER once the deposit has enough confirmations.", q
 		case !bridgeAddr(owner) || q != nil && q.Txid == txid && !mintsTo(owner, q.EVM):
 			return http.StatusConflict, "The bridge operator stopped or changed this deposit's registration by hand. Please contact the bridge operator about it.", nil
 		}
@@ -1081,7 +1084,8 @@ func (w *wrapAPI) configured() bool {
 	return w.set.Contract != "" && w.set.Custodian != ""
 }
 
-// fetchTotalSupply asks BSC for the contract's totalSupply() (selector 0x18160ddd).
+// fetchTotalSupply asks Base (the server at BSC_RPC_URL) for the contract's totalSupply() (selector
+// 0x18160ddd). A server where the contract doesn't exist answers "0x": an error, not a supply of 0.
 func (w *wrapAPI) fetchTotalSupply() (int64, error) {
 	payload := map[string]interface{}{
 		"jsonrpc": "2.0",
@@ -1130,7 +1134,7 @@ func (w *wrapAPI) supply(rw http.ResponseWriter, r *http.Request) {
 		var err error
 		sats, err = w.fetchTotalSupply()
 		if err != nil {
-			writeErr(rw, http.StatusBadGateway, "bsc rpc error")
+			writeErr(rw, http.StatusBadGateway, "Base RPC error")
 			return
 		}
 		w.mu.Lock()
@@ -1141,7 +1145,7 @@ func (w *wrapAPI) supply(rw http.ResponseWriter, r *http.Request) {
 	writeJSON(rw, map[string]interface{}{
 		"sats":  sats,
 		"firc":  float64(sats) / 1e8,
-		"wfirc": float64(sats) / 1e8,
+		"wfirc": float64(sats) / 1e8, // the same, under its old name
 	})
 }
 
@@ -1153,7 +1157,7 @@ func (w *wrapAPI) custodian(rw http.ResponseWriter, r *http.Request) {
 	writeJSON(rw, map[string]interface{}{
 		"fiercoin_address": w.set.Custodian,
 		"contract_address": w.set.Contract,
-		"bsc_chain_id":     "56",
+		"bsc_chain_id":     "8453",        // Base, where wFIER is (the name is from when the coin was on BSC, chain 56)
 		"website_wraps":    w.off() == "", // wraps can be asked for on the website (POST /api/wrap/request)
 		"min_firc":         wrapMinSats / satsPerFIRC,
 	})

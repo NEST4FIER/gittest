@@ -350,16 +350,16 @@ Back it up. If it is ever lost, `--init-state` recreates it and records every co
 
 ## Explorer
 
-The explorer (`fiercoin-release/explorer`, `wrap.go`) is how a wrap started on the website reaches the bridge: it adds each website deposit to the bridge's pending file, to the BSC address its depositor gave, and to no one else's.
+The explorer (`fiercoin-release/explorer`, `wrap.go`) is how a wrap started on the website reaches the bridge: it adds each website deposit to the bridge's pending file, to the Base address its depositor gave, and to no one else's.
 
 ### A wrap from the website
 
-1. On the wrap page the user enters their BSC address and how much FIRC to wrap (1 FIRC or more). The explorer answers with the exact amount to send: the amount asked for, to 0.01 FIRC, plus a random tag in the last six decimals (12.5 FIRC → `12.50731942`). No payment the custodian address has had (in a block or in the mempool) has that amount, no request the explorer keeps has it, and no other request waiting for its payment has an amount within 0.001 FIRC of it, so a payment that misses its amount by a little (a wallet that took the fee out of it, a wrong digit among the last five) is not someone else's. When the amount asked for has no room left, the next 0.01 FIRC up is used (at most 0.09 FIRC more); if none has room, the user is asked to pick a slightly different amount. The request is saved before the answer goes out.
+1. On the wrap page the user enters their Base address and how much FIRC to wrap (1 FIRC or more). The explorer answers with the exact amount to send: the amount asked for, to 0.01 FIRC, plus a random tag in the last six decimals (12.5 FIRC → `12.50731942`). No payment the custodian address has had (in a block or in the mempool) has that amount, no request the explorer keeps has it, and no other request waiting for its payment has an amount within 0.001 FIRC of it, so a payment that misses its amount by a little (a wallet that took the fee out of it, a wrong digit among the last five) is not someone else's. When the amount asked for has no room left, the next 0.01 FIRC up is used (at most 0.09 FIRC more); if none has room, the user is asked to pick a slightly different amount. The request is saved before the answer goes out.
 2. The user sends exactly that amount to the custodian address, in one transaction, within 24 hours. The page shows a QR code and a link to the web wallet with the amount filled in.
 3. Once the payment is in a block, the explorer finds it by its amount and adds `"<txid>": "<the address from step 1>"` to the pending file. It looks every 15 seconds by itself; the page can also post the txid to register it at once.
-4. The bridge mints as before: after `CONFIRM_MIN` confirmations, once, for what the transaction paid to the custodian address, and only while the peg allows it. The page shows the confirmations and links to the user's wFIERC on BscScan. It no longer shows the deposit details, so nobody pays the same request twice.
+4. The bridge mints as before: after `CONFIRM_MIN` confirmations, once, for what the transaction paid to the custodian address, and only while the peg allows it. The page shows the confirmations and links to the user's wFIER on BaseScan. It no longer shows the deposit details, so nobody pays the same request twice.
 
-**Why nobody can claim someone else's deposit.** The depositor names the BSC address before paying, and the amount says which request a payment is for. A payment can only be registered to the address of the request whose amount it paid: posting it with any other address is refused (403), and a txid already in the pending file, put there by the explorer or by hand, is never given another address (409). Signatures can't do this on their own: an EIP-191 signature only proves who controls a BSC address (a thief signs for their own), and `signmessage` doesn't work for the bech32 (`firc1q…`) addresses wallets pay from.
+**Why nobody can claim someone else's deposit.** The depositor names the Base address before paying, and the amount says which request a payment is for. A payment can only be registered to the address of the request whose amount it paid: posting it with any other address is refused (403), and a txid already in the pending file, put there by the explorer or by hand, is never given another address (409). Signatures can't do this on their own: an EIP-191 signature only proves who controls a Base address (a thief signs for their own), and `signmessage` doesn't work for the bech32 (`firc1q…`) addresses wallets pay from.
 
 A payment is registered only when all of this holds:
 
@@ -379,11 +379,11 @@ The wrap page has the custodian address written in it (`CUSTODIAN`) and shows no
 
 | Endpoint | Description |
 |----------|-------------|
-| `POST /api/wrap/request` | `{evm_address, amount}` starts a wrap. Answers with the request: `id`, the exact `amount` to send, `fiercoin_address`, a `fiercoin:` `payment_uri`, `expires` and `status`. 400: a BSC address with a typing mistake (EIP-55 checksum) or the contract's own address, or less than 1 FIRC. 403: sent from a page on another website. 429: more than 10 requests in a day from one connection. 503: see above, too many requests waiting (`WRAP_MAX_WAITING`), or no free amount near the one asked for |
+| `POST /api/wrap/request` | `{evm_address, amount}` starts a wrap. Answers with the request: `id`, the exact `amount` to send, `fiercoin_address`, a `fiercoin:` `payment_uri`, `expires` and `status`. 400: a Base address with a typing mistake (EIP-55 checksum) or the contract's own address, or less than 1 FIRC. 403: sent from a page on another website. 429: more than 10 requests in a day from one connection. 503: see above, too many requests waiting (`WRAP_MAX_WAITING`), or no free amount near the one asked for |
 | `GET /api/wrap/request?id=` | A request: `waiting`; `paused` (wraps from the website are off, so nothing registers a payment now: don't pay); `registered`, with `txid`, and `confirmations` while the payment is in a block the explorer has (not for a few minutes after the explorer restarts, nor after a reorganization took the payment's block); `stopped`, with `txid` (you stopped or changed its registration by hand: the depositor is asked to contact you); or `expired` (24 hours without a payment). 404: no such request (they are kept 30 days). 503: the requests file can't be read right now |
 | `POST /api/wrap/pending` | `{txid, evm_address}` registers a payment at once. 403: the payment is for another address's request, or the post came from another website's page. 409: already registered, stopped or changed by you, not in a block yet, a second payment for a request, or older than its request. 400 or 404: not a deposit to the custodian address, or no request asked for that amount. 429: more than 60 posts in an hour from one connection |
-| `GET /api/wrap/custodian` | Custodian FIRC address, contract address, and `website_wraps` (whether wraps can be started on the website) |
-| `GET /api/wrap/supply` | WFIRC total supply (cached 60 s) |
+| `GET /api/wrap/custodian` | Custodian FIRC address, contract address, `bsc_chain_id` (`"8453"`, Base's chain: the field keeps its name from when the coin was on BSC), `min_firc`, and `website_wraps` (whether wraps can be started on the website) |
+| `GET /api/wrap/supply` | wFIER total supply on Base, as `firc` (and `wfirc`, its old name) and `sats` (cached 60 s) |
 
 Browsers may use the two `POST` endpoints only from the website (`WRAP_ORIGINS`) and the explorer's own pages: a page on any other website gets 403, its CORS preflight too. Programs that send no `Origin` header, such as `curl`, are not affected. The `GET` endpoints are open to every website.
 
@@ -424,8 +424,8 @@ Give the explorer its settings, then restart it and start the bridge again:
 mkdir -p /etc/systemd/system/fiercoin-explorer.service.d
 cat > /etc/systemd/system/fiercoin-explorer.service.d/wrap.conf <<'EOF'
 [Service]
-Environment=WFIRC_CONTRACT_ADDRESS=0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0
-Environment=CUSTODIAN_FIRC_ADDR=firc1ql00f5dqvxenlrlelme62q3pglerff2yy3mncyp
+Environment=WFIRC_CONTRACT_ADDRESS=0xBd450459D86bACC61D590EAbfa025A592E7a29c8
+Environment=CUSTODIAN_FIRC_ADDR=firc1qr59zyxgxd3kujd3k4qcrxyfayvwjc99k46f8u5
 Environment=PENDING_FILE=/var/lib/fiercoin-wrap/wrap-pending.json
 EOF
 systemctl daemon-reload
@@ -440,7 +440,7 @@ Optional settings, as more `Environment=` lines in the same file:
 |----------|---------|-------------|
 | `WRAP_ORIGINS` | `https://nest4fier.github.io` | Websites whose pages may start and register wraps, comma separated, each as `https://host` (no path). The explorer's own pages always may |
 | `WRAP_MAX_WAITING` | `1000` | Most requests waiting for their payment at one time |
-| `BSC_RPC_URL` | `https://bsc-dataseed.binance.org/` | BSC JSON-RPC endpoint, for `/api/wrap/supply` only |
+| `BSC_RPC_URL` | `https://mainnet.base.org` | The Base server the wFIER supply (`/api/wrap/supply`) is read from, and nothing else. The name is from when the coin was on BSC |
 
 The explorer keeps its requests in `wrap-requests.json` in its data folder (`/var/lib/fiercoin/wrap-requests.json` on the server), mode 600. Back it up, and the pending file, with the bridge's state file. A request is kept 30 days, paid or not, so its amount is not handed out again. If the pending file is lost, or put back from an older copy, the explorer writes again every registration of its own from those 30 days that the file doesn't have (its log says `… is back in the pending file …`; the bridge never mints a deposit twice). It can't do that for registrations made by hand: put those back yourself (from your copy, or with `-wrap-register` again). An older copy also undoes the stops you made after it (see the end of *Deposits the explorer leaves alone*): put one back only while the bridge is stopped, and stop those registrations again before you start the bridge. Keep a note of each stop you make, off the server: that note is what tells you which to redo. If only the pending file was put back, the explorer's log also says `… is registered again …` for each stop it undid; if `wrap-requests.json` came from the same older backup, it can't tell, and says nothing. `journalctl -u fiercoin-explorer | grep 'stopped or changed by hand'` lists the stops of website wraps it saw. If the requests file cannot be read, website wraps pause and the log says why: fix the file by hand, then restart the explorer. Don't delete it: the payments of requests still waiting could then not be matched.
 
@@ -461,10 +461,10 @@ List them with `journalctl -u fiercoin-explorer | grep 'is not registered'`. The
 Before you register one by hand, make sure it is the depositor's (anyone can see the deposit on the explorer), for example by asking for a small payment of an amount you pick, from the address the deposit came from. Or send the FIRC back. Register it with the explorer's own program, as `fiercoin`:
 
 ```bash
-sudo -u fiercoin env PENDING_FILE=/var/lib/fiercoin-wrap/wrap-pending.json WFIRC_CONTRACT_ADDRESS=0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0 /opt/fiercoin/fiercoin-explorer -wrap-register <txid> <0x address>
+sudo -u fiercoin env PENDING_FILE=/var/lib/fiercoin-wrap/wrap-pending.json WFIRC_CONTRACT_ADDRESS=0xBd450459D86bACC61D590EAbfa025A592E7a29c8 /opt/fiercoin/fiercoin-explorer -wrap-register <txid> <0x address>
 ```
 
-It checks the txid (64 hex digits) and the address (its EIP-55 checksum, as MetaMask and BscScan show it, and not the contract's own), takes the pending file's lock, and adds the line. It puts the address in place of a stop (see below), but never in place of another address. It answers `Registered: …` (exit status 0; `… in place of "stopped", the stop the pending file had for it` when it replaced one); `Not changed: deposit … is already registered, to 0x…. An address is never changed.` (1); or what is wrong with what you typed, or whom to run it as (2). It does not look at the deposit itself: the bridge mints only deposits to the custodian address with `CONFIRM_MIN` confirmations, and only what they paid it.
+It checks the txid (64 hex digits) and the address (its EIP-55 checksum, as MetaMask and BaseScan show it, and not the contract's own), takes the pending file's lock, and adds the line. It puts the address in place of a stop (see below), but never in place of another address. It answers `Registered: …` (exit status 0; `… in place of "stopped", the stop the pending file had for it` when it replaced one); `Not changed: deposit … is already registered, to 0x…. An address is never changed.` (1); or what is wrong with what you typed, or whom to run it as (2). It does not look at the deposit itself: the bridge mints only deposits to the custodian address with `CONFIRM_MIN` confirmations, and only what they paid it.
 
 Run it as `fiercoin`, as above. Run as root, it writes only a file it reaches plainly: a full path without `.`, `..` or `//` in it, no link on the way, every folder on the way belonging to root, no one else able to write in the file's folder, and, in the folders above, others able at most to change what is theirs (as in `/tmp`). Otherwise someone else could put a link on the way for root to follow, so it writes nothing and prints the command to run instead: as the folder's owner when another user owns it (`sudo -u fiercoin …` for `/var/lib/fiercoin-wrap`, or `setpriv --reuid=… --regid=… --clear-groups …` for an owner known only by a number), otherwise as the user the explorer runs as.
 

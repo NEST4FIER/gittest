@@ -531,7 +531,7 @@ func TestWrapRequestBadInput(t *testing.T) {
 		{"no address", map[string]string{"amount": "5"}},
 		{"address without its checksum", map[string]string{"evm_address": strings.ToLower(victimEVM), "amount": "5"}},
 		{"address with a typo", map[string]string{"evm_address": "0xa1B2c3d4E5f60718293a4B5C6d7E8F9012345679", "amount": "5"}},
-		{"the WFIRC contract itself", map[string]string{"evm_address": testContract, "amount": "5"}},
+		{"the wFIER contract itself", map[string]string{"evm_address": testContract, "amount": "5"}},
 		{"a FierCoin address", map[string]string{"evm_address": testCustodian, "amount": "5"}},
 		{"no amount", map[string]string{"evm_address": victimEVM}},
 		{"amount not a number", map[string]string{"evm_address": victimEVM, "amount": "five"}},
