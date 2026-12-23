@@ -412,7 +412,8 @@ test('Android app: a QR code with a broken amount still fills in the address, an
 });
 
 // On top of androidStandIn: a phone with several wallets. s = { active, wallets: { name: { addr, coins, broken } },
-// backup: the wallet in the backup file, back: the wallets that WalletFolders.java put back in the list }.
+// backup: the wallet in the backup file, back: the wallets that WalletFolders.java put back in the list,
+// refuses: how many times Android refuses to start the node }.
 // No wallet is open at the start. s.opened tells which ones the page opened, and whether the node opens them by itself the next time.
 function androidWallets(s) {
   s.opened = {};
