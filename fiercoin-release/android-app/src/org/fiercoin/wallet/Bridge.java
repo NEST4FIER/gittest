@@ -91,6 +91,18 @@ Bridge(MainActivity a) {
         return new JSONObject(WalletFolders.cameBack(Node.dataDir(a))).toString();
     }
 
+    /** The list of wallets to open that the app put aside, to get the node started. Only once, and "" if there is none. */
+    @JavascriptInterface
+    public String oldList() {
+        return WalletFolders.oldList(Node.dataDir(a));
+    }
+
+    /** What to say if the phone's storage is full, or "". */
+    @JavascriptInterface
+    public String storageFull() {
+        return WalletFolders.storageFull(Node.dataDir(a));
+    }
+
     @JavascriptInterface
     public String nodes() {
         return String.join(",", Node.nodes(a));

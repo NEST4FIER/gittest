@@ -14,23 +14,17 @@ import android.os.PowerManager;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /** Keeps the FierCoin node (and miner) running in the background with a notification. */
 public class NodeService extends Service {
     static final String ACTION_STOP = "org.fiercoin.wallet.STOP";
     private static final String CHANNEL = "fiercoin";
-    private static Process process;
+    static volatile NodeProcess running; // null if FierCoin is off
     private PowerManager.WakeLock wakeLock;
+    private int lastStart;
 
-    static synchronized boolean isRunning() {
-        if (process == null) return false;
-        try {
-            process.exitValue();
-            return false;
-        } catch (IllegalThreadStateException stillRunning) {
-            return true;
-        }
+    static boolean isRunning() {
+        return running != null;
     }
 
     @Override
@@ -44,8 +38,11 @@ public class NodeService extends Service {
             new Thread(new StopTask(this)).start();
             return START_NOT_STICKY;
         }
-        showNotification();
-        startNode();
+        synchronized (this) {
+            lastStart = startId;
+            showNotification();
+            startNode();
+        }
         return START_STICKY;
     }
 
@@ -67,7 +64,7 @@ public class NodeService extends Service {
         }
     }
 
-    private synchronized void startNode() {
+    private void startNode() {
         if (isRunning()) return;
         File dir = Node.dataDir(this);
         WalletFolders.bringBack(dir); // the wallets that an older version had hidden
@@ -91,24 +88,26 @@ public class NodeService extends Service {
         // always-on seed node(s) and learn about other FierCoin computers from them.
         for (String seed : Node.SEEDS) cmd.add("-addnode=" + seed);
         for (String node : Node.nodes(this)) cmd.add("-addnode=" + node);
-        try {
-            ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.environment().put("LD_LIBRARY_PATH", getApplicationInfo().nativeLibraryDir);
-            pb.directory(dir);
-            pb.redirectErrorStream(true);
-            pb.redirectOutput(new File(dir, "output.txt"));
-            process = pb.start();
-        } catch (Exception e) {
-            process = null;
-            Node.prefs(this).edit().putString("lasterror", "Could not start node: " + e.getMessage()).apply();
-            return;
-        }
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        pb.environment().put("LD_LIBRARY_PATH", getApplicationInfo().nativeLibraryDir);
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
         if (wakeLock == null) {
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FierCoin:node");
             wakeLock.setReferenceCounted(false);
         }
         wakeLock.acquire();
+        running = new NodeProcess(pb, dir);
+        new Thread(new RunTask(this, running)).start();
+    }
+
+    /** From now on nothing says that FierCoin is running. (If somebody has turned it on again already, that goes on.) */
+    synchronized void nodeEnded(NodeProcess node, String problem) {
+        if (node != running) return;
+        if (problem != null) Node.prefs(this).edit().putString("lasterror", problem).apply();
+        running = null;
+        wakeLock.release();
+        stopForeground(true);
+        stopSelf(lastStart);
     }
 
     void stopAndExit() {
@@ -118,22 +117,13 @@ public class NodeService extends Service {
     }
 
     private void stopNode() {
-        Process p;
-        synchronized (NodeService.class) {
-            p = process;
-        }
-        if (p != null) {
+        NodeProcess node = running;
+        if (node != null) {
+            node.stopping();
             Node.rpc(this, "/", "stop", "[]");
-            try {
-                if (!p.waitFor(30, TimeUnit.SECONDS)) p.destroy();
-            } catch (InterruptedException ignored) {
-                p.destroy();
-            }
-            synchronized (NodeService.class) {
-                process = null;
-            }
+            node.waitForEnd();
+            nodeEnded(node, null);
         }
-        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
     }
 
     @Override

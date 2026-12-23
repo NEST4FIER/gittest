@@ -85,6 +85,7 @@ final class Node {
     /** Calls the node. Returns the raw JSON reply ({"result":..,"error":..}) or an error JSON. */
     static String rpc(Context c, String path, String method, String paramsJson) {
         HttpURLConnection conn = null;
+        NodeProcess node = NodeService.running; // the one that gets this call
         try {
             URL url = new URL("http://127.0.0.1:" + RPC_PORT + path);
             conn = (HttpURLConnection) url.openConnection();
@@ -101,6 +102,7 @@ final class Node {
                 os.write(body.getBytes(StandardCharsets.UTF_8));
             }
             int code = conn.getResponseCode();
+            if (code == 200 && node != null) node.answered();
             InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             if (is == null) return err("Node replied with HTTP " + code);
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
