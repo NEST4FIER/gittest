@@ -299,7 +299,7 @@ func TestWrapRegisterByHand(t *testing.T) {
 		{tx, strings.ToLower(victimEVM)}, // no checksum: a typo could not be told
 		{tx, "0xa1B2c3d4E5f60718293a4B5C6d7E8F9012345679"}, // a typo
 		{victimEVM, tx},
-		{tx, testContract}, // the WFIRC contract itself: tokens minted to it are stuck
+		{tx, testContract}, // the wFIER contract itself: tokens minted to it are stuck
 	} {
 		if code := run(path, bad...); code == 0 || out.Len() == 0 {
 			t.Errorf("%q: exit %d, %q", bad, code, out.String())
