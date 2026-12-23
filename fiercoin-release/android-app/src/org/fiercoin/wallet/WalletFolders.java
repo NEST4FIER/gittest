@@ -46,31 +46,39 @@ final class WalletFolders {
     /**
      * Versions up to 0.21.4.4-2 made the folder "wallets" when they restored a backup, so the node no longer
      * found the wallets from before. This moves those into "wallets" too. If a name is taken in there (those
-     * versions then made a new, empty "phone"), the wallet comes back as "phone-original".
+     * versions then made a new, empty "phone"), the wallet comes back as "phone-original", or as
+     * "phone-original-2" if another wallet has that name.
      * No wallet is ever overwritten or deleted. What doesn't work now, or is cut off, goes on at the next start.
      * The node's list of wallets to open by itself (settings.json) is put aside: one damaged wallet on it would
-     * stop the node. The app opens the wallets, and that fills a new list.
+     * stop the node. The app opens the wallets, and that fills a new list. An empty or half-written list (the
+     * phone was switched off, or its storage was full) would stop the node at every start, so that one goes too.
      * Does nothing while a node uses the folder.
      */
     static void bringBack(File data) {
-        File wallets = new File(data, "wallets");
+        File wallets = new File(data, "wallets"), list = new File(data, "settings.json"), oldList = new File(data, "settings-old.json");
         File[] folders = data.listFiles();
-        if (folders == null || !wallets.isDirectory()) return;
+        if (folders == null) return;
         Arrays.sort(folders);
         try (RandomAccessFile file = new RandomAccessFile(new File(data, ".lock"), "rw"); // the node locks this file
              FileLock lock = file.getChannel().tryLock()) {
             if (lock == null) return;
-            for (File folder : folders) {
+            for (File folder : wallets.isDirectory() ? folders : new File[0]) {
                 if (!isWallet(new File(folder, "wallet.dat"))) continue;
                 String name = folder.getName(), free = name;
                 boolean shared = NODE_FOLDERS.contains(name);
-                for (int n = 1; new File(wallets, shared ? free + "/wallet.dat" : free).exists(); n++) free = name + "-original" + (n > 1 ? "-" + n : "");
+                for (int n = 1; new File(wallets, shared ? free + "/wallet.dat" : free).exists() || n > 1 && new File(data, free).exists(); n++) {
+                    free = name + "-original" + (n > 1 ? "-" + n : "");
+                }
                 File to = new File(wallets, free);
                 if (shared) to.mkdir();
-                Files.write(new File(shared ? to : folder, OLD_NAME).toPath(), name.getBytes());
-                new File(data, "settings.json").renameTo(new File(data, "settings-old.json"));
+                try (FileOutputStream note = new FileOutputStream(new File(shared ? to : folder, OLD_NAME))) {
+                    note.write(name.getBytes());
+                    note.getFD().sync(); // really on the disk before the folder gets its new name
+                }
+                list.renameTo(oldList);
                 if (shared) moveFiles(folder, to); else folder.renameTo(to);
             }
+            if (list.exists() && !new String(Files.readAllBytes(list.toPath())).trim().endsWith("}")) list.renameTo(oldList);
         } catch (IOException e) {
             // The next start tries again.
         }
@@ -78,12 +86,17 @@ final class WalletFolders {
 
     /**
      * Moves only the wallet's own files, because the node needs the rest of the folder. Its newest changes
-     * ("database") go first: if the phone switches off in between, the next start goes on with wallet.dat.
+     * (the files "log." in "database") go first: if the phone switches off in between, the next start goes on.
      */
     private static void moveFiles(File from, File to) {
-        File changes = new File(from, "database");
-        boolean none = !changes.exists() || isWallet(new File(changes, "wallet.dat")); // or it is a wallet with that name
-        if (none || changes.renameTo(new File(to, "database"))) new File(from, "wallet.dat").renameTo(new File(to, "wallet.dat"));
+        File changes = new File(from, "database"), there = new File(to, "database");
+        String[] names = changes.list();
+        for (String name : names == null ? new String[0] : names) {
+            if (!name.startsWith("log.")) continue; // "database" can also be a wallet with that name
+            there.mkdir();
+            if (!new File(changes, name).renameTo(new File(there, name))) return;
+        }
+        new File(from, "wallet.dat").renameTo(new File(to, "wallet.dat"));
     }
 
     /** The wallets that bringBack() has moved on this phone, now or earlier: the old name and the new name of each. */

@@ -105,7 +105,7 @@ jobs:
         if: env.SAME == ''
         run: $TESTS/upgrade.sh "$RUNNER_TEMP/published.apk" "$NEW"
 
-      - name: A restored backup doesn't hide the other wallets
+      - name: Restored backups with this app's node (and the source's code for the wallets' folders)
         run: $TESTS/restore.sh "$NEW"
 
       - name: If the published app changes, it is the tested, signed one

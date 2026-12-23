@@ -46,7 +46,10 @@ layout() { (cd "$DATA" && find . ! -name .lock | sort | md5sum | cut -c1-8); }  
 # whole <wallet> <coins> <address>: the wallet still has its coins and its address
 whole() { is "'$1' has its coins" "$(coins "$1")" "$2"; is "'$1' has its address" "$(json ismine w "$1" getaddressinfo "$3" 2>/dev/null)" true; }
 
-echo "== A phone with two wallets, and a backup from another phone =="
+is "the app brings hidden wallets back before it starts the node" "$(awk '/WalletFolders\.bringBack\(/ {b = NR} /pb\.start\(\)/ {s = NR} END {print (b && b < s) ? "yes" : "no"}' "$APP_SRC/NodeService.java")" yes
+unzip -p "$NEW" classes.dex | grep -aq WalletFolders || echo "NOTE  this app file doesn't have the code for restored backups yet: what is tested here is the code in the source, with this app's node"
+
+echo; echo "== A phone with two wallets, and a backup from another phone =="
 trap 'c stop >/dev/null 2>&1; end_phones' EXIT
 use first 29885; mkdir -p "$DATA"   # the app makes this folder, not the node, so the node adds no folder "wallets"
 on
@@ -76,7 +79,11 @@ phone1() {
   is "all three opened by themselves" "$(names listwallets)" "Savings phone $R"
   whole phone "$PHONE_COINS" "$PHONE_ADDR"; whole Savings 7.00000000 "$SAVINGS_ADDR"; whole "$R" 3.00000000 "$OTHER_ADDR"
   off
+  : >"$DATA/settings.json"   # the node's list of wallets to open is empty: the storage was full, or the phone was switched off
   is "nothing is hidden, so nothing moves" "$(folders back)" "{}"
+  on
+  is "the node starts even if its list of wallets to open was empty" "$(names listwalletdir)" "Savings phone $R"
+  off
 }
 
 phone2() {
@@ -150,22 +157,25 @@ phone4() {
 
 phone5() {
   echo; echo "== 5. Only hidden wallets move =="
-  # The hidden ones: phone (that name is taken twice), a wallet called "database" (that is also the name of the folder
-  # for a wallet's newest changes), and one in each of the node's own folders: wallets, blocks (with new changes),
-  # chainstate (an earlier start was cut off after it had moved the changes) and indexes (that name is taken).
-  use files 0; mkdir -p "$DATA"/{phone,database,blocks/database,chainstate,indexes,notes,broken,wallets/{phone,phone-original,indexes,chainstate/database}}
-  for d in phone database blocks chainstate indexes wallets wallets/phone wallets/phone-original wallets/indexes; do
+  # The hidden ones: phone (that name is taken twice), database (that name is taken, and another hidden wallet has
+  # the name database-original), and one in each of the node's own folders: wallets, blocks, chainstate (an earlier
+  # start was cut off after it had moved the newest changes) and indexes (that name is taken). A wallet's newest
+  # changes are in its folder "database". The ones of "wallets" are in a folder that is a wallet itself.
+  use files 0; mkdir -p "$DATA"/{phone,database,database-original,blocks/database,chainstate,indexes,notes,broken,wallets/{phone,phone-original,database,indexes,chainstate/database}}
+  for d in phone database database-original blocks chainstate indexes wallets wallets/phone wallets/phone-original wallets/database wallets/indexes; do
     { head -c 16 "$T/backup.dat"; echo "$d"; } >"$DATA/$d/wallet.dat"   # a wallet's first bytes, and where it was
   done
   head -c 5000 /dev/zero >"$DATA/broken/wallet.dat"
-  touch "$DATA"/blocks/blk00000.dat "$DATA"/{blocks,wallets/chainstate}/database/log.1
-  is "each wallet has a name that is free" "$(folders back)" "{blocks=blocks, chainstate=chainstate, database=database, indexes=indexes-original, phone=phone-original-2, wallets=wallets}"
-  is "every wallet is there, and none was overwritten" "$(cd "$DATA/wallets" && for d in */; do echo -n "$d < $(tail -c +17 "$d/wallet.dat"), "; done)" \
-    "blocks/ < blocks, chainstate/ < chainstate, database/ < database, indexes-original/ < indexes, indexes/ < wallets/indexes, phone-original-2/ < phone, phone-original/ < wallets/phone-original, phone/ < wallets/phone, wallets/ < wallets, "
+  touch "$DATA"/blocks/blk00000.dat "$DATA"/{blocks,wallets/chainstate,wallets}/database/log.1
+  is "each wallet has a name that is free" "$(folders back)" "{blocks=blocks, chainstate=chainstate, database=database-original-2, database-original=database-original, indexes=indexes-original, phone=phone-original-2, wallets=wallets}"
+  is "every wallet is there, and none was overwritten" "$(cd "$DATA/wallets" && LC_ALL=C && for d in */; do echo -n "$d < $(tail -c +17 "$d/wallet.dat"), "; done)" \
+    "blocks/ < blocks, chainstate/ < chainstate, database-original-2/ < database, database-original/ < database-original, database/ < wallets/database, indexes-original/ < indexes, indexes/ < wallets/indexes, phone-original-2/ < phone, phone-original/ < wallets/phone-original, phone/ < wallets/phone, wallets/ < wallets, "
   is "their newest changes came along, and the rest is where it was" "$(cd "$DATA" && find . -type f ! -name .lock ! -name old-name.txt ! -path './wallets/*/wallet.dat' | sort | tr '\n' ' ')" \
-    "./blocks/blk00000.dat ./broken/wallet.dat ./wallets/blocks/database/log.1 ./wallets/chainstate/database/log.1 "
+    "./blocks/blk00000.dat ./broken/wallet.dat ./wallets/blocks/database/log.1 ./wallets/chainstate/database/log.1 ./wallets/wallets/database/log.1 "
   BEFORE=$(layout); folders back >/dev/null
   is "the second time, nothing moves" "$(layout)" "$BEFORE"
+  echo '{ "wallet": [ "phone",' >"$DATA/settings.json"; folders back >/dev/null
+  is "a half-written list of wallets to open is put aside" "$(cd "$DATA" && echo settings*)" settings-old.json
 }
 
 # The five phones run at the same time. Each one's lines are shown together.

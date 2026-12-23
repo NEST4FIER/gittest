@@ -464,7 +464,7 @@ test('Android app: after restoring a backup, the message says where the other wa
     const balance = () => b.evaluate("$('bal').textContent");
     await openAndroid(b, s);
     await b.evaluate("call('setgenerate', [true, 1, 'firc1phone']); refresh()");
-    assert.match(await restore(), /now shows your backup wallet.*Your other wallets are still here.*under Wallets/);
+    assert.match(await restore(), /now shows your backup wallet.*Your other wallets are still here.*under Wallets.*backup of one of them, both show the same coins, not extra/);
     assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Savings: Savings', 'restored-20261223-101500: Restored backup 20261223-101500']);
     assert.match(await balance(), /^3 ?FIRC$/);
     assert.equal(await b.evaluate('__s.minesTo'), 'firc1other', 'it mines into the wallet on the screen');
@@ -498,7 +498,7 @@ test('Android app: wallets that an older version had hidden are back, and a card
     // This version: the first wallet is "phone-original" now, and the app opens that one.
     const s = { active: 'phone', wallets: { phone: { addr: 'firc1new', coins: 0 }, 'phone-original': { addr: 'firc1phone', coins: 90 }, Savings: { addr: 'firc1savings', coins: 7 } } };
     await openAndroid(b, { ...s, back: { phone: 'phone-original', Savings: 'Savings' } });
-    assert.match(await card(), /No wallet was deleted.*This phone \(original\), Savings\. .*made in the meantime.*its own coins: This phone \(newer\)\. The app has opened This phone \(original\)\. To open another.*More.*Wallets/);
+    assert.match(await card(), /No wallet was deleted.*This phone \(original\), Savings\. .*made in the meantime.*its own coins: This phone \(newer\)\. The app has opened This phone \(original\)\. To open another.*More.*Wallets\. If you restored a backup of one.*same coins, not extra ones\.$/);
     await b.shot('6-wallets-back');
     assert.match(await balance(), /^90 ?FIRC$/);
     assert.deepEqual(await b.evaluate('__s.opened'), { phone: true, 'phone-original': true }, 'the node opens both by itself the next time');
@@ -534,13 +534,20 @@ test('Android app: wallets that an older version had hidden are back, and a card
     const restored = 'restored-20261223-101500';
     await fresh({ active: restored, wallets: { phone: s.wallets['phone-original'], [restored]: { broken: true } }, back: { phone: 'phone' } });
     assert.match(await b.evaluate("$('walletErr').textContent"), /verification failed/);
+    assert.match(await card(), /again: This phone \(original\)\./);
+    assert.doesNotMatch(await card(), /has opened/, 'it did not open');
     assert.deepEqual(await walletList(b), ['phone: This phone (original)', restored + ': Restored backup 20261223-101500']);
     await b.evaluate("switchWallet('phone')");
     assert.match(await balance(), /^90 ?FIRC$/);
+    // The same with a hidden wallet that was open before: no alert at every start, only the reason.
+    await fresh({ active: 'Savings', wallets: { ...s.wallets, Savings: { broken: true } }, back: { Savings: 'Savings' } });
+    assert.equal(await b.evaluate('__s.alert'), undefined);
+    assert.match(await b.evaluate("$('walletErr').textContent"), /verification failed/);
+    assert.doesNotMatch(await card(), /has opened/);
     // It is open, and it is a copy of the first wallet: the app stays with it, and says that the coins aren't there twice.
     await fresh({ active: 'phone', wallets: { phone: s.wallets['phone-original'] } });   // what the older version noted before the restore
     await openAndroid(b, { active: restored, wallets: { phone: s.wallets['phone-original'], [restored]: s.wallets['phone-original'] }, back: { phone: 'phone' } });
-    assert.match(await card(), /again: This phone \(original\)\. The app has opened Restored backup 20261223-101500\. It is a copy of This phone \(original\): both show the same coins, not extra ones\. To open/);
+    assert.match(await card(), /again: This phone \(original\)\. The app has opened Restored backup 20261223-101500\. It is a copy of This phone \(original\): both show the same coins, not extra ones\. To open another one, tap More, then Wallets\.$/);
     // Nothing was ever hidden, but somebody called a wallet "phone original": the first one keeps its name.
     await fresh({ active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 }, 'phone-original': { addr: 'firc1mine', coins: 1 } } });
     assert.equal(await card(), '');

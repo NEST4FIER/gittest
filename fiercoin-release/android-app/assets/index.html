@@ -597,16 +597,18 @@ function showWalletsBack() {
       for (const k of ['welcome:', 'radio:']) { const v = localStorage.getItem(k + was); if (v) localStorage.setItem(k + back[was], v); }
       localStorage.removeItem('backedUp:' + was);
     }
-    if (names.indexOf(W()) >= 0) switchWallet(back[W()]); // to the first wallet, not the empty one made in its place
+    const first = back[W()];
+    if (first && first !== W()) switchWallet(first); // not the empty one made in its place
   }
   if (!names.length || localStorage.getItem('walletsBackRead') === told) return;
   const labels = (list) => list.map(walletLabel).join(', '), newer = names.filter(was => back[was] !== was);
   const twins = names.filter(was => back[was] === was && was !== W() && isMine(localStorage.getItem('addr:' + was)));
   $('backText').textContent = 'An older version of this app hid some of your wallets. No wallet was deleted. They are in your list again: ' + labels(names.map(was => back[was])) + '. '
     + (newer.length ? 'What you made in the meantime is still there too, with its own coins: ' + labels(newer) + '. ' : '')
-    + 'The app has opened ' + walletLabel(W()) + '. '
+    + (call('listwallets').indexOf(W()) >= 0 ? 'The app has opened ' + walletLabel(W()) + '. ' : '') // if not, refresh() says why
     + (twins.length ? 'It is a copy of ' + labels(twins) + ': both show the same coins, not extra ones. ' : '')
-    + 'To open another one, tap More, then Wallets.';
+    + 'To open another one, tap More, then Wallets.'
+    + (twins.length ? '' : ' If you restored a backup of one of your wallets, the two show the same coins, not extra ones.');
   $('backCard').classList.remove('hidden');
 }
 function walletsBackRead() { localStorage.setItem('walletsBackRead', JSON.stringify(wasHidden)); $('backCard').classList.add('hidden'); }
@@ -1139,7 +1141,7 @@ function restoreBackup(input) {
     const twin = walletNames().find(w => w !== name && isMine(localStorage.getItem('addr:' + w)));
     show('safeMsg', twin
       ? 'Restored! It is a copy of a wallet that is already on this phone: ' + walletLabel(twin) + '. Both show the same coins, not extra ones. You can switch under Wallets.'
-      : 'Restored! The app now shows your backup wallet. Your other wallets are still here: switch under Wallets. Coins can take a minute to appear.');
+      : 'Restored! The app now shows your backup wallet. Your other wallets are still here: switch under Wallets. If this is a backup of one of them, both show the same coins, not extra ones. Coins can take a minute to appear.');
   };
   r.onerror = () => show('safeMsg', 'Could not read that file.', false);
   r.readAsDataURL(f);
