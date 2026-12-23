@@ -70,6 +70,7 @@ public class NodeService extends Service {
     private synchronized void startNode() {
         if (isRunning()) return;
         File dir = Node.dataDir(this);
+        WalletFolders.bringBack(dir); // the wallets that an older version had hidden
         List<String> cmd = new ArrayList<>();
         cmd.add(getApplicationInfo().nativeLibraryDir + "/libfiercoind.so");
         cmd.add("-datadir=" + dir.getAbsolutePath());
