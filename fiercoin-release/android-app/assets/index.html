@@ -515,7 +515,8 @@ function loading(text, showButton) {
 }
 function startNode() {
   loading('Getting FierCoin ready&hellip;<br>The first time can take about a minute.', false);
-  if (!Fier.running()) Fier.start();
+  try { if (!Fier.running()) Fier.start(); }
+  catch (e) { setTimeout(startNode, 1000); return; } // the phone is locked, and newer Android versions don't start a node then
   startedAt = Date.now();
   waitForNode(0);
 }

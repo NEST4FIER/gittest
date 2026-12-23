@@ -51,7 +51,11 @@ public class MainActivity extends Activity {
         setContentView(web);
         // The page starts the node too. But a slow phone draws the page first, for so long that Android would say
         // "FierCoin isn't responding".
-        bridge.start();
+        try {
+            bridge.start();
+        } catch (IllegalStateException e) {
+            // The phone was locked at this very moment. The page tries again.
+        }
     }
 
     @Override

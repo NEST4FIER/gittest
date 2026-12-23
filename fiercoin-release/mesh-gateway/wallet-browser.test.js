@@ -441,6 +441,10 @@ function androidWallets(s) {
   Object.assign(Fier, { rpc, walletRpc, activeWallet: () => s.active, setActiveWallet: (n) => { s.active = n; },
     restoreWallet: () => { s.wallets['restored-20261223-101500'] = s.backup; return 'restored-20261223-101500'; },
     walletsBack: () => JSON.stringify(s.back || {}) });
+  if (!s.refuses) return;
+  s.runs = false;
+  Object.assign(Fier, { running: () => s.runs, rpc: (m, a) => s.runs ? rpc(m, a) : no(-1, 'The node does not answer'),
+    start: () => { if (s.refuses-- > 0) throw new Error('Java exception was raised during method invocation'); s.runs = true; } });
 }
 // Opens the Android app's page on that phone, and waits until it has started.
 async function openAndroid(b, s) {
@@ -452,6 +456,15 @@ async function openAndroid(b, s) {
 }
 const walletList = (b) => b.evaluate("[...$('walletPick').options].map((o) => o.value + ': ' + o.textContent)");
 
+test("Android app: if Android doesn't start the node (the phone was locked at that moment), the app tries again", { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    await openAndroid(b, { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 } }, refuses: 2 });
+    assert.match(await b.evaluate("$('bal').textContent"), /^90 ?FIRC$/);
+  } finally {
+    b.close();
+  }
+});
 test('Android app: after restoring a backup, the message says where the other wallets are, and calls a copy a copy', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
   const b = await launch(exe);
   try {
