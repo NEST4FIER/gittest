@@ -30,6 +30,7 @@ run check-apk python3 ./check-apk.py "$NEW" "$NEWVER" --older-than "$OLD"
 run compat ./compat.sh "$NEW"
 run upgrade ./upgrade.sh "$OLD" "$NEW"
 run restore ./restore.sh "$NEW"
+run damaged ./damaged.sh "$NEW"
 [ -n "${LIVE:-}" ] && run live ./live.sh "$NEW" "$OLD"
 echo "all: $failed of $count tests failed"
 exit $failed

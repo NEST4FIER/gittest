@@ -41,14 +41,19 @@ unpack_node() { rm -rf "$2"; mkdir -p "$2" && unzip -q -o -j "$1" 'lib/arm64-v8a
 # phone_node <folder> <options...>: runs the node from <folder> on Android's own system files, with QEMU.
 # Like the app, it finds its C++ library through LD_LIBRARY_PATH.
 phone_node() { local d=$1; shift; "$QEMU" -L "$ANDROID_ROOT" -E LD_LIBRARY_PATH="$d" "$d/libfiercoind.so" "$@"; }
-# start_phone <folder> <data folder> <options...>: starts the node from <folder> in the background the way
-# the app does: in its data folder, with the app's own options, its output going to output.txt there.
+# phone_cmd <folder> <data folder> <options...>: PHONE_CMD is then the command that runs the node from <folder> with
+# the app's own options.
+phone_cmd() {
+  local d=$1 data=$2; shift 2
+  PHONE_CMD=("$QEMU" -L "$ANDROID_ROOT" -E LD_LIBRARY_PATH="$d" "$d/libfiercoind.so" -datadir="$data" "${APP_ARGS[@]}" "$@")
+}
+# start_phone <folder> <data folder> <options...>: starts that node in the background the way the app does:
+# in its data folder, its output going to output.txt there.
 PHONE_PIDS=()
 start_phone() {
-  local d=$1 data=$2; shift 2
-  mkdir -p "$data"
-  (cd "$data" && exec "$QEMU" -L "$ANDROID_ROOT" -E LD_LIBRARY_PATH="$d" "$d/libfiercoind.so" -datadir="$data" \
-     "${APP_ARGS[@]}" "$@" >"$data/output.txt" 2>&1) &
+  phone_cmd "$@"
+  mkdir -p "$2"
+  (cd "$2" && exec "${PHONE_CMD[@]}" >"$2/output.txt" 2>&1) &
   PHONE_PIDS+=($!)
 }
 # end_phones: after the test, stops any phone node that is still running.

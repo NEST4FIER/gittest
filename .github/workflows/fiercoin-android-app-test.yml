@@ -6,7 +6,8 @@
 #      links and licenses, and no old link. Its node runs as on a phone (QEMU, Android's own system
 #      files, the app's own options): compat.sh next to a 0.21.4.3 node, upgrade.sh on a wallet made
 #      by the published app (the one on the branch this pull request goes into), restore.sh on phones
-#      with a restored backup (with the source's WalletFolders.java).
+#      with a restored backup, damaged.sh on phones with a damaged wallet (both with the source's own
+#      code for that: WalletFolders.java and NodeProcess.java).
 #   3. live.sh: the same node syncs the live chain from the real FierCoin network. Then it takes over
 #      the folder of the published app's node, once that has the real chain too.
 #   4. If this pull request changes the published app (fiercoin-site/download/FierCoin-Android.apk),
@@ -108,6 +109,9 @@ jobs:
       - name: Restored backups with this app's node (and the source's code for the wallets' folders)
         run: $TESTS/restore.sh "$NEW"
 
+      - name: A damaged wallet can't lock the app (with this app's node and the source's code for its start)
+        run: $TESTS/damaged.sh "$NEW"
+
       - name: If the published app changes, it is the tested, signed one
         if: github.event_name == 'pull_request'
         env:
@@ -128,7 +132,7 @@ jobs:
         if: failure()
         run: |
           for f in ~/fiercoin-android-app-test/*/*/output.txt ~/fiercoin-android-app-test/*/*/debug.log ~/fiercoin-android-app-test/*/*/*/debug.log \
-                   ~/fiercoin-android-app-test/restore/*/files/fiercoin/{output.txt,regtest/debug.log}; do
+                   ~/fiercoin-android-app-test/{restore,damaged}/*/files/fiercoin/{output.txt,regtest/output.txt,regtest/debug.log}; do
             [ -f "$f" ] || continue
             echo "::group::$f"; tail -n 60 "$f"; echo "::endgroup::"
           done

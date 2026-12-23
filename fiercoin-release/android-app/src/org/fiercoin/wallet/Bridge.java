@@ -12,6 +12,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -52,6 +53,12 @@ Bridge(MainActivity a) {
         return NodeService.isRunning();
     }
 
+    /** The node needs some seconds to stop. It can't start again before that. */
+    @JavascriptInterface
+    public boolean turningOff() {
+        return NodeService.isTurningOff();
+    }
+
     @JavascriptInterface
     public String rpc(String method, String params) {
         return Node.rpc(a, "/", method, params);
@@ -89,6 +96,18 @@ Bridge(MainActivity a) {
     @JavascriptInterface
     public String walletsBack() {
         return new JSONObject(WalletFolders.cameBack(Node.dataDir(a))).toString();
+    }
+
+    /** Every wallet on this phone that has a file, even a damaged one, as ["name","name"]. */
+    @JavascriptInterface
+    public String walletFiles() {
+        return new JSONArray(WalletFolders.names(Node.dataDir(a))).toString();
+    }
+
+    /** What to say if the phone's storage is full, or "". */
+    @JavascriptInterface
+    public String storageFull() {
+        return WalletFolders.storageFull(Node.dataDir(a));
     }
 
     @JavascriptInterface
