@@ -355,7 +355,7 @@ function androidStandIn(pay) {
   window.fetch = (u, o) => realFetch.call(window, String(u).replace('https://68-183-155-121.sslip.io', window.__welcomeServer || 'http://127.0.0.1:9'), o);
   window.Fier = { activeWallet: () => 'phone', setActiveWallet: () => {}, rpc, walletRpc: rpc, running: () => true, start: () => {}, stop: () => {},
     cpuCount: () => 4, lastError: () => '', nodes: () => '', addNode: () => {}, removeNode: () => {}, copy: () => {}, share: () => {}, shareText: () => {},
-    openUrl: () => {}, backup: () => '', restoreWallet: () => '', batterySettings: () => {}, print: () => {}, saveImage: () => '', assetDataUrl: () => '' };
+    openUrl: () => {}, backup: () => '', restoreWallet: () => '', walletsBack: () => '{}', walletsBackRead: () => {}, batterySettings: () => {}, print: () => {}, saveImage: () => '', assetDataUrl: () => '' };
 }
 
 test('Android app: pays over the mesh radio with its own wallet, with no internet', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
@@ -406,6 +406,161 @@ test('Android app: a QR code with a broken amount still fills in the address, an
     const pays = (confirmations) => JSON.stringify([1, 2, 3].map((n) => ({ category: 'receive', amount: n, txid: 'ab'.repeat(32), vout: n, confirmations, time: 1794600000 + n })));
     assert.equal(await b.evaluate(`(() => { tab('history'); renderActivity(${pays(1)}); const row = $('activity').children[1]; row.focus(); renderActivity(${pays(1)}); return document.activeElement === row; })()`), true);
     assert.match(await b.evaluate(`renderActivity(${pays(2)}); $('activity').textContent`), /2 of 6 confirmations/);
+  } finally {
+    b.close();
+  }
+});
+
+// On top of androidStandIn: a phone with several wallets. s = { active, wallets: { name: { addr, coins, broken } },
+// backup: the wallet in the backup file, back: the wallets that WalletFolders.java put back in the list }.
+// No wallet is open at the start. s.opened tells which ones the page opened, and whether the node opens them by itself the next time.
+function androidWallets(s) {
+  s.opened = {};
+  const ok = (r) => JSON.stringify({ result: r, error: null }), no = (code, message) => JSON.stringify({ result: null, error: { code, message } });
+  const other = Fier.rpc, open = () => s.wallets[s.active];
+  const walletRpc = (m, a) => s.active in s.opened ? rpc(m, a) : no(-18, 'Requested wallet does not exist or is not loaded');
+  const rpc = (m, a) => {
+    const [x, nextTime, to, , , , nextTimeToo] = JSON.parse(a);
+    switch (m) {
+      case 'setgenerate': s.minesTo = x ? to : ''; return ok(null);
+      case 'getgenerate': return ok({ generating: !!s.minesTo });
+      case 'listwallets': return ok(Object.keys(s.opened));
+      case 'loadwallet':
+        if (s.wallets[x].broken) return no(-4, 'Wallet file verification failed.');
+        s.opened[x] = nextTime; return ok({ name: x });
+      case 'listwalletdir': return ok({ wallets: Object.keys(s.wallets).map((name) => ({ name })) });
+      case 'createwallet': s.wallets[x] = { addr: 'firc1new' + x, coins: 0 }; s.opened[x] = nextTimeToo; return ok({ name: x });
+      case 'getnewaddress': return open().addr ? ok(open().addr) : no(-4, 'Error: This wallet has no available keys');
+      case 'getaddressinfo': return ok({ ismine: x === open().addr });
+      case 'getbalances': return ok({ mine: { trusted: open().coins, immature: 0, untrusted_pending: 0 } });
+      default: return other(m, a);
+    }
+  };
+  window.__s = s;
+  window.alert = (text) => { s.alert = text; };
+  Object.assign(Fier, { rpc, walletRpc, activeWallet: () => s.active, setActiveWallet: (n) => { s.active = n; },
+    restoreWallet: () => { s.wallets['restored-20261223-101500'] = s.backup; return 'restored-20261223-101500'; },
+    walletsBack: () => JSON.stringify(s.back || {}) });
+}
+// Opens the Android app's page on that phone, and waits until it has started.
+async function openAndroid(b, s) {
+  await b.page('Page.enable');
+  await b.page('Page.addScriptToEvaluateOnNewDocument', { source: `(${androidStandIn})(${JSON.stringify(V.payment)}); (${androidWallets})(${JSON.stringify(s)})` });
+  await b.page('Page.navigate', { url: 'about:blank' }); // so that the wait below can't see the page from the last start
+  await b.page('Page.navigate', { url: 'file://' + path.join(__dirname, '../android-app/assets/index.html') });
+  await until(b.evaluate, "typeof restoreBackup === 'function' && ready && getComputedStyle(document.getElementById('loading')).display === 'none'", 'the Android app page to start');
+}
+const walletList = (b) => b.evaluate("[...$('walletPick').options].map((o) => o.value + ': ' + o.textContent)");
+
+test('Android app: after restoring a backup, the message says where the other wallets are, and calls a copy a copy', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    const s = { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 }, Savings: { addr: 'firc1savings', coins: 7 } }, backup: { addr: 'firc1other', coins: 3 } };
+    const restore = async () => {
+      await b.evaluate("$('safeMsg').textContent = ''; restoreBackup({ files: [new File(['a wallet'], 'backup.dat')], value: '' })");
+      await until(b.evaluate, "/^(Restored!|Could not)/.test($('safeMsg').textContent)", 'the backup to be restored');
+      return b.evaluate("$('safeMsg').textContent");
+    };
+    const balance = () => b.evaluate("$('bal').textContent");
+    await openAndroid(b, s);
+    await b.evaluate("call('setgenerate', [true, 1, 'firc1phone']); refresh()");
+    assert.match(await restore(), /now shows your backup wallet.*Your other wallets are still here.*under Wallets/);
+    assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Savings: Savings', 'restored-20261223-101500: Restored backup 20261223-101500']);
+    assert.match(await balance(), /^3 ?FIRC$/);
+    assert.equal(await b.evaluate('__s.minesTo'), 'firc1other', 'it mines into the wallet on the screen');
+    await b.evaluate("switchWallet('phone')");
+    assert.match(await balance(), /^90 ?FIRC$/);
+    // A backup of this phone's own wallet: the same coins are in the list twice now.
+    await openAndroid(b, { ...s, backup: s.wallets.phone });
+    assert.match(await restore(), /copy of a wallet that is already on this phone.*This phone \(original\).*same coins, not extra/);
+    assert.match(await balance(), /^90 ?FIRC$/);
+    // A wallet that opens but has no keys: the app stays with the one from before (it couldn't start with this one).
+    await openAndroid(b, { ...s, backup: { addr: '', coins: 0 } });
+    assert.match(await restore(), /^Could not/);
+    assert.match(await b.evaluate('__s.alert'), /no available keys/);
+    assert.equal(await b.evaluate('W()'), 'phone');
+    assert.match(await balance(), /^90 ?FIRC$/);
+  } finally {
+    b.close();
+  }
+});
+
+test('Android app: wallets that an older version had hidden are back, and a card says so until it is read', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    const card = () => b.evaluate("$('backCard').classList.contains('hidden') ? '' : $('backText').textContent");
+    const balance = () => b.evaluate("$('bal').textContent");
+    const mark = (k) => b.evaluate(`localStorage.getItem('${k}')`);
+    // The older version hid the first wallet and Savings, and made a new "phone". It noted a backup, the gift and a radio payment.
+    await openAndroid(b, { active: 'phone', wallets: { phone: { addr: 'firc1new', coins: 0 } } });
+    assert.equal(await card(), '');
+    await b.evaluate("for (const k of ['backedUp:phone', 'backedUp:Savings', 'welcome:phone', 'radio:phone']) localStorage.setItem(k, '1')");
+    // This version: the first wallet is "phone-original" now, and the app opens that one.
+    const s = { active: 'phone', wallets: { phone: { addr: 'firc1new', coins: 0 }, 'phone-original': { addr: 'firc1phone', coins: 90 }, Savings: { addr: 'firc1savings', coins: 7 } } };
+    await openAndroid(b, { ...s, back: { phone: 'phone-original', Savings: 'Savings' } });
+    assert.match(await card(), /No wallet was deleted.*This phone \(original\), Savings\. .*made in the meantime.*its own coins: This phone \(newer\)\. The app has opened This phone \(original\)\. To open another.*More.*Wallets/);
+    await b.shot('6-wallets-back');
+    assert.match(await balance(), /^90 ?FIRC$/);
+    assert.deepEqual(await b.evaluate('__s.opened'), { phone: true, 'phone-original': true }, 'the node opens both by itself the next time');
+    assert.equal(await b.evaluate("$('fcName').textContent"), 'My wallet');
+    assert.deepEqual(await walletList(b), ['phone: This phone (newer)', 'phone-original: This phone (original)', 'Savings: Savings']);
+    // Nobody knows which of the two "phone" wallets has the backup, so the app asks for both. The gift stays one per wallet.
+    assert.equal(await mark('backedUp:phone'), null);
+    assert.equal(await mark('backedUp:Savings'), '1');
+    assert.equal(await mark('welcome:phone-original'), '1');
+    assert.equal(await mark('radio:phone-original'), '1');
+    // Not read yet: the card is still there the next time. The wallet picked since then stays open, and a backup made since then counts.
+    await b.evaluate("localStorage.setItem('backedUp:phone', '1')");
+    await openAndroid(b, { ...s, back: { phone: 'phone-original', Savings: 'Savings' } });
+    assert.match(await card(), /The app has opened This phone \(newer\)\./);
+    assert.equal(await mark('backedUp:phone'), '1');
+    await b.evaluate("$('backCard').querySelector('button').click()");
+    assert.equal(await card(), '');
+    // Read: the card stays away. The names stay right.
+    await openAndroid(b, { ...s, back: { phone: 'phone-original', Savings: 'Savings' } });
+    assert.equal(await card(), '');
+    assert.deepEqual(await walletList(b), ['phone: This phone (newer)', 'phone-original: This phone (original)', 'Savings: Savings']);
+    // Damaged files can't lock the app. The first wallet's: the app says so, and works with the newer one.
+    const fresh = async (phone) => { await b.evaluate('localStorage.clear()'); await openAndroid(b, phone); };
+    await fresh({ ...s, wallets: { ...s.wallets, 'phone-original': { broken: true } }, back: { phone: 'phone-original' } });
+    assert.match(await b.evaluate('__s.alert'), /Could not open that wallet/);
+    assert.match(await card(), /The app has opened This phone \(newer\)\./);
+    assert.match(await balance(), /^0 ?FIRC$/);
+    // The newer one's: the first wallet opens.
+    await fresh({ ...s, wallets: { ...s.wallets, phone: { broken: true } }, back: { phone: 'phone-original' } });
+    assert.match(await card(), /The app has opened This phone \(original\)\./);
+    assert.match(await balance(), /^90 ?FIRC$/);
+    // The restored wallet's, which was open: the app says why it doesn't open, and the others can be picked.
+    const restored = 'restored-20261223-101500';
+    await fresh({ active: restored, wallets: { phone: s.wallets['phone-original'], [restored]: { broken: true } }, back: { phone: 'phone' } });
+    assert.match(await b.evaluate("$('walletErr').textContent"), /verification failed/);
+    assert.deepEqual(await walletList(b), ['phone: This phone (original)', restored + ': Restored backup 20261223-101500']);
+    await b.evaluate("switchWallet('phone')");
+    assert.match(await balance(), /^90 ?FIRC$/);
+    // It is open, and it is a copy of the first wallet: the app stays with it, and says that the coins aren't there twice.
+    await fresh({ active: 'phone', wallets: { phone: s.wallets['phone-original'] } });   // what the older version noted before the restore
+    await openAndroid(b, { active: restored, wallets: { phone: s.wallets['phone-original'], [restored]: s.wallets['phone-original'] }, back: { phone: 'phone' } });
+    assert.match(await card(), /again: This phone \(original\)\. The app has opened Restored backup 20261223-101500\. It is a copy of This phone \(original\): both show the same coins, not extra ones\. To open/);
+    // Nothing was ever hidden, but somebody called a wallet "phone original": the first one keeps its name.
+    await fresh({ active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 }, 'phone-original': { addr: 'firc1mine', coins: 1 } } });
+    assert.equal(await card(), '');
+    assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'phone-original: phone original']);
+  } finally {
+    b.close();
+  }
+});
+
+test('Android app: a new wallet can\'t get a name that would hide the other wallets or that the node uses', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    await openAndroid(b, { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 } } });
+    const make = (name) => b.evaluate(`(() => { $('newWalletName').value = '${name}'; createNewWallet(); return [Object.keys(__s.wallets).join(), $('walletMsg').textContent]; })()`);
+    for (const name of ['wallets', 'Wallets', 'blocks', 'chainstate', 'indexes', '.', '..']) {
+      const [wallets, said] = await make(name);
+      assert.equal(wallets, 'phone', `no wallet called ${name}`);
+      assert.match(said, /Pick another name/);
+    }
+    assert.equal((await make('Savings'))[0], 'phone,Savings');
   } finally {
     b.close();
   }

@@ -9,6 +9,7 @@
   1. The app: its ID is org.fiercoin.wallet and its version name is the version. With
      --older-than, its version number is higher than the published app's (or phones refuse
      the update) and nothing else about it changed (same Android versions, same permissions).
+     From 0.21.4.4-3 on, it has the code that restore.sh tests (WalletFolders.java).
   2. Its node (lib/arm64-v8a/libfiercoind.so): an ARM64 Android program whose version text is
      exactly "v<node's version>" (no commit hash, no "-dirty"), with the credit to the Litecoin Core
      developers and the project's real links.
@@ -291,6 +292,10 @@ def main():
     for need in ["AndroidManifest.xml", "classes.dex", "resources.arsc", NODE, "lib/arm64-v8a/libc++_shared.so",
                  "assets/index.html"]:
         check(need in names, need + " is in the app")
+    suffix = re.search(r"-(\d+)$", args.version)
+    if ([int(n) for n in node.split(".")], int(suffix.group(1)) if suffix else 1) > ([0, 21, 4, 4], 2):
+        check("classes.dex" in names and b"WalletFolders" in apk.read("classes.dex"),
+              "it has the code that keeps every wallet in the list after a restore (restore.sh tests that code)")
     old = None
     if args.older_than:
         old = zipfile.ZipFile(args.older_than)

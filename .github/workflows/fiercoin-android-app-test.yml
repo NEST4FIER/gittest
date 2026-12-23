@@ -5,7 +5,8 @@
 #      the unsigned one): check-apk.py reads every file in it for the right app ID, version, credit,
 #      links and licenses, and no old link. Its node runs as on a phone (QEMU, Android's own system
 #      files, the app's own options): compat.sh next to a 0.21.4.3 node, upgrade.sh on a wallet made
-#      by the published app (the one on the branch this pull request goes into).
+#      by the published app (the one on the branch this pull request goes into), restore.sh on phones
+#      with a restored backup (with the source's WalletFolders.java).
 #   3. live.sh: the same node syncs the live chain from the real FierCoin network. Then it takes over
 #      the folder of the published app's node, once that has the real chain too.
 #   4. If this pull request changes the published app (fiercoin-site/download/FierCoin-Android.apk),
@@ -104,6 +105,9 @@ jobs:
         if: env.SAME == ''
         run: $TESTS/upgrade.sh "$RUNNER_TEMP/published.apk" "$NEW"
 
+      - name: A restored backup doesn't hide the other wallets
+        run: $TESTS/restore.sh "$NEW"
+
       - name: If the published app changes, it is the tested, signed one
         if: github.event_name == 'pull_request'
         env:
@@ -123,7 +127,8 @@ jobs:
       - name: The node's own log, if something failed
         if: failure()
         run: |
-          for f in ~/fiercoin-android-app-test/*/*/output.txt ~/fiercoin-android-app-test/*/*/debug.log ~/fiercoin-android-app-test/*/*/*/debug.log; do
+          for f in ~/fiercoin-android-app-test/*/*/output.txt ~/fiercoin-android-app-test/*/*/debug.log ~/fiercoin-android-app-test/*/*/*/debug.log \
+                   ~/fiercoin-android-app-test/restore/*/files/fiercoin/{output.txt,regtest/debug.log}; do
             [ -f "$f" ] || continue
             echo "::group::$f"; tail -n 60 "$f"; echo "::endgroup::"
           done
