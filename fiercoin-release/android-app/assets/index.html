@@ -524,7 +524,7 @@ function loading(text, showButton) {
   $('loadSpin').classList.toggle('hidden', !!showButton);
   $('loadBtn').classList.toggle('hidden', !showButton);
 }
-let left = 0; // when the app has left the screen, or 0 while it is on it
+let left = document.hidden ? 1 : 0; // when the app has left the screen (1: before this page was there), or 0 while it is on it
 document.addEventListener('visibilitychange', () => { left = document.hidden ? Date.now() : 0; });
 function startNode() {
   loading('Getting FierCoin ready&hellip;<br>The first time can take about a minute.', false);
@@ -544,7 +544,7 @@ function waitForNode(tries, up) { // up: it has answered
   try {
     call('getblockchaininfo');
     up = true;
-    wasHidden = JSON.parse(Fier.walletsBack());
+    wasHidden = { ...JSON.parse(localStorage.getItem('walletsBack') || '{}'), ...JSON.parse(Fier.walletsBack()) }; // also one that has lost its file since then
     openAll();
     try { ensureWallet(); } catch (e) { renderWalletPicker(); } // for example a damaged file: refresh() says so, and another wallet can be picked
     showWalletsBack();
@@ -618,7 +618,7 @@ function walletFile(method, params) {
   catch (e) {
     e.stopped = /not reachable \((?!SocketTimeout)/.test(e.message);
     e.damaged = e.stopped || DAMAGE.test(e.message);
-    const full = e.damaged && Fier.storageFull(); // then the node says the same about healthy files
+    const full = e.damaged && Fier.storageFull(); // then the node can say the same about a healthy file
     if (full) throw { message: full };
     throw e;
   }

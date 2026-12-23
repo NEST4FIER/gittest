@@ -22,12 +22,13 @@ rm -rf "$T"; mkdir -p "$T"
 unpack_node "$NEW" "$T/app" || { echo "Could not take the node out of $NEW"; exit 2; }
 compile "$APP_SRC/WalletFolders.java" "$APP_SRC/NodeProcess.java" WalletFoldersCli.java NodeCli.java
 
-# The app starts the node through this. It counts the starts. With a file "hold" the node stands still right there, and
-# with a file "never" it stops every time, and always leaves a list of wallets to open.
+# The app starts the node through this. It counts the starts. With a file "hold" the node stands still right there, with a
+# file "never" it stops every time, and always leaves a list of wallets to open, and with a file "deaf" it hears nothing.
 cat >"$T/node.sh" <<'SH'
 echo >>starts.txt
 rm hold 2>/dev/null && kill -STOP $$
 [ -e never ] && { echo '{"wallet":["Savings"]}' >settings.json; exit 1; }
+[ -e deaf ] && exec sleep 120
 exec "$@"
 SH
 # app_start: turns FierCoin on. app.txt is what the app gets to know.
@@ -186,8 +187,10 @@ phone5() {
   is "turned off at its start, before the node notices a damaged wallet: nothing is wrong either" "$(app_says)" "turned off,ended"
   is "the app doesn't start it again" "$(starts)" 1
   is "and the list of wallets to open stays" "$(cat "$DATA/settings.json")" "$LIST"
+  touch "$DATA/deaf"; app_start_held; kill -CONT "$(node_pid)"; touch "$TOP/off"; app_end
+  is "a node that doesn't hear that it is turned off is ended after half a minute" "$(app_says)" "turned off,ended"
   touch "$TOP/off"; app_start; app_end
-  is "turned off even before that: the node isn't started at all" "$(starts)" 0
+  is "turned off before the app has even started it: the node isn't started at all" "$(starts)" 0
 }
 
 phone6() {

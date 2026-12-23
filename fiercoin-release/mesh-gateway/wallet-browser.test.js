@@ -367,13 +367,15 @@ test("Android app: the page calls only what the app's Java code has, and the sta
   vm.runInNewContext(`(${androidStandIn})({})`, { window });
   assert.deepEqual(Object.keys(window.Fier).sort(), has);
   // These matter only on a bad day, so a try on a phone wouldn't show that one of them is wrong.
-  const java = (file) => fs.readFileSync(path.join(app, 'src/org/fiercoin/wallet', file), 'utf8');
-  for (const [f, asks] of [['storageFull', 'WalletFolders.storageFull('], ['walletFiles', 'WalletFolders.names('], ['turningOff', 'NodeService.isTurningOff(']])
-    assert.ok(java('Bridge.java').split(` ${f}() {`)[1].split('}')[0].includes(asks), f);
-  assert.ok(java('Node.java').includes('return err("Node is not reachable (" + e.getClass().getSimpleName() + ")")'), 'the page knows by these words that a wallet has crashed the node');
-  // The page asks document.hidden whether the app is on the screen. When only the screen goes off, it has to be told.
-  for (const [when, tells] of [['onStop', 'web.onPause();'], ['onStart', 'web.onResume();']])
-    assert.ok((java('MainActivity.java').split(` ${when}() {`)[1] || '').split('}')[0].includes(tells), when);
+  const java = (file) => fs.readFileSync(path.join(app, 'src/org/fiercoin/wallet', file + '.java'), 'utf8');
+  for (const [file, f, does] of [
+    ['Bridge', 'storageFull', 'WalletFolders.storageFull('], ['Bridge', 'walletFiles', 'WalletFolders.names('],
+    ['Bridge', 'turningOff', 'NodeService.isTurningOff('], ['NodeService', 'isTurningOff', 'node.isStopping()'],
+    // The page asks document.hidden whether the app is on the screen. When only the screen goes off, it has to be told.
+    ['MainActivity', 'onStop', 'web.onPause();'], ['MainActivity', 'onStart', 'web.onResume();'],
+    ['MainActivity', 'onDestroy', 'web.destroy();'], // or an old page would go on working next to the one of a new screen
+  ]) assert.ok((java(file).split(` ${f}() {`)[1] || '').split('\n    }')[0].includes(does), f);
+  assert.ok(java('Node').includes('return err("Node is not reachable (" + e.getClass().getSimpleName() + ")")'), 'the page knows by these words that a wallet has crashed the node');
 });
 
 test('Android app: pays over the mesh radio with its own wallet, with no internet', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
@@ -482,6 +484,7 @@ function androidWallets(s) {
   };
   window.__s = s;
   window.alert = (text) => { s.alert = text; };
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!s.away }); // the app is not on the screen
   Object.assign(Fier, { rpc, walletRpc, activeWallet: () => s.active, setActiveWallet: (n) => { s.active = n; },
     backup: () => s.active in s.opened ? 'Saved to your Downloads folder as backup.dat.' : 'Backup failed: ' + walletRpc('backupwallet', '[]'),
     restoreWallet: () => { if (s.full) return 'ERROR: ' + Fier.storageFull(); s.wallets['restored-20261223-101500'] = s.backup; return 'restored-20261223-101500'; },
@@ -601,6 +604,11 @@ test('Android app: wallets that an older version had hidden are back, and a card
     await openAndroid(b, { ...s, back: { phone: 'phone-original', Savings: 'Savings' } });
     assert.equal(await card(), '');
     assert.deepEqual(await walletList(b), ['phone: This phone (newer)', 'phone-original: This phone (original)', 'Savings: Savings']);
+    // Later the first wallet loses its file, so the app's Java code doesn't know any more that it had come back. The page does: the names stay right.
+    await openAndroid(b, { active: 'phone', wallets: { phone: s.wallets.phone, Savings: s.wallets.Savings }, back: { Savings: 'Savings' } });
+    assert.match(await badCard(b), /“My wallet” \(in the list: “This phone \(original\)”\), because its file on this phone is damaged/);
+    assert.deepEqual(await walletList(b), ['phone: This phone (newer)', 'Savings: Savings', 'phone-original: This phone (original) (damaged)']);
+    assert.equal(await card(), '');
     // Damaged files can't lock the app. The first wallet's: the app says so, and works with the newer one.
     await openFresh(b, { ...s, wallets: { ...s.wallets, 'phone-original': { broken: 'page' } }, back: { phone: 'phone-original' } });
     assert.match(await badCard(b), /“My wallet” \(in the list: “This phone \(original\)”\), because its file on this phone is damaged/);
@@ -903,7 +911,6 @@ test('Android app: turned on again while it is still turning off, FierCoin start
     assert.match(await balance(b), /^90 ?FIRC$/);
     // Somebody leaves the app in that time. Android 12 and newer let it start the node for 5 more seconds, and close it if it
     // tries that later. So FierCoin starts if it is off soon enough, and else when the app is on the screen again.
-    await b.evaluate("Object.defineProperty(document, 'hidden', { get: () => __s.away })");
     const away = (yes) => b.evaluate(`__s.away = ${yes}; document.dispatchEvent(new Event('visibilitychange'))`), wait = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const soon of [true, false]) {
       await b.evaluate("stopNode(); $('loadBtn').click()");
@@ -916,11 +923,16 @@ test('Android app: turned on again while it is still turning off, FierCoin start
       await until(b.evaluate, 'ready', 'FierCoin to start', 5000);
       assert.match(await balance(b), /^90 ?FIRC$/);
     }
-    // Somebody closes the app in that time, and opens it again.
-    await openAndroid(b, { ...s, turningOff: true }, 'Getting FierCoin ready');
-    await b.evaluate(OFF);
-    await until(b.evaluate, 'ready', 'FierCoin to start', 5000);
-    assert.match(await balance(b), /^90 ?FIRC$/);
+    // Somebody closes the app in that time, and opens it again. If they leave it before its page is there, the page doesn't know when that was.
+    for (const left of [false, true]) {
+      await openAndroid(b, { ...s, turningOff: true, away: left }, 'Getting FierCoin ready');
+      await b.evaluate(OFF);
+      await wait(left ? 2000 : 0);
+      assert.equal(await b.evaluate('Fier.running() && __s.away'), false);
+      await away(false);
+      await until(b.evaluate, 'ready', 'FierCoin to start', 5000);
+      assert.match(await balance(b), /^90 ?FIRC$/);
+    }
   } finally {
     b.close();
   }
