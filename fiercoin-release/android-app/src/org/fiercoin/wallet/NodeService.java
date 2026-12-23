@@ -27,22 +27,25 @@ public class NodeService extends Service {
         return running != null;
     }
 
+    static boolean isTurningOff() {
+        NodeProcess node = running;
+        return node != null && node.isStopping();
+    }
+
     @Override
     public IBinder onBind(Intent intent) {
         return null;
     }
 
     @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
+    public synchronized int onStartCommand(Intent intent, int flags, int startId) {
+        lastStart = startId;
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             new Thread(new StopTask(this)).start();
             return START_NOT_STICKY;
         }
-        synchronized (this) {
-            lastStart = startId;
-            showNotification();
-            startNode();
-        }
+        showNotification();
+        startNode();
         return START_STICKY;
     }
 
@@ -105,15 +108,14 @@ public class NodeService extends Service {
         if (node != running) return;
         if (problem != null) Node.prefs(this).edit().putString("lasterror", problem).apply();
         running = null;
-        wakeLock.release();
+        if (wakeLock != null) wakeLock.release();
         stopForeground(true);
-        stopSelf(lastStart);
+        stopSelf(lastStart); // without the number, this would also stop a start that comes at this very moment
     }
 
     void stopAndExit() {
         stopNode();
-        stopForeground(true);
-        stopSelf();
+        nodeEnded(null, null); // if no node was running
     }
 
     private void stopNode() {

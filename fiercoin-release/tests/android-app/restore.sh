@@ -125,17 +125,20 @@ phone5() {
   # the name database-original), and one in each of the node's own folders: wallets, blocks, chainstate (an earlier
   # start was cut off after it had moved the newest changes) and indexes (that name is taken). A wallet's newest
   # changes are in its folder "database". The ones of "wallets" are in a folder that is a wallet itself.
+  # The beginning of the file of "broken" is damaged: it comes back too, so that the app can say so.
   use files 0; mkdir -p "$DATA"/{phone,database,database-original,blocks/database,chainstate,indexes,notes,broken,wallets/{phone,phone-original,database,indexes,chainstate/database}}
   for d in phone database database-original blocks chainstate indexes wallets wallets/phone wallets/phone-original wallets/database wallets/indexes; do
     { head -c 16 "$T/backup.dat"; echo "$d"; } >"$DATA/$d/wallet.dat"   # a wallet's first bytes, and where it was
   done
-  head -c 5000 /dev/zero >"$DATA/broken/wallet.dat"
+  { head -c 16 /dev/zero; echo broken; } >"$DATA/broken/wallet.dat"
   touch "$DATA"/blocks/blk00000.dat "$DATA"/{blocks,wallets/chainstate,wallets}/database/log.1
-  is "each wallet has a name that is free" "$(folders back)" "{blocks=blocks, chainstate=chainstate, database=database-original-2, database-original=database-original, indexes=indexes-original, phone=phone-original-2, wallets=wallets}"
+  is "each wallet has a name that is free" "$(folders back)" "{blocks=blocks, broken=broken, chainstate=chainstate, database=database-original-2, database-original=database-original, indexes=indexes-original, phone=phone-original-2, wallets=wallets}"
   is "every wallet is there, and none was overwritten" "$(cd "$DATA/wallets" && LC_ALL=C && for d in */; do echo -n "$d < $(tail -c +17 "$d/wallet.dat"), "; done)" \
-    "blocks/ < blocks, chainstate/ < chainstate, database-original-2/ < database, database-original/ < database-original, database/ < wallets/database, indexes-original/ < indexes, indexes/ < wallets/indexes, phone-original-2/ < phone, phone-original/ < wallets/phone-original, phone/ < wallets/phone, wallets/ < wallets, "
+    "blocks/ < blocks, broken/ < broken, chainstate/ < chainstate, database-original-2/ < database, database-original/ < database-original, database/ < wallets/database, indexes-original/ < indexes, indexes/ < wallets/indexes, phone-original-2/ < phone, phone-original/ < wallets/phone-original, phone/ < wallets/phone, wallets/ < wallets, "
   is "their newest changes came along, and the rest is where it was" "$(cd "$DATA" && find . -type f ! -name .lock ! -name old-name.txt ! -path './wallets/*/wallet.dat' | sort | tr '\n' ' ')" \
-    "./blocks/blk00000.dat ./broken/wallet.dat ./wallets/blocks/database/log.1 ./wallets/chainstate/database/log.1 ./wallets/wallets/database/log.1 "
+    "./blocks/blk00000.dat ./wallets/blocks/database/log.1 ./wallets/chainstate/database/log.1 ./wallets/wallets/database/log.1 "
+  is "the app finds them all, the damaged one too" "$(folders names)" \
+    "[blocks, broken, chainstate, database, database-original, database-original-2, indexes, indexes-original, phone, phone-original, phone-original-2, wallets]"
   BEFORE=$(layout); folders back >/dev/null
   is "the second time, nothing moves" "$(layout)" "$BEFORE"
   echo '{ "wallet": [ "phone",' >"$DATA/settings.json"; folders back >/dev/null

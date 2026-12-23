@@ -21,10 +21,12 @@ rm -rf "$T"; mkdir -p "$T"
 unpack_node "$NEW" "$T/app" || { echo "Could not take the node out of $NEW"; exit 2; }
 compile "$APP_SRC/WalletFolders.java" "$APP_SRC/NodeProcess.java" WalletFoldersCli.java NodeCli.java
 
-# The app starts the node through this. It counts the starts, and with a file "hold" the node stands still right there.
+# The app starts the node through this. It counts the starts. With a file "hold" the node stands still right there, and
+# with a file "never" it stops every time, and always leaves a list of wallets to open.
 cat >"$T/node.sh" <<'SH'
 echo >>starts.txt
 rm hold 2>/dev/null && kill -STOP $$
+[ -e never ] && { echo '{"wallet":["Savings"]}' >settings.json; exit 1; }
 exec "$@"
 SH
 # app_start: turns FierCoin on. app.txt is what the app gets to know.
@@ -36,10 +38,10 @@ app_start() {
   PHONE_PIDS+=($!)
 }
 # app_wait <words>: waits until the app gets to know one of these things (words like answers\|ended)
-app_wait() { local _; for _ in $(seq 1 600); do grep -q "^\($1\)" "$TOP/app.txt" 2>/dev/null && return; sleep 0.1; done; fail "waited in vain for: $1"; }
+app_wait() { local _; for _ in $(seq 1 600); do grep -q "^\($1\)" "$TOP/app.txt" 2>/dev/null && return; sleep 0.1; done; fail "waited in vain for: $1"; return 1; }
 app_on() { app_start; app_wait 'answers\|ended\|failed'; }
 app_off() { touch "$TOP/off"; app_end; }   # turns FierCoin off
-app_end() { wait "${PHONE_PIDS[-1]}"; }   # waits until the app has nothing left to do for its node
+app_end() { app_wait 'ended\|failed' && wait "${PHONE_PIDS[-1]}"; }   # waits until the app has nothing left to do for its node
 app_says() { paste -sd, "$TOP/app.txt"; }
 starts() { cat "$DATA/starts.txt" 2>/dev/null | wc -l; }   # how many times the app has started its node since FierCoin was turned on
 node_pid() { pgrep -P "${PHONE_PIDS[-1]}" -f libfiercoind; }
@@ -51,9 +53,11 @@ alone() {
   if c getblockcount >/dev/null 2>&1; then off; echo "nothing, it runs"; else sed -n "s#$DATA/##; s/^Error: //p" "$TOP/output.txt" | tail -1; fi
 }
 sum() { sha256sum <"$DATA/$1/wallet.dat" | cut -c1-16; }
-old_list() { folders old | python3 -c 'import json,sys; t=sys.stdin.read().strip(); print(*sorted(json.loads(t)["wallet"]) if t else ["nothing"])'; }
 
-is "the app starts its node only through NodeProcess.java" "$(cat "$APP_SRC"/*.java | grep -o 'new NodeProcess(\|new RunTask(\|command\.start()\|new ProcessBuilder(' | sort | uniq -c | awk '{printf "%s%s ", $1, $NF}')" "1command.start() 1NodeProcess( 1ProcessBuilder( 1RunTask( "
+is "the app starts its node only through NodeProcess.java, and tells it what it has to know" \
+   "$(cat "$APP_SRC"/*.java | grep -o 'new NodeProcess(\|new RunTask(\|command\.start()\|new ProcessBuilder(\|node\.replied(code)\|node\.stopping()\|node\.waitForEnd()\|putString("lasterror", problem)' | sort | uniq -c | awk '{printf "%s%s ", $1, $NF}')" \
+   "1command.start() 1NodeProcess( 1ProcessBuilder( 1RunTask( 1node.replied(code) 1node.stopping() 1node.waitForEnd() 1problem) "
+is "if somebody turns FierCoin on at the moment when it is off, that is never lost" "$(grep -oh 'stopSelf([^)]*)' "$APP_SRC"/*.java)" "stopSelf(lastStart)"
 unzip -p "$NEW" classes.dex | grep -aq NodeProcess || echo "NOTE  this app file doesn't have the code for damaged wallets yet: what is tested here is the code in the source, with this app's node"
 
 first_phone 29874
@@ -68,9 +72,8 @@ phone1() {
   app_on
   is "with the app's code it runs" "$(app_says)" answers
   is "on its second try" "$(starts)" 2
-  is "the page gets the list of wallets to open" "$(old_list)" "Savings phone"
-  is "only once" "$(old_list)" nothing
-  pick Savings phone   # what the page does with it
+  is "no wallet is open yet, and the old list is only put aside" "$(names listwallets) $(tr -d ' \n' <"$DATA/settings-old.json")" ' {"wallet":["phone","Savings"]}'
+  pick Savings phone   # what the page does
   is "the healthy wallet is open" "$(names listwallets)" phone
   whole phone "$PHONE_COINS" "$PHONE_ADDR"
   app_off; app_on
@@ -91,6 +94,8 @@ phone2() {
   is "the problem is there: the node doesn't start" "$(alone)" "Failed to load database path 'phone'. Data is not in recognized format."
   app_on
   is "with the app's code it runs" "$(app_says)" answers
+  is "the node doesn't find the damaged wallet" "$(names listwalletdir)" Savings
+  is "the app does, so it can say so" "$(folders names)" "[Savings, phone]"
   pick phone Savings
   is "the healthy wallet is open" "$(names listwallets)" Savings
   whole Savings 7.00000000 "$SAVINGS_ADDR"
@@ -144,22 +149,33 @@ phone4() {
   kill "$OTHER"
   app_on
   is "without that other program, the node runs" "$(app_says)" answers
-  is "the page still gets the list of wallets to open" "$(old_list)" "Savings phone"
+  is "the list is lost, but the app finds both wallets" "$(folders names)" "[Savings, phone]"
   pick Savings phone
   whole phone "$PHONE_COINS" "$PHONE_ADDR"; whole Savings 7.00000000 "$SAVINGS_ADDR"
   app_off
+  # The list of its blocks is damaged. The node tells this without the word "Error".
+  mv "$DATA/blocks/index/CURRENT" "$TOP/current"; echo damaged >"$DATA/blocks/index/CURRENT"; app_on
+  is "the node's blocks are damaged: the app says why it doesn't start" "$(app_says)" "failed: Error opening block database."
+  is "after two tries" "$(starts)" 2
+  mv "$TOP/current" "$DATA/blocks/index/CURRENT"; app_on
+  is "with whole blocks, the node runs" "$(app_says)" answers
+  app_off
+  touch "$DATA/never"; app_on
+  is "a node that stops every time, without a word: the app says so" "$(app_says)" "failed: It stopped right after its start (code 1)."
+  is "after two tries, although there is a new list each time" "$(starts)" 2
 }
 
 phone5() {
   echo; echo "== 5. The node crashes, or somebody turns it off =="
   use stops 29878
-  app_on; kill -9 "$(node_pid)"; app_end
+  app_on; LIST=$(cat "$DATA/settings.json")
+  is "while a node uses the folder, its list of wallets to open stays" "$(folders aside) $(cat "$DATA/settings.json")" "false $LIST"
+  kill -9 "$(node_pid)"; app_end
   is "it crashes after it has worked: the app says that it is off" "$(app_says)" answers,ended
   is "and doesn't start it again by itself" "$(starts)" 1
   app_start_held; kill -9 "$(node_pid)"; app_wait 'answers\|ended\|failed'
   is "it crashes at its start: the app starts it again" "$(app_says)" answers
   is "once" "$(starts)" 2
-  is "and the page gets the list of wallets to open" "$(old_list)" "Savings phone"
   pick Savings phone
   whole phone "$PHONE_COINS" "$PHONE_ADDR"; whole Savings 7.00000000 "$SAVINGS_ADDR"
   app_off
@@ -169,6 +185,8 @@ phone5() {
   is "turned off at its start, before the node notices a damaged wallet: nothing is wrong either" "$(app_says)" "turned off,ended"
   is "the app doesn't start it again" "$(starts)" 1
   is "and the list of wallets to open stays" "$(cat "$DATA/settings.json")" "$LIST"
+  touch "$TOP/off"; app_start; app_end
+  is "turned off even before that: the node isn't started at all" "$(starts)" 0
 }
 
 together 5

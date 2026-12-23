@@ -23,14 +23,18 @@ final class NodeProcess {
         this.command = command.directory(data).redirectErrorStream(true).redirectOutput(output);
     }
 
-    /** The node has answered a call, so its start is over. */
-    void answered() {
-        answered = true;
+    /** The node has replied to a call. While it still starts, every reply is an error (HTTP 500). */
+    void replied(int httpCode) {
+        if (httpCode == 200) answered = true;
     }
 
     /** Somebody turns FierCoin off: no second start. */
     synchronized void stopping() {
         stopping = true;
+    }
+
+    boolean isStopping() {
+        return stopping;
     }
 
     /** Waits until the node has stopped. If that takes too long, it is told once more, in another way. */
@@ -68,11 +72,11 @@ final class NodeProcess {
         return !stopping;
     }
 
-    /** The last error that the node has told. */
+    /** The last error that the node has told. (It tells some of them without the word "Error".) */
     private String reason() throws IOException {
         String reason = "It stopped right after its start (code " + process.exitValue() + ").";
         for (String line : new String(Files.readAllBytes(output.toPath())).split("\n")) {
-            if (line.startsWith("Error: ")) reason = line.substring("Error: ".length());
+            if (line.startsWith("Error: ") || line.startsWith(": ")) reason = line.substring(line.indexOf(": ") + 2);
         }
         return reason;
     }

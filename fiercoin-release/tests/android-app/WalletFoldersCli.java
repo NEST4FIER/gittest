@@ -24,8 +24,10 @@ public final class WalletFoldersCli {
             } catch (IOException e) {
                 System.out.println("ERROR: " + e.getMessage());
             }
-        } else if (a[0].equals("old")) {
-            System.out.print(WalletFolders.oldList(data));
+        } else if (a[0].equals("names")) {
+            System.out.println(WalletFolders.names(data));
+        } else if (a[0].equals("aside")) {
+            System.out.println(WalletFolders.putListAside(data));
         } else {
             WalletFolders.bringBack(data);
             System.out.println(WalletFolders.cameBack(data));

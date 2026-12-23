@@ -102,7 +102,7 @@ final class Node {
                 os.write(body.getBytes(StandardCharsets.UTF_8));
             }
             int code = conn.getResponseCode();
-            if (code == 200 && node != null) node.answered();
+            if (node != null) node.replied(code);
             InputStream is = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             if (is == null) return err("Node replied with HTTP " + code);
             ByteArrayOutputStream bo = new ByteArrayOutputStream();

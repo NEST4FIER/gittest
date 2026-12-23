@@ -132,7 +132,7 @@ jobs:
         if: failure()
         run: |
           for f in ~/fiercoin-android-app-test/*/*/output.txt ~/fiercoin-android-app-test/*/*/debug.log ~/fiercoin-android-app-test/*/*/*/debug.log \
-                   ~/fiercoin-android-app-test/{restore,damaged}/*/files/fiercoin/{output.txt,regtest/debug.log}; do
+                   ~/fiercoin-android-app-test/{restore,damaged}/*/files/fiercoin/{output.txt,regtest/output.txt,regtest/debug.log}; do
             [ -f "$f" ] || continue
             echo "::group::$f"; tail -n 60 "$f"; echo "::endgroup::"
           done

@@ -12,6 +12,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -50,6 +51,12 @@ Bridge(MainActivity a) {
     @JavascriptInterface
     public boolean running() {
         return NodeService.isRunning();
+    }
+
+    /** The node needs some seconds to stop. It can't start again before that. */
+    @JavascriptInterface
+    public boolean turningOff() {
+        return NodeService.isTurningOff();
     }
 
     @JavascriptInterface
@@ -91,10 +98,10 @@ Bridge(MainActivity a) {
         return new JSONObject(WalletFolders.cameBack(Node.dataDir(a))).toString();
     }
 
-    /** The list of wallets to open that the app put aside, to get the node started. Only once, and "" if there is none. */
+    /** Every wallet on this phone that has a file, even a damaged one, as ["name","name"]. */
     @JavascriptInterface
-    public String oldList() {
-        return WalletFolders.oldList(Node.dataDir(a));
+    public String walletFiles() {
+        return new JSONArray(WalletFolders.names(Node.dataDir(a))).toString();
     }
 
     /** What to say if the phone's storage is full, or "". */

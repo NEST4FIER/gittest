@@ -31,7 +31,7 @@
   .card.jewel button { margin-top: 16px; }
   .card.jewel button ~ button { margin-top: 10px; }
   /* The open wallet is damaged: then everything that is about its coins makes no sense */
-  .shut #fcard, .shut #actionBar, .shut #scr-home .card:not(#badCard):not(#backCard) { display: none; }
+  .shut #fcard, .shut #actionBar, .shut #balSub, .shut .top .icbtn, .shut #scr-home .card:not(#badCard):not(#backCard) { display: none; }
   .mono, #sendTo, #meshTo { font-family: var(--fg-font-mono); }
   .mono { font-size: 13px; word-break: break-all; }
   /* Line icons (arrows, the scan corners) in the color of the words beside them */
@@ -526,6 +526,7 @@ function loading(text, showButton) {
 }
 function startNode() {
   loading('Getting FierCoin ready&hellip;<br>The first time can take about a minute.', false);
+  if (Fier.turningOff()) { setTimeout(startNode, 1000); return; } // it can start again when it is off
   Fier.lastError(); // why an earlier start failed doesn't matter any more
   try { if (!Fier.running()) Fier.start(); }
   catch (e) { setTimeout(startNode, 1000); return; } // the phone is locked, and newer Android versions don't start a node then
@@ -538,7 +539,7 @@ function waitForNode(tries) {
   try {
     call('getblockchaininfo');
     wasHidden = JSON.parse(Fier.walletsBack());
-    openOldList();
+    openAll();
     try { ensureWallet(); } catch (e) { renderWalletPicker(); } // for example a damaged file: refresh() says so, and another wallet can be picked
     showWalletsBack();
     $('loading').style.display = 'none';
@@ -576,12 +577,7 @@ function ensureWallet(again) {
   setAddr(a);
 }
 function isMine(a) { try { return !!a && call('getaddressinfo', [a], true).ismine === true; } catch (e) { return false; } }
-function walletNames() {
-  let names = [];
-  try { names = call('listwalletdir').wallets.map(w => w.name).filter(n => n); } catch (e) {}
-  for (const n of [W(), ...damaged.keys()]) if (names.indexOf(n) < 0) names.push(n); // the node doesn't find some damaged ones
-  return names;
-}
+function walletNames() { return [...new Set([...JSON.parse(Fier.walletFiles()), W(), ...damaged.keys()])]; } // some have lost their file
 // Opens a wallet. From the next start on, the node opens it by itself.
 function openWallet(name) {
   try {
@@ -602,13 +598,15 @@ function openWallet(name) {
 // by itself, because such a file can even crash the node.
 const damaged = new Map(JSON.parse(localStorage.getItem('damaged') || '[]'));
 function saveDamaged() { localStorage.setItem('damaged', JSON.stringify([...damaged])); }
-// What the node says about such a file. The last one means that it crashed. (A timeout only means that it is still busy.)
-const DAMAGE = /corrupt|recognized format|not exist|database environment|error \d+, can't open|not reachable \((?!SocketTimeout)/i;
-// call(), for opening or making a wallet. The error has "damaged" if the reason is the wallet's file.
+// What the node says about such a file.
+const DAMAGE = /corrupt|recognized format|not exist|database environment|error \d+, can't open|seed not found/i;
+// call(), for opening or making a wallet. The error has "damaged" if the reason is the wallet's file. If the node has stopped
+// ("stopped"), that is most likely the reason too: such a file can crash it. (After a timeout it is only still busy.)
 function walletFile(method, params) {
   try { return call(method, params); }
   catch (e) {
-    e.damaged = DAMAGE.test(e.message);
+    e.stopped = /not reachable \((?!SocketTimeout)/.test(e.message);
+    e.damaged = e.stopped || DAMAGE.test(e.message);
     const full = e.damaged && Fier.storageFull(); // then the node says the same about healthy files
     if (full) throw { message: full };
     throw e;
@@ -617,15 +615,15 @@ function walletFile(method, params) {
 function damagedError(name) {
   return { message: 'The file of “' + walletLabel(name) + '” on this phone is damaged. If you have a backup of it, you can restore it under “Keep your coins safe”.' };
 }
-// One damaged wallet stops the node at its start, because the node has a list of wallets to open. So the app starts it once
-// more without that list (NodeProcess.java), and this opens those wallets one by one.
-function openOldList() {
-  for (const name of call('listwallets')) damaged.delete(name); // the node has opened these by itself, so they are fine
+// Opens every wallet on this phone. Mostly the node has opened them all by itself, because it has a list of them. But one
+// damaged wallet on that list stops it, so then the app starts it once more without the list (NodeProcess.java), and this
+// opens them one by one.
+function openAll() {
+  const open = call('listwallets');
+  for (const name of open) damaged.delete(name); // the node has opened these, so they are fine
   saveDamaged();
-  let names = [];
-  try { names = JSON.parse(Fier.oldList()).wallet || []; } catch (e) {} // there is none, or it is half-written
-  for (const name of names) {
-    if (!name || damaged.has(name)) continue;
+  for (const name of JSON.parse(Fier.walletFiles())) {
+    if (open.includes(name) || damaged.has(name)) continue;
     try { call('listwallets'); } catch (e) { return; } // the one before crashed the node, so this one is not to blame
     try { openWallet(name); } catch (e) {}
   }
@@ -634,14 +632,16 @@ function openOldList() {
 // them, the card stays until another one is open.
 function showDamaged() {
   const shut = damaged.has(W()), names = shut ? [W()] : [...damaged.keys()].filter(n => !damaged.get(n));
+  const isNew = shut && !document.body.classList.contains('shut');
   document.body.classList.toggle('shut', shut);
+  if (isNew) { $('paycard').style.display = 'none'; tab('home'); } // maybe "Get paid" was open: nobody should pay into this wallet now
   $('badCard').classList.toggle('hidden', !names.length);
   if (!names.length) return;
-  const one = names.length === 1, which = names.map(n => '“' + walletLabel(n) + '”').join(', ');
+  const one = names.length === 1, which = names.map(walletLabel).map(l => l === FIRST ? '“My wallet” (in the list: “' + l + '”)' : '“' + l + '”').join(', ');
   $('badTitle').textContent = one ? 'A wallet is damaged' : 'Some wallets are damaged';
   $('badText').textContent = 'The app can\'t open ' + which + ', because ' + (one ? 'its file' : 'their files') + ' on this phone ' + (one ? 'is' : 'are') + ' damaged. '
     + (shut ? 'Nothing was deleted. You can open another wallet, or make a new one. ' : 'Nothing was deleted, and your other wallets work. ')
-    + 'If you have a backup of ' + (one ? which : 'one of them') + ', you can restore it. '
+    + 'If you have a backup of ' + (one ? 'it' : 'one of them') + ', you can restore it. '
     + 'Please don\'t uninstall the app: that would delete the damaged ' + (one ? 'file' : 'files') + ' too, and maybe an expert can still repair ' + (one ? 'it' : 'them') + '.';
   for (const id of ['badOther', 'badRetry']) $(id).classList.toggle('hidden', !shut);
   $('badOk').classList.toggle('hidden', shut);
@@ -669,7 +669,7 @@ function showWalletsBack() {
       localStorage.removeItem('backedUp:' + was);
     }
     const first = back[W()];
-    if (first && first !== W()) switchWallet(first); // not the empty one made in its place
+    if (first && first !== W() && !damaged.has(first)) switchWallet(first); // not the empty one made in its place
   }
   if (!names.length || localStorage.getItem('walletsBackRead') === told) return;
   const labels = (list) => list.map(walletLabel).join(', '), newer = names.filter(was => back[was] !== was);
@@ -729,12 +729,12 @@ function refresh() {
     $('balSub').innerHTML = sub.join('<br>');
     $('walletErr').style.display = 'none';
   } catch (e) {
-    $('bal').textContent = '…';
+    $('bal').textContent = $('canSend').textContent = $('meshCan').textContent = '…';
     try { ensureWallet(); } catch (e2) { e = e2; } // why it doesn't open
     show('walletErr', 'Opening your wallet… (' + (e.message || e) + ')', false);
   }
   showDamaged();
-  renderActivity(all);
+  renderActivity(all, gotTxs);
   renderSetup();
   renderNodes();
   if (gotTxs) checkCharge(all);
@@ -783,13 +783,16 @@ function activityRow(t) {
   return row;
 }
 let drawnItems = '';
-function renderActivity(all) {
-  const items = activityItems(all), now = JSON.stringify(items);
+function renderActivity(all, known) {
+  const items = activityItems(all), now = JSON.stringify([known, items]);
   if (now === drawnItems) return; // nothing new: the rows stay, so nobody loses their place in the list
   drawnItems = now;
   for (const [id, max] of [['recent', 5], ['activity', 100]]) {
     const box = $(id); box.innerHTML = '';
-    if (!items.length) { box.innerHTML = '<div><span class="item-sub">Nothing yet. Mine some coins or ask someone to send you FIRC.</span></div>'; continue; }
+    if (!items.length) {
+      box.innerHTML = '<div><span class="item-sub">' + (known ? 'Nothing yet. Mine some coins or ask someone to send you FIRC.' : 'The app can\'t show the payments right now.') + '</span></div>';
+      continue;
+    }
     for (const t of items.slice(0, max)) box.appendChild(activityRow(t));
   }
 }
@@ -1207,7 +1210,12 @@ function restoreBackup(input) {
     const name = Fier.restoreWallet(b64);
     if (name.indexOf('ERROR') === 0) { show('safeMsg', name.slice(7), false); return; }
     try { walletFile('loadwallet', [name, true]); }
-    catch (e) { show('safeMsg', 'Could not open the backup: ' + (e.damaged ? 'that file is damaged.' : e.message || e), false); return; }
+    catch (e) {
+      if (e.stopped) { show('safeMsg', 'Could not open the backup, because FierCoin stopped. Start it again, then open “' + walletLabel(name) + '” under Wallets.', false); return; }
+      show('safeMsg', 'Could not open the backup: ' + (e.damaged ? 'that file is damaged.' : e.message || e), false);
+      if (e.damaged) { damaged.set(name, true); saveDamaged(); renderWalletPicker(); } // this message says it, so no card
+      return;
+    }
     switchWallet(name);
     if (W() !== name) { show('safeMsg', 'Could not open the backup.', false); return; }
     const twins = walletNames().filter(w => w !== name && isMine(lastAddr(w))), twin = twins.find(w => !damaged.has(w)) || twins[0];

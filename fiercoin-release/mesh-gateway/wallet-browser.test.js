@@ -353,10 +353,20 @@ function androidStandIn(pay) {
   // The app asks the real FierCoin server for welcome coins: here that goes to a stand-in, or nowhere.
   const realFetch = window.fetch;
   window.fetch = (u, o) => realFetch.call(window, String(u).replace('https://68-183-155-121.sslip.io', window.__welcomeServer || 'http://127.0.0.1:9'), o);
-  window.Fier = { activeWallet: () => 'phone', setActiveWallet: () => {}, rpc, walletRpc: rpc, running: () => true, start: () => {}, stop: () => {},
+  window.Fier = { activeWallet: () => 'phone', setActiveWallet: () => {}, rpc, walletRpc: rpc, running: () => true, turningOff: () => false, start: () => {}, stop: () => {},
     cpuCount: () => 4, lastError: () => '', nodes: () => '', addNode: () => {}, removeNode: () => {}, copy: () => {}, share: () => {}, shareText: () => {},
-    openUrl: () => {}, backup: () => '', restoreWallet: () => '', walletsBack: () => '{}', oldList: () => '', storageFull: () => '', batterySettings: () => {}, print: () => {}, saveImage: () => '', assetDataUrl: () => '' };
+    openUrl: () => {}, backup: () => '', restoreWallet: () => '', walletsBack: () => '{}', walletFiles: () => '["phone"]', storageFull: () => '', batterySettings: () => {}, print: () => {}, saveImage: () => '', assetDataUrl: () => '' };
 }
+
+test("Android app: the page calls only what the app's Java code has, and the stand-in for it here has exactly the same", () => {
+  const app = path.join(__dirname, '../android-app');
+  const has = [...fs.readFileSync(path.join(app, 'src/org/fiercoin/wallet/Bridge.java'), 'utf8').matchAll(/@JavascriptInterface\s+public \w+ (\w+)\(/g)].map((m) => m[1]).sort();
+  const calls = new Set([...fs.readFileSync(path.join(app, 'assets/index.html'), 'utf8').matchAll(/\bFier\.(\w+)/g)].map((m) => m[1]));
+  assert.deepEqual([...calls].filter((f) => !has.includes(f)), []);
+  const window = {};
+  vm.runInNewContext(`(${androidStandIn})({})`, { window });
+  assert.deepEqual(Object.keys(window.Fier).sort(), has);
+});
 
 test('Android app: pays over the mesh radio with its own wallet, with no internet', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
   const b = await launch(exe);
@@ -413,9 +423,9 @@ test('Android app: a QR code with a broken amount still fills in the address, an
 
 // On top of androidStandIn: a phone with several wallets. s = { active, wallets: { name: { addr, coins, broken } },
 // backup: the wallet in the backup file, back: the wallets that WalletFolders.java put back in the list,
-// oldList: the list of wallets to open that the app put aside to get the node started,
 // refuses: how many times Android refuses to start the node, runs: false if it isn't running yet, fails: why it can't start,
-// error: why it couldn't start some time ago, full: the storage is full, and what the node says about every wallet then (a key of SAYS) }.
+// error: why it couldn't start some time ago, turningOff: true while it is still turning off,
+// full: the storage is full, and what the node says about every wallet then (a key of SAYS) }.
 // No wallet is open at the start, except those in s.opened. It tells which ones are open, and whether the node opens them by itself the next time;
 // s.tried has every try. A broken wallet is one of the keys of SAYS.
 function androidWallets(s) {
@@ -429,6 +439,7 @@ function androidWallets(s) {
     noFolder: (x) => no(-18, `Wallet file verification failed. Failed to load database path '${folder}${x}'. Path does not exist.`),
     page: (x) => no(-4, `Wallet file verification failed. "${folder}${x}/wallet.dat" corrupt. Try using the wallet tool bitcoin-wallet to salvage or restoring a backup.`),
     record: (x) => no(-4, `Wallet loading failed. Error loading ${folder}${x}/wallet.dat: Wallet corrupted`),
+    seed: () => no(-4, 'DeriveNewChildKey: seed not found'),
     open: () => no(-1, "BerkeleyDatabase: Error 22, can't open database wallet.dat"),
     changes: (x) => no(-4, `Wallet file verification failed. Error initializing wallet database environment "${folder}${x}"! This error could occur if this wallet was not shutdown cleanly and was last loaded using a build with a newer version of Berkeley DB. If so, please use the software that last loaded this wallet`),
     crash: () => { s.runs = false; return no(-1, 'Node is not reachable (ConnectException)'); },
@@ -438,7 +449,7 @@ function androidWallets(s) {
   const other = Fier.rpc, open = () => s.wallets[s.active];
   const walletRpc = (m, a) => !s.runs || s.active in s.opened ? rpc(m, a) : no(-18, 'Requested wallet does not exist or is not loaded');
   const rpc = (m, a) => {
-    if (!s.runs) return no(-1, 'Node is not reachable (ConnectException)');
+    if (!s.runs || s.turningOff) return no(-1, 'Node is not reachable (ConnectException)');
     const [x, nextTime, to, , , , nextTimeToo] = JSON.parse(a);
     switch (m) {
       case 'setgenerate': s.minesTo = x ? to : ''; return ok(null);
@@ -450,7 +461,6 @@ function androidWallets(s) {
         if (!s.wallets[x]) return SAYS.noFolder(x);
         if (s.broke(x)) return SAYS[s.broke(x)](x);
         s.opened[x] = nextTime; return ok({ name: x });
-      case 'listwalletdir': return ok({ wallets: Object.keys(s.wallets).filter((name) => !['format', 'noFile'].includes(s.broke(name))).map((name) => ({ name })) });
       case 'createwallet':
         if (s.full) return SAYS[s.full](x);
         if (s.broke(x) === 'format') return SAYS.page(x);
@@ -458,7 +468,7 @@ function androidWallets(s) {
         s.wallets[x] = { addr: 'firc1new' + x, coins: 0 }; s.opened[x] = nextTimeToo; return ok({ name: x });
       case 'getnewaddress': return open().addr ? ok(open().addr) : no(-4, 'Error: This wallet has no available keys');
       case 'getaddressinfo': return ok({ ismine: x === open().addr });
-      case 'getbalances': return ok({ mine: { trusted: open().coins, immature: 0, untrusted_pending: 0 } });
+      case 'getbalances': return ok({ mine: { trusted: open().coins, immature: open().mined || 0, untrusted_pending: 0 } });
       default: return other(m, a);
     }
   };
@@ -467,10 +477,11 @@ function androidWallets(s) {
   Object.assign(Fier, { rpc, walletRpc, activeWallet: () => s.active, setActiveWallet: (n) => { s.active = n; },
     restoreWallet: () => { if (s.full) return 'ERROR: ' + Fier.storageFull(); s.wallets['restored-20261223-101500'] = s.backup; return 'restored-20261223-101500'; },
     walletsBack: () => JSON.stringify(s.back || {}),
-    oldList: () => { const list = s.oldList || ''; s.oldList = ''; return list; }, // the app gives it out only once
-    lastError: () => { const e = s.error || ''; s.error = ''; return e; }, // this too
+    walletFiles: () => JSON.stringify(Object.keys(s.wallets).filter((name) => s.broke(name) !== 'noFile')),
+    lastError: () => { const e = s.error || ''; s.error = ''; return e; }, // the app tells it only once
     storageFull: () => s.full ? "This phone's storage is full. Make some room, then try again." : '',
-    running: () => s.runs, stop: () => { s.runs = false; },
+    running: () => s.runs, turningOff: () => !!s.turningOff,
+    stop: () => { s.turningOff = true; }, // it needs some seconds. The test says when it is off (OFF).
     start: () => {
       if (s.refuses-- > 0) throw new Error('Java exception was raised during method invocation');
       Object.assign(s, { opened: {}, runs: !s.fails, error: s.fails || s.error });
@@ -487,11 +498,20 @@ async function openAndroid(b, s, says) {
 }
 // The same on a phone where nothing is noted from before.
 async function openFresh(b, s, says) { await b.evaluate("location.protocol === 'file:' && localStorage.clear()"); await openAndroid(b, s, says); }
+const OFF = '__s.runs = __s.turningOff = false';
+// Taps "Start FierCoin", and waits until it has started.
+async function startAgain(b) {
+  await b.evaluate("$('loadBtn').click()");
+  await until(b.evaluate, "ready && getComputedStyle($('loading')).display === 'none'", 'FierCoin to start again', 5000);
+}
 const balance = (b) => b.evaluate("$('bal').textContent");
 // What somebody sees of the card about damaged wallets: its text ('' without a card), and its buttons.
 const badCard = (b) => b.evaluate("[...document.querySelectorAll('#badCard')].filter((c) => c.offsetParent).map((c) => c.querySelector('.sub').textContent).join()");
 const badButtons = (b) => b.evaluate("[...document.querySelectorAll('#badCard button')].filter((x) => x.offsetParent).map((x) => x.textContent)");
 const tapBad = (b, text) => b.evaluate(`[...document.querySelectorAll('#badCard button')].find((x) => x.offsetParent && x.textContent === '${text}').click()`);
+// What "You can send" and the list of payments say.
+const money = (b) => b.evaluate("[$('canSend').textContent, $('activity').textContent]");
+const UNKNOWN = ['…', "The app can't show the payments right now."], NOTHING_YET = 'Nothing yet. Mine some coins or ask someone to send you FIRC.';
 // Why the open wallet doesn't open, under the balance.
 const walletErr = (b) => b.evaluate("$('walletErr').offsetParent ? $('walletErr').textContent : ''");
 // Restores s.backup, and returns what the app says.
@@ -553,7 +573,7 @@ test('Android app: wallets that an older version had hidden are back, and a card
     assert.match(await card(), /No wallet was deleted.*This phone \(original\), Savings\. .*made in the meantime.*its own coins: This phone \(newer\)\. The app has opened This phone \(original\)\. To open another.*More.*Wallets\. If you restored a backup of one.*same coins, not extra ones\.$/);
     await b.shot('6-wallets-back');
     assert.match(await balance(b), /^90 ?FIRC$/);
-    assert.deepEqual(await b.evaluate('__s.opened'), { phone: true, 'phone-original': true }, 'the node opens both by itself the next time');
+    assert.deepEqual(await b.evaluate('__s.opened'), { phone: true, 'phone-original': true, Savings: true }, 'the node opens them all by itself the next time');
     assert.equal(await b.evaluate("$('fcName').textContent"), 'My wallet');
     assert.deepEqual(await walletList(b), ['phone: This phone (newer)', 'phone-original: This phone (original)', 'Savings: Savings']);
     // Nobody knows which of the two "phone" wallets has the backup, so the app asks for both. The gift stays one per wallet.
@@ -574,13 +594,18 @@ test('Android app: wallets that an older version had hidden are back, and a card
     assert.deepEqual(await walletList(b), ['phone: This phone (newer)', 'phone-original: This phone (original)', 'Savings: Savings']);
     // Damaged files can't lock the app. The first wallet's: the app says so, and works with the newer one.
     await openFresh(b, { ...s, wallets: { ...s.wallets, 'phone-original': { broken: 'page' } }, back: { phone: 'phone-original' } });
-    assert.match(await b.evaluate('__s.alert'), /Could not open that wallet/);
+    assert.match(await badCard(b), /“My wallet” \(in the list: “This phone \(original\)”\), because its file on this phone is damaged/);
+    assert.equal(await b.evaluate('__s.alert'), undefined, 'the card is enough');
     assert.match(await card(), /The app has opened This phone \(newer\)\./);
     assert.match(await balance(b), /^0 ?FIRC$/);
     // The newer one's: the first wallet opens.
     await openFresh(b, { ...s, wallets: { ...s.wallets, phone: { broken: 'page' } }, back: { phone: 'phone-original' } });
     assert.match(await card(), /The app has opened This phone \(original\)\./);
     assert.match(await balance(b), /^90 ?FIRC$/);
+    // The beginning of two files is damaged, so the node doesn't even find these wallets. The app does.
+    await openFresh(b, { ...s, wallets: { ...s.wallets, 'phone-original': { broken: 'format' }, Savings: { broken: 'format' } }, back: { phone: 'phone-original', Savings: 'Savings' } });
+    assert.match(await badCard(b), /“My wallet” \(in the list: “This phone \(original\)”\), “Savings”, because their files on this phone are damaged/);
+    assert.deepEqual(await walletList(b), ['phone: This phone (newer)', 'phone-original: This phone (original) (damaged)', 'Savings: Savings (damaged)']);
     // The restored wallet's, which was open: the app says why it doesn't open, and the others can be picked.
     const restored = 'restored-20261223-101500';
     await openFresh(b, { active: restored, wallets: { phone: s.wallets['phone-original'], [restored]: { broken: 'page' } }, back: { phone: 'phone' } });
@@ -611,22 +636,21 @@ test('Android app: wallets that an older version had hidden are back, and a card
 test("Android app: one damaged wallet doesn't lock the others, and a card says which one it is", { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
   const b = await launch(exe);
   try {
-    // The node couldn't start with this list of wallets to open, so the app put it aside.
-    const oldList = '{\n    "wallet": [\n        "phone",\n        "Savings",\n        "Shop"\n    ]\n}\n';
+    // The node couldn't start with its list of wallets to open, so the app put that aside, and no wallet is open yet.
     const s = { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 }, Savings: { broken: 'format' }, Shop: { addr: 'firc1shop', coins: 1 } } };
-    await openAndroid(b, { ...s, oldList });
+    await openAndroid(b, s);
     assert.match(await balance(b), /^90 ?FIRC$/);
     assert.deepEqual(await b.evaluate('__s.opened'), { phone: true, Shop: true }, 'the node opens the healthy ones by itself again the next time');
-    assert.match(await badCard(b), /^The app can't open “Savings”, because its file on this phone is damaged\. Nothing was deleted, and your other wallets work\. If you have a backup of “Savings”, you can restore it\. .*don't uninstall/);
+    assert.match(await badCard(b), /^The app can't open “Savings”, because its file on this phone is damaged\. Nothing was deleted, and your other wallets work\. If you have a backup of it, you can restore it\. .*don't uninstall/);
     assert.deepEqual(await badButtons(b), ['Restore a backup', 'OK']);
     await b.shot('7-damaged-wallet');
-    assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Shop: Shop', 'Savings: Savings (damaged)'], "the node doesn't list it any more, the app does");
+    assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Savings: Savings (damaged)', 'Shop: Shop']);
     await tapBad(b, 'Restore a backup');
     assert.equal(await b.evaluate("$('scr-more').classList.contains('on') && $('dSafe').open"), true);
     // Not read yet: the card is still there at the next start. The app doesn't try the damaged wallet again by itself.
-    await openAndroid(b, s);
+    await openAndroid(b, { ...s, opened: { phone: true, Shop: true } });
     assert.match(await badCard(b), /“Savings”/);
-    assert.deepEqual(await b.evaluate('__s.tried'), ['phone']);
+    assert.deepEqual(await b.evaluate('__s.tried'), []);
     await tapBad(b, 'OK');
     assert.equal(await badCard(b), '');
     // Read: the card stays away. The list still says it.
@@ -643,15 +667,13 @@ test("Android app: one damaged wallet doesn't lock the others, and a card says w
     assert.match(await balance(b), /^7 ?FIRC$/);
     assert.equal(await badCard(b), '');
     assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Savings: Savings', 'Shop: Shop']);
+    // The app was closed just after it had opened the first one: the others come now.
+    await openFresh(b, { ...s, opened: { phone: true } });
+    assert.deepEqual(await b.evaluate('__s.tried'), ['Savings', 'Shop']);
+    assert.match(await badCard(b), /“Savings”/);
     // Two of them.
-    await openFresh(b, { ...s, oldList, wallets: { ...s.wallets, Shop: { broken: 'record' } } });
+    await openFresh(b, { ...s, wallets: { ...s.wallets, Shop: { broken: 'record' } } });
     assert.match(await badCard(b), /^The app can't open “Savings”, “Shop”, because their files on this phone are damaged\. .*a backup of one of them, you can restore it/);
-    // A list that was empty or half-written, or has a wallet without a name: only the open wallet opens, as always.
-    for (const half of ['', '{ "wallet": [ "phone",', '{}', '{ "wallet": [ "" ] }']) {
-      await openFresh(b, { ...s, oldList: half });
-      assert.deepEqual(await b.evaluate('__s.tried'), ['phone']);
-      assert.equal(await badCard(b), '');
-    }
   } finally {
     b.close();
   }
@@ -661,17 +683,19 @@ test('Android app: if the open wallet is damaged, the app says so in plain words
   const b = await launch(exe);
   try {
     const phone = { addr: 'firc1phone', coins: 90 }, tried = () => b.evaluate('__s.tried');
-    for (const broken of ['format', 'noFile', 'noFolder', 'page', 'record', 'open', 'changes']) {
-      await openFresh(b, { active: 'Savings', oldList: '{ "wallet": [ "Savings", "phone" ] }', wallets: broken === 'noFolder' ? { phone } : { phone, Savings: { broken } } });
-      assert.match(await badCard(b), /^The app can't open “Savings”, because its file on this phone is damaged\. Nothing was deleted\. You can open another wallet, or make a new one\. If you have a backup of “Savings”, you can restore it\. .*don't uninstall/, broken);
+    for (const broken of ['format', 'noFile', 'noFolder', 'page', 'record', 'seed', 'open', 'changes']) {
+      await openFresh(b, { active: 'Savings', wallets: broken === 'noFolder' ? { phone } : { phone, Savings: { broken } } });
+      assert.match(await badCard(b), /^The app can't open “Savings”, because its file on this phone is damaged\. Nothing was deleted\. You can open another wallet, or make a new one\. If you have a backup of it, you can restore it\. .*don't uninstall/, broken);
       assert.deepEqual(await badButtons(b), ['Open another wallet', 'Restore a backup', 'Try again'], broken);
       assert.equal(await walletErr(b), '', "the node's own words are for experts");
       await b.evaluate('refresh(); refresh()');
-      assert.deepEqual(await tried(), ['Savings', 'phone'], 'the app tries it once, not every few seconds');
+      assert.deepEqual((await tried()).sort(), ['Savings', 'phone'], 'the app tries it once, not every few seconds');
     }
     await b.shot('8-open-wallet-damaged');
     // Nothing on the screen is about a wallet that isn't open.
     assert.deepEqual(await b.evaluate("['fcard', 'setupCard', 'recent', 'actionBar'].filter((id) => $(id).getClientRects().length)"), []);
+    assert.equal(await b.evaluate("document.querySelectorAll('[title=\"Scan a QR code to pay\"]')[0].getClientRects().length"), 0, 'nobody can pay with it');
+    assert.deepEqual(await money(b), UNKNOWN);
     // Nobody can mine into it.
     await b.evaluate("localStorage.setItem('addr:Savings', 'firc1savings'); tab('mine'); $('mineBtn').click()");
     assert.match(await b.evaluate('__s.alert'), /^The file of “Savings” on this phone is damaged/);
@@ -682,11 +706,17 @@ test('Android app: if the open wallet is damaged, the app says so in plain words
     await b.evaluate("switchWallet('phone'); tab('home')");
     assert.match(await balance(b), /^90 ?FIRC$/);
     assert.match(await badCard(b), /“Savings”.*your other wallets work/);
+    assert.deepEqual(await money(b), ['90', NOTHING_YET]);
+    // The wallet is open, but the node doesn't answer just now. "Nothing yet" would look as if the payments were gone.
+    await b.evaluate("window.__rpc = Fier.walletRpc; Fier.walletRpc = (m, a) => m === 'listtransactions' ? JSON.stringify({ error: { message: 'Node is not reachable (SocketTimeoutException)' } }) : __rpc(m, a); refresh()");
+    assert.deepEqual(await money(b), UNKNOWN);
+    await b.evaluate('Fier.walletRpc = __rpc; refresh()');
+    assert.deepEqual(await money(b), ['90', NOTHING_YET]);
     assert.deepEqual(await b.evaluate("['fcard', 'setupCard', 'recent', 'actionBar'].filter((id) => $(id).getClientRects().length)"), ['fcard', 'setupCard', 'recent', 'actionBar']);
     // The next start with the damaged one: the app doesn't try it by itself. The button does.
     await b.evaluate("__s.active = 'Savings'");
     await openAndroid(b, { active: 'Savings', wallets: { phone, Savings: { broken: 'page' } } });
-    assert.deepEqual(await tried(), []);
+    assert.deepEqual(await tried(), ['phone']);
     await tapBad(b, 'Try again');
     assert.match(await b.evaluate('__s.alert'), /^Could not open that wallet\. The file of “Savings” on this phone is damaged/);
     assert.match(await badCard(b), /“Savings”/);
@@ -708,6 +738,27 @@ test('Android app: if the open wallet is damaged, the app says so in plain words
   }
 });
 
+test('Android app: nobody is asked to pay into a wallet that turns out to be damaged', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    // A shop waits for 2.5 FIRC, or shows its pay-me card. The node stops, and at its next start the wallet's file is damaged.
+    for (const shows of ["$('rcInput').value = '2.5'; chargeInput()", 'openPayCard()']) {
+      await openFresh(b, { active: 'Savings', wallets: { phone: { addr: 'firc1phone', coins: 90 }, Savings: { addr: 'firc1savings', coins: 7, mined: 150 } } });
+      const sees = (id) => b.evaluate(`$('${id}').getClientRects().length > 0`);
+      assert.equal(await sees('balSub'), true);
+      await b.evaluate(`openReceive(); ${shows}`);
+      assert.equal(await sees(shows === 'openPayCard()' ? 'paycard' : 'scr-receive'), true);
+      await b.evaluate(`__s.runs = false; __s.wallets.Savings = { broken: 'page' }; refresh()`);
+      await startAgain(b);
+      assert.match(await badCard(b), /“Savings”/, 'the first thing somebody sees now');
+      for (const id of ['paycard', 'scr-receive', 'fcard', 'balSub']) assert.equal(await sees(id), false, id);
+      assert.doesNotMatch(await b.evaluate('document.body.innerText'), /firc1|Waiting for|from mining/);
+    }
+  } finally {
+    b.close();
+  }
+});
+
 test("Android app: a new phone gets its first wallet, but never a new, empty one in the place of a damaged one", { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
   const b = await launch(exe);
   try {
@@ -722,9 +773,9 @@ test("Android app: a new phone gets its first wallet, but never a new, empty one
     for (const broken of ['noFile', 'noFolder', 'format', 'page', 'record']) {
       await openFresh(b, { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 } } });
       const damaged = broken === 'noFolder' ? {} : { phone: { broken } };
-      await openAndroid(b, { active: 'phone', oldList: '{ "wallet": [ "phone" ] }', wallets: damaged });
+      await openAndroid(b, { active: 'phone', wallets: damaged });
       assert.deepEqual(await wallets(), damaged, broken);
-      assert.match(await badCard(b), /^The app can't open “This phone \(original\)”, because its file on this phone is damaged\./, broken);
+      assert.match(await badCard(b), /^The app can't open “My wallet” \(in the list: “This phone \(original\)”\), because its file on this phone is damaged\./, broken);
     }
     // Its damaged file is there, but the app has no notes: the node doesn't let the app make a new one over it.
     await openFresh(b, { active: 'phone', wallets: { phone: { broken: 'format' } } });
@@ -741,13 +792,13 @@ test("Android app: a wallet that crashes the node can't lock the app", { skip: !
   const b = await launch(exe);
   try {
     const wallets = { phone: { addr: 'firc1phone', coins: 90 }, Savings: { broken: 'crash' }, Shop: { addr: 'firc1shop', coins: 1 } };
-    for (const [active, oldList] of [['Savings', ''], ['phone', '{ "wallet": [ "Savings", "phone", "Shop" ] }']]) {
-      await openFresh(b, { active, wallets, oldList }, 'FierCoin is off');
-      await b.evaluate("$('loadBtn').click()");
-      await until(b.evaluate, "ready && getComputedStyle($('loading')).display === 'none'", 'the app to start again');
+    for (const active of ['Savings', 'phone']) {
+      await openFresh(b, { active, wallets }, 'FierCoin is off');
+      await startAgain(b);
       assert.deepEqual((await b.evaluate('__s.tried')).filter((name) => name === 'Savings'), ['Savings'], 'not a second time');
       assert.match(await badCard(b), /“Savings”, because its file on this phone is damaged/);
       await b.evaluate("switchWallet('phone')");
+      assert.deepEqual(await b.evaluate('__s.opened'), { phone: true, Shop: true }, 'the others open');
       assert.match(await balance(b), /^90 ?FIRC$/);
       assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Savings: Savings (damaged)', 'Shop: Shop'], 'only that one is damaged');
     }
@@ -756,6 +807,16 @@ test("Android app: a wallet that crashes the node can't lock the app", { skip: !
     assert.match(await balance(b), /^7 ?FIRC$/);
     assert.equal(await badCard(b), '');
     assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Savings: Savings', 'Shop: Shop']);
+    // A backup that crashes the node: twice at most.
+    await openFresh(b, { active: 'phone', wallets: { phone: wallets.phone }, backup: { broken: 'crash' } });
+    assert.match(await restoreAndroid(b), /^Could not open the backup, because FierCoin stopped/);
+    for (const again of [1, 2]) {
+      await b.evaluate('refresh()');
+      await until(b.evaluate, "$('loadText').textContent.includes('FierCoin is off')", 'the start screen');
+      await b.evaluate("$('loadBtn').click()");
+    }
+    await until(b.evaluate, "ready && Fier.running()", 'the app to start again');
+    assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'restored-20261223-101500: Restored backup 20261223-101500 (damaged)']);
   } finally {
     b.close();
   }
@@ -767,7 +828,7 @@ test("Android app: if the phone's storage is full, no healthy wallet or backup i
     const Savings = { addr: 'firc1savings', coins: 7 }, wallets = { phone: { addr: 'firc1phone', coins: 90 }, Savings }, full = "This phone's storage is full. Make some room, then try again.";
     for (const says of ['record', 'changes']) { // the node of 0.21.4.4 says both about healthy wallets then
       await openFresh(b, { active: 'phone', wallets, backup: Savings });
-      await b.evaluate(`__s.full = '${says}'; switchWallet('Savings')`);
+      await b.evaluate(`__s.full = '${says}'; delete __s.opened.Savings; switchWallet('Savings')`);
       assert.equal(await b.evaluate('__s.alert'), 'Could not open that wallet. ' + full);
       assert.equal(await restoreAndroid(b), full);
       await b.evaluate("$('newWalletName').value = 'Shop'; createNewWallet()");
@@ -781,9 +842,31 @@ test("Android app: if the phone's storage is full, no healthy wallet or backup i
       await openFresh(b, { active: 'phone', wallets, full: says });
       assert.equal(await badCard(b), '');
       assert.equal(await walletErr(b), `Opening your wallet… (${full})`);
+      assert.deepEqual(await money(b), UNKNOWN);
       await b.evaluate("__s.full = ''; refresh(); refresh()");
       assert.match(await balance(b), /^90 ?FIRC$/);
+      assert.deepEqual(await money(b), ['90', NOTHING_YET]);
     }
+  } finally {
+    b.close();
+  }
+});
+
+test('Android app: turned on again while it is still turning off, FierCoin starts as soon as it is off', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    const s = { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 } } };
+    await openAndroid(b, s);
+    await b.evaluate("stopNode(); $('loadBtn').click()"); // the button is there at once
+    assert.match(await b.evaluate("$('loadText').textContent"), /^Getting FierCoin ready/);
+    await b.evaluate(OFF);
+    await until(b.evaluate, 'ready', 'FierCoin to start again', 5000);
+    assert.match(await balance(b), /^90 ?FIRC$/);
+    // Somebody closes the app in that time, and opens it again.
+    await openAndroid(b, { ...s, turningOff: true }, 'Getting FierCoin ready');
+    await b.evaluate(OFF);
+    await until(b.evaluate, 'ready', 'FierCoin to start', 5000);
+    assert.match(await balance(b), /^90 ?FIRC$/);
   } finally {
     b.close();
   }
@@ -795,8 +878,8 @@ test("Android app: if the node can't start, the start screen says why", { skip: 
     const s = { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 } }, runs: false };
     await openAndroid(b, { ...s, fails: 'Disk space is too low!' }, 'FierCoin could not start');
     assert.equal(await b.evaluate("$('loadText').innerText"), 'FierCoin could not start:\nDisk space is too low!');
-    await b.evaluate("__s.fails = ''; $('loadBtn').click()");
-    await until(b.evaluate, "ready", 'the app to start');
+    await b.evaluate("__s.fails = ''");
+    await startAgain(b);
     assert.match(await balance(b), /^90 ?FIRC$/);
     // It couldn't start some time ago, when nobody was looking. This time it can.
     await openAndroid(b, { ...s, error: 'Disk space is too low!' });
@@ -821,10 +904,20 @@ test('Android app: a backup of the damaged wallet brings it back', { skip: !exe 
     // The backup is damaged too.
     await openAndroid(b, { ...s, backup: { broken: 'record' } });
     assert.equal(await restoreAndroid(b), 'Could not open the backup: that file is damaged.');
+    assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'Savings: Savings (damaged)', 'restored-20261223-101500: Restored backup 20261223-101500 (damaged)']);
     await openFresh(b, { active: 'phone', wallets: { phone }, backup: { broken: 'page' } });
     assert.equal(await restoreAndroid(b), 'Could not open the backup: that file is damaged.');
     await b.evaluate("tab('home')");
     assert.equal(await badCard(b), '', 'that is no wallet of this phone');
+    // Android has stopped the node while somebody was looking for the file. That says nothing about the file.
+    await openFresh(b, { active: 'phone', wallets: { phone }, backup: Savings });
+    await b.evaluate(OFF);
+    assert.equal(await restoreAndroid(b), 'Could not open the backup, because FierCoin stopped. Start it again, then open “Restored backup 20261223-101500” under Wallets.');
+    await b.evaluate('refresh()');
+    await startAgain(b);
+    assert.deepEqual(await walletList(b), ['phone: This phone (original)', 'restored-20261223-101500: Restored backup 20261223-101500']);
+    await b.evaluate("switchWallet('restored-20261223-101500')");
+    assert.match(await balance(b), /^7 ?FIRC$/);
   } finally {
     b.close();
   }

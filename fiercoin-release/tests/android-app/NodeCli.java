@@ -20,6 +20,7 @@ public final class NodeCli {
         File data = WalletFoldersCli.data(a[0]), off = new File(data.getParentFile(), "off");
         WalletFolders.bringBack(data);
         NodeProcess node = new NodeProcess(new ProcessBuilder(all.subList(cli.size() + 2, a.length)), data);
+        if (off.exists()) node.stopping();
         new Thread(() -> {
             String problem = node.run();
             System.out.println(problem == null ? "ended" : "failed: " + problem);
@@ -31,10 +32,11 @@ public final class NodeCli {
                 System.out.println("turned off");
                 ask(cli, "stop");
                 node.waitForEnd();
-            } else if (ask(cli, "getblockcount")) {
-                node.answered();
-                if (!answered) System.out.println("answers");
-                answered = true;
+            } else {
+                boolean good = ask(cli, "getblockcount");
+                node.replied(good ? 200 : 500); // while the node starts, it replies with an error
+                if (good && !answered) System.out.println("answers");
+                answered |= good;
             }
         }
     }

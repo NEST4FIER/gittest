@@ -8,7 +8,9 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -45,8 +47,7 @@ final class WalletFolders {
         if (!isWallet(backup)) throw new IOException("That file is not a FierCoin wallet backup.");
         if (!storageFull(data).isEmpty()) throw new IOException(storageFull(data));
         String name = "restored-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-        File wallets = new File(data, "wallets");
-        File folder = new File(wallets.isDirectory() ? wallets : data, name);
+        File folder = new File(home(data), name);
         if (!folder.mkdir()) throw new IOException("Could not make a folder for the restored wallet.");
         try (FileOutputStream out = new FileOutputStream(new File(folder, "wallet.dat"))) {
             out.write(backup);
@@ -74,7 +75,7 @@ final class WalletFolders {
              FileLock lock = file.getChannel().tryLock()) {
             if (lock == null) return;
             for (File folder : wallets.isDirectory() ? folders : new File[0]) {
-                if (!isWallet(new File(folder, "wallet.dat"))) continue;
+                if (!new File(folder, "wallet.dat").isFile()) continue; // a damaged one comes back too, so the app can say so
                 String name = folder.getName(), free = name;
                 boolean shared = NODE_FOLDERS.contains(name);
                 for (int n = 1; new File(wallets, shared ? free + "/wallet.dat" : free).exists() || n > 1 && new File(data, free).exists(); n++) {
@@ -125,34 +126,28 @@ final class WalletFolders {
         }
     }
 
-    /** If the page hasn't read an earlier list yet, that one stays: since then the app has opened no wallets. */
+    /** Nothing reads the old list any more. It stays only in case an expert wants to see what was on it. */
     private static boolean putAside(File data) {
-        File list = new File(data, LIST), oldList = new File(data, OLD_LIST);
-        return oldList.exists() ? list.delete() : list.renameTo(oldList);
+        return new File(data, LIST).renameTo(new File(data, OLD_LIST));
     }
 
-    /**
-     * The list that was put aside, as the node had written it, or "" if there is none. The page gets it only once: a
-     * damaged wallet on it can even crash the node, and that must not happen again at every start.
-     */
-    static String oldList(File data) {
-        File list = new File(data, OLD_LIST);
-        try {
-            String wallets = new String(Files.readAllBytes(list.toPath()));
-            return list.delete() ? wallets : "";
-        } catch (IOException e) {
-            return "";
+    /** Every wallet on this phone. (The node's own list of them leaves out one whose file is damaged at its beginning.) */
+    static List<String> names(File data) {
+        List<String> names = new ArrayList<>();
+        String[] folders = home(data).list();
+        for (String name : folders == null ? new String[0] : folders) {
+            if (new File(home(data), name + "/wallet.dat").isFile()) names.add(name);
         }
+        Collections.sort(names);
+        return names;
     }
 
     /** The wallets that bringBack() has moved on this phone, now or earlier: the old name and the new name of each. */
     static Map<String, String> cameBack(File data) {
         Map<String, String> back = new TreeMap<>();
-        File[] folders = new File(data, "wallets").listFiles();
-        for (File folder : folders == null ? new File[0] : folders) {
-            if (!new File(folder, "wallet.dat").exists()) continue;
+        for (String name : names(data)) {
             try {
-                back.put(new String(Files.readAllBytes(new File(folder, OLD_NAME).toPath())), folder.getName());
+                back.put(new String(Files.readAllBytes(new File(home(data), name + "/" + OLD_NAME).toPath())), name);
             } catch (IOException e) {
                 // This one was never hidden.
             }
@@ -160,14 +155,10 @@ final class WalletFolders {
         return back;
     }
 
-    private static boolean isWallet(File file) {
-        byte[] start = new byte[16];
-        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
-            in.readFully(start);
-            return isWallet(start);
-        } catch (IOException e) {
-            return false; // no such file, or too short
-        }
+    /** The folder where the node looks for wallets. */
+    private static File home(File data) {
+        File wallets = new File(data, "wallets");
+        return wallets.isDirectory() ? wallets : data;
     }
 
     /** A wallet is a Berkeley DB file: it has the number 0x00053162 at offset 12, in either byte order. */

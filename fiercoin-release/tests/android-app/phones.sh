@@ -16,8 +16,9 @@ on()  { start_phone "$T/app" "$TOP" "${OPTIONS[@]}"; wait_rpc up
 off() { stop_node "$DATA/debug.log" c; }
 # cut_off: the node dies on the spot, as when Android updates the app while it runs.
 cut_off() { kill -9 "${PHONE_PIDS[-1]}"; wait "${PHONE_PIDS[-1]}" 2>/dev/null; }
-# folders restore <backup> | folders back | folders old: what the app does. "back" prints the wallets that came back,
-# {old name=new name}, and "old" the list of wallets to open that was put aside.
+# folders restore <backup> | folders back | folders names | folders aside: what the app does. "back" prints the wallets
+# that came back, {old name=new name}, and "names" all wallets on this phone, [name, name]. "aside" puts the list of wallets
+# to open aside, if it may.
 folders() { java -cp "$T/java" org.fiercoin.wallet.WalletFoldersCli "$1" "$DATA" "${@:2}" 2>>"$T/java.txt"; }
 new_wallet() { c createwallet "$1" false false "" false false true >/dev/null; }   # as the app makes one
 pick() { local n; for n in "$@"; do c loadwallet "$n" true >/dev/null 2>&1; done; }     # as the app does when somebody picks one
