@@ -6,12 +6,12 @@ import java.nio.file.Files;
 
 /** Runs the app's own WalletFolders.java on a computer, for restore.sh and damaged.sh. */
 public final class WalletFoldersCli {
-    /** The app's data folder. With a file "full" next to it, it says that the phone has almost no free storage. */
+    /** The app's data folder. The phone has just enough free storage, or 1 byte too little if there is a file "full" next to it. */
     static File data(String path) {
         return new File(path) {
             @Override
             public long getUsableSpace() {
-                return new File(getParentFile(), "full").exists() ? (50 << 20) - 1 : super.getUsableSpace();
+                return (50 << 20) - (new File(getParentFile(), "full").exists() ? 1 : 0);
             }
         };
     }

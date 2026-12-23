@@ -6,12 +6,13 @@
 # The node has a list of wallets that it opens at its start. If the file of one of them is damaged, the node stops, at
 # every start, so nobody could open the other wallets either. The app now starts it a second time without that list, and
 # its page then opens the wallets one by one. This runs the app's node the way it runs on a phone, with the app's own code for
-# its start (NodeProcess.java and WalletFolders.java), on a private test network, on five phones:
+# its start (NodeProcess.java and WalletFolders.java), on a private test network, on six phones:
 #   1. "Savings" is damaged in the middle.
 #   2. The beginning of the first wallet, "phone", is damaged, so the node doesn't even recognize the file as a wallet.
 #   3. Only one key in "Savings" is damaged. The node finds that much later, when it opens the wallet.
 #   4. The node can't start for another reason. Two tries are enough, and the app says why. With a full storage it doesn't even try.
 #   5. The node crashes at its start, so there is a second try. It stops later, or somebody turns it off: no second try.
+#   6. The file of "Savings" is gone, and then its folder too.
 # (What the page shows is tested in ../../mesh-gateway/wallet-browser.test.js.)
 NEW=$(realpath "${1:?usage: damaged.sh NEW.apk}") || exit 2
 cd "$(dirname "$0")" && . ./env.sh && . ./phones.sh
@@ -62,7 +63,7 @@ unzip -p "$NEW" classes.dex | grep -aq NodeProcess || echo "NOTE  this app file 
 
 first_phone 29874
 on; w Savings backupwallet "$T/savings.dat"; off
-for p in middle start key other stops; do cp -a "$T/first" "$T/$p"; done
+for p in middle start key other stops gone; do cp -a "$T/first" "$T/$p"; done
 
 phone1() {
   echo; echo "== 1. 'Savings' is damaged in the middle =="
@@ -189,5 +190,21 @@ phone5() {
   is "turned off even before that: the node isn't started at all" "$(starts)" 0
 }
 
-together 5
+phone6() {
+  echo; echo "== 6. The file of 'Savings' is gone =="
+  use gone 29879
+  rm "$DATA/Savings/wallet.dat"   # for example, the phone has repaired its storage after a power cut
+  is "the problem is there: the node doesn't start" "$(alone)" "Failed to load database path 'Savings'. Data is not in recognized format."
+  app_on
+  is "with the app's code it runs" "$(app_says)" answers
+  pick phone
+  is "it says why 'Savings' doesn't open, in words that the page knows" "$(c loadwallet Savings true 2>&1 | grep -o 'Data is not in recognized format')" "Data is not in recognized format"
+  rm -r "$DATA/Savings"
+  is "without its folder too" "$(c loadwallet Savings true 2>&1 | grep -o 'Path does not exist')" "Path does not exist"
+  is "the healthy wallet is open" "$(names listwallets)" phone
+  whole phone "$PHONE_COINS" "$PHONE_ADDR"
+  app_off
+}
+
+together 6
 finish damaged

@@ -228,7 +228,7 @@
     <h2 id="badTitle"></h2>
     <div class="sub soft balance2" id="badText"></div>
     <button id="badOther" onclick="openMore('dWallets')">Open another wallet</button>
-    <button class="alt" onclick="openMore('dSafe'); $('restoreFile').click()">Restore a backup</button>
+    <button class="alt" onclick="$('restoreFile').click(); openMore('dSafe')">Restore a backup</button>
     <button id="badRetry" class="alt" onclick="switchWallet(W())">Try again</button>
     <button id="badOk" onclick="damagedRead()">OK</button>
   </div>
@@ -524,20 +524,26 @@ function loading(text, showButton) {
   $('loadSpin').classList.toggle('hidden', !!showButton);
   $('loadBtn').classList.toggle('hidden', !showButton);
 }
+let left = 0; // when the app has left the screen, or 0 while it is on it
+document.addEventListener('visibilitychange', () => { left = document.hidden ? Date.now() : 0; });
 function startNode() {
   loading('Getting FierCoin ready&hellip;<br>The first time can take about a minute.', false);
-  if (Fier.turningOff()) { setTimeout(startNode, 1000); return; } // it can start again when it is off
+  // It can start again when it is off. Android 12 and newer let the app start it for 5 more seconds after it has left the
+  // screen, and close the app if it tries that later. So then it waits until the app is on the screen again.
+  if (Fier.turningOff() || left && Date.now() - left > 3000) { setTimeout(startNode, 1000); return; }
   Fier.lastError(); // why an earlier start failed doesn't matter any more
   try { if (!Fier.running()) Fier.start(); }
   catch (e) { setTimeout(startNode, 1000); return; } // the phone is locked, and newer Android versions don't start a node then
   startedAt = Date.now();
   waitForNode(0);
 }
-function waitForNode(tries) {
+function waitForNode(tries, up) { // up: it has answered
   const err = Fier.lastError();
   if (err) { loading('FierCoin could not start:<br>' + esc(err), true); return; }
+  if (up && !Fier.running()) { loading('FierCoin is off.', true); return; } // it has stopped again: a damaged wallet can do that
   try {
     call('getblockchaininfo');
+    up = true;
     wasHidden = JSON.parse(Fier.walletsBack());
     openAll();
     try { ensureWallet(); } catch (e) { renderWalletPicker(); } // for example a damaged file: refresh() says so, and another wallet can be picked
@@ -548,7 +554,7 @@ function waitForNode(tries) {
     if (!polling) polling = setInterval(refresh, 4000);
   } catch (e) {
     if (tries > 120) { loading('FierCoin is taking too long to start.<br>' + esc(e.message || e), true); return; }
-    setTimeout(() => waitForNode(tries + 1), 1000);
+    setTimeout(() => waitForNode(tries + 1, up), 1000);
   }
 }
 function stopNode() {
@@ -577,7 +583,12 @@ function ensureWallet(again) {
   setAddr(a);
 }
 function isMine(a) { try { return !!a && call('getaddressinfo', [a], true).ismine === true; } catch (e) { return false; } }
-function walletNames() { return [...new Set([...JSON.parse(Fier.walletFiles()), W(), ...damaged.keys()])]; } // some have lost their file
+// Every wallet on this phone. The app has a note of each one that was ever open, so one that has lost its file, or even its
+// folder, doesn't vanish from the list without a word.
+function walletNames() {
+  const noted = Object.keys(localStorage).filter(k => k.startsWith('addr:')).map(k => k.slice(5));
+  return [...new Set([...JSON.parse(Fier.walletFiles()), W(), ...noted, ...damaged.keys()])];
+}
 // Opens a wallet. From the next start on, the node opens it by itself.
 function openWallet(name) {
   try {
@@ -622,10 +633,10 @@ function openAll() {
   const open = call('listwallets');
   for (const name of open) damaged.delete(name); // the node has opened these, so they are fine
   saveDamaged();
-  for (const name of JSON.parse(Fier.walletFiles())) {
+  for (const name of walletNames()) {
     if (open.includes(name) || damaged.has(name)) continue;
-    try { call('listwallets'); } catch (e) { return; } // the one before crashed the node, so this one is not to blame
     try { openWallet(name); } catch (e) {}
+    call('listwallets'); // if this one has crashed the node, that ends it here: the next one is not to blame
   }
 }
 // A card on the Balance screen says which wallets are damaged, until the user has read it. If the open wallet is one of
@@ -640,7 +651,8 @@ function showDamaged() {
   const one = names.length === 1, which = names.map(walletLabel).map(l => l === FIRST ? '“My wallet” (in the list: “' + l + '”)' : '“' + l + '”').join(', ');
   $('badTitle').textContent = one ? 'A wallet is damaged' : 'Some wallets are damaged';
   $('badText').textContent = 'The app can\'t open ' + which + ', because ' + (one ? 'its file' : 'their files') + ' on this phone ' + (one ? 'is' : 'are') + ' damaged. '
-    + (shut ? 'Nothing was deleted. You can open another wallet, or make a new one. ' : 'Nothing was deleted, and your other wallets work. ')
+    + (shut ? 'Nothing was deleted. You can open another wallet, or make a new one. '
+      : names.length === damaged.size ? 'Nothing was deleted, and your other wallets work. ' : 'Nothing was deleted. ')
     + 'If you have a backup of ' + (one ? 'it' : 'one of them') + ', you can restore it. '
     + 'Please don\'t uninstall the app: that would delete the damaged ' + (one ? 'file' : 'files') + ' too, and maybe an expert can still repair ' + (one ? 'it' : 'them') + '.';
   for (const id of ['badOther', 'badRetry']) $(id).classList.toggle('hidden', !shut);
@@ -1057,6 +1069,7 @@ function meshNew() {
   for (const id of ['meshMsg', 'meshCopied', 'meshDone']) $(id).style.display = 'none';
 }
 function meshMake() {
+  if (damaged.has(W())) return show('meshMsg', damagedError(W()).message, false);
   const to = $('meshTo').value.trim(), sats = toSats($('meshAmt').value);
   if (!to) return show('meshMsg', 'Scan their QR code or type their address first.', false);
   let valid = false;
@@ -1153,6 +1166,7 @@ function addNode() {
 // ---------- safety ----------
 function encryptWallet(fromSetup) {
   const msg = fromSetup ? 'setupMsg' : 'safeMsg';
+  if (damaged.has(W())) return show(msg, damagedError(W()).message, false);
   const info = call('getwalletinfo', [], true);
   if (info.unlocked_until !== undefined) { show(msg, 'Your wallet already has a password.'); return; }
   const p1 = prompt('Choose a wallet password.\nWRITE IT DOWN: if you forget it, your coins are lost.');
@@ -1163,7 +1177,7 @@ function encryptWallet(fromSetup) {
   catch (e) { show(msg, e.message, false); }
 }
 function backup(fromSetup) {
-  const r = Fier.backup();
+  const r = damaged.has(W()) ? damagedError(W()).message : Fier.backup();
   if (r.indexOf('Saved') === 0) localStorage.setItem('backedUp:' + W(), '1');
   show(fromSetup ? 'setupMsg' : 'safeMsg', r, r.indexOf('Saved') === 0);
   refresh();

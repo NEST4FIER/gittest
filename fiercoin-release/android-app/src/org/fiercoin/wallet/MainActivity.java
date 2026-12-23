@@ -79,6 +79,20 @@ public class MainActivity extends Activity {
         moveTaskToBack(true); // keep the node running when leaving the app
     }
 
+    // With these two, the page knows whether the app is on the screen (document.hidden). Without them it doesn't notice
+    // that the screen is off: Android stops the app then, but its window still counts as visible.
+    @Override
+    protected void onStart() {
+        super.onStart();
+        web.onResume();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        web.onPause();
+    }
+
     @Override
     protected void onDestroy() {
         web.destroy(); // or this page would go on working next to the one of a new screen
