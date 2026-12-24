@@ -24,6 +24,13 @@ public final class WalletFoldersCli {
             } catch (IOException e) {
                 System.out.println("ERROR: " + e.getMessage());
             }
+        } else if (a[0].equals("save")) {
+            try {
+                WalletFolders.save(new File(a[2]), new File(a[3]));
+                System.out.println("saved");
+            } catch (IOException e) {
+                System.out.println("ERROR: " + e.getMessage());
+            }
         } else if (a[0].equals("names")) {
             System.out.println(WalletFolders.names(data));
         } else if (a[0].equals("aside")) {

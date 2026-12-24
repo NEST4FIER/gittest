@@ -4,6 +4,8 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
+import android.provider.DocumentsContract;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -63,6 +65,9 @@ public final class ChromeClient extends WebChromeClient {
         boolean image = false;
         for (String t : params.getAcceptTypes()) if (t != null && t.startsWith("image")) image = true;
         pick.setType(image ? "image/*" : "*/*");
+        if (!image && Build.VERSION.SDK_INT < 29) { // or it opens "Recent", and there Android 8 and 9 never show files from Downloads
+            pick.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload"));
+        }
         try {
             activity.startActivityForResult(Intent.createChooser(pick, image ? "Pick a picture of the QR code" : "Pick your wallet backup file"), REQ_PICK_IMAGE);
         } catch (Exception e) {

@@ -17,7 +17,6 @@ cd "$A"
 javac -source 8 -target 8 -bootclasspath "$JAR" -Xlint:-options -d "$O/classes" $(find src "$O/gen" -name '*.java')
 "$BT/d8" --lib "$JAR" --min-api 26 --release --output "$O/dex" $(find "$O/classes" -name '*.class')
 cp "$NODE_BIN" "$O/lib/arm64-v8a/libfiercoind.so"
-cp "${LIBCXX:-${ANDROID_NDK:-/home/user/android/android-ndk-r26d}/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so}" "$O/lib/arm64-v8a/"
 (cd "$O/dex" && zip -q "$O/unsigned.apk" classes.dex)
 (cd "$O" && zip -q -r -D unsigned.apk lib)   # -D: no folder entries, like the published app
 "$BT/zipalign" -p -f 4 "$O/unsigned.apk" "$O/aligned.apk"
