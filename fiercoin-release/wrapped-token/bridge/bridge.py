@@ -65,8 +65,9 @@ Configuration (environment variables, or KEY=VALUE lines in a file given with --
   POLL_INTERVAL           seconds between polls (default 30)
   STATE_FILE              bridge state (default bridge-state.json next to this file)
   PENDING_FILE            txid -> EVM address map (default wrap-pending.json next to this file)
-  MAX_LOG_RANGE           most BSC blocks per eth_getLogs call (default 2000; use 100
-                          with Base's public servers, which refuse bigger reads)
+  MAX_LOG_RANGE           most BSC blocks per eth_getLogs call (default 2000; on Base
+                          use 10000 with Infura, or 100 with mainnet.base.org, which
+                          refuses bigger reads)
   UNWRAP_CONFIRMATIONS    BSC blocks behind the head treated as final when the RPC
                           has no "finalized" tag (default 15)
   MIN_UNWRAP_SATS         smallest burn listed for payout (default 10000000 = 0.1 FIRC)
