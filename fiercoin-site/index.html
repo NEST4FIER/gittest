@@ -64,27 +64,31 @@
       <article class="device fg-card fg-card--hover">
         <svg class="device__icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="13.5" y="4.5" width="21" height="39" rx="3.5"/><path d="M21 8.5h6"/><circle cx="24" cy="38.5" r="1.3"/></svg>
         <h3>Android app</h3>
-        <p class="device__meta fg-label">5.6 MB &middot; Android 8+</p>
+        <p class="device__meta fg-label">5.5 MB &middot; Android 8+, 64-bit</p>
         <p class="device__what">Wallet + miner + explorer</p>
         <a class="fg-btn fg-btn--block" href="download/FierCoin-Android.apk" download><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 2v8M4.6 7 8 10.4 11.4 7M3 13.5h10"/></svg>Download</a>
         <details class="fold">
           <summary>Start mining on your phone</summary>
           <ol>
             <li>Tap <b>Download</b> above and open the download. (If your browser says the file might be harmful, tap <b>Download anyway</b>.)</li>
-            <li>If Android asks, allow installs from this source, then tap <b>Install</b>. (It isn't from the Play Store, so you may see a warning. Tap <b>More details &rarr; Install anyway</b>.)</li>
+            <li>If Android asks, allow installs from this source, then tap <b>Install</b>. (It isn't from the Play Store, so you may see a warning: tap <b>Continue</b>, or <b>More details &rarr; Install anyway</b>. If Android wants to scan the app first, tap <b>Scan app</b> and wait for the result.)</li>
             <li>Open <b>FierCoin</b>. It starts by itself.</li>
             <li>Go to the <b>Mining</b> tab and tap the big button. That's it.</li>
             <li>On the <b>Balance</b> tab, follow the 2 safety steps: set a password and make a backup.</li>
           </ol>
         </details>
-        <details class="fold">
+        <details class="fold" id="update-android">
           <summary>Update the Android app</summary>
+          <p class="device__note"><b>Never uninstall the old app or clear its data: that deletes your wallet.</b> The new one goes over it. If the old app doesn't start any more, begin with step 5.</p>
           <ol>
-            <li>Back up first: in the app, tap <b>More &rarr; Keep your coins safe &rarr; Back up wallet</b>. Copy the file it names to a computer or a USB stick. (More than one wallet? Back up each one.)</li>
-            <li>Tap <b>Download</b> above, open the new download and tap <b>Update</b> (older phones say <b>Install</b>). Your wallet and coins stay as they are.</li>
-            <li>Open <b>FierCoin</b> again. If you were mining, tap <b>Start mining</b> again.</li>
+            <li>Back up first: in the app, tap <b>More &rarr; Keep your coins safe &rarr; Back up wallet</b>. Copy the file it names to a computer or a USB stick. (On Android 8 and 9, versions before 0.21.4.4-3 save it in the folder Android/<wbr>data/<wbr>org.fiercoin.wallet/<wbr>files, not in Downloads. If your computer doesn't show it, restart the phone.)</li>
+            <li>Check the file's size: about 2 MB (2,000 KB) or more, or about 1 MB (1,000 KB) if the wallet has a password. Is it smaller, or empty? Then the phone was full: make some room, wait a minute and back up again.</li>
+            <li>More than one wallet? The app backs up only the open one. Choose each one under <b>More &rarr; Wallets</b> and back it up too, a minute apart. Then choose your usual one again.</li>
+            <li>In the app, tap <b>More &rarr; Settings &rarr; Turn FierCoin off</b>, then <b>OK</b>. Wait half a minute.</li>
+            <li>Come back to this page on your phone, tap <b>Download</b> above (if asked, <b>Download again</b>) and open the newest file. Tap <b>Update</b> (older phones say <b>Install</b>). If your browser or Android asks something else, see steps 1 and 2 of <b>Start mining on your phone</b> above.</li>
+            <li>Open <b>FierCoin</b> again. Your wallet and coins are still there. The balance can look lower for a few minutes, even 0, until the app has caught up. Then make a new backup of each wallet. If you were mining, tap <b>Start mining</b> again.</li>
           </ol>
-          <p class="device__note">Never uninstall the old app: that deletes your wallet. If the phone refuses the update, leave the old app as it is and ask for help.</p>
+          <p class="device__note">Does the phone refuse the update? Leave the old app as it is and ask for help.</p>
         </details>
       </article>
       <article class="device fg-card fg-card--hover">
@@ -255,6 +259,12 @@
   }
   load();
   setInterval(function () { if (!document.hidden) load(); }, 60000);
+})();
+/* A link to a fold-out, like #update-android, also opens it. */
+(function () {
+  function unfold() { var box = document.getElementById(location.hash.slice(1)); if (box && box.open === false) box.open = true; }
+  unfold();
+  window.addEventListener('hashchange', unfold);
 })();
 </script>
 </body>
