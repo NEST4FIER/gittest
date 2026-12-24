@@ -160,7 +160,7 @@ UPDATING THE ANDROID APP
 ------------------------
 When a new version comes out, install it over the old one. Never uninstall the old app or clear
 its data: that deletes your wallet. After the update, your wallet, coins and settings are still
-there.
+there. If the old app doesn't start any more, begin with step 5.
 1. Back up first: More > "Keep your coins safe" > "Back up wallet". Copy the file it names to a
    computer or a USB stick. (On Android 8 and 9, versions before 0.21.4.4-3 save it in the
    folder Android/data/org.fiercoin.wallet/files, not in Downloads. If your computer doesn't
