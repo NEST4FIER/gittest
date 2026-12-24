@@ -23,7 +23,7 @@ Everything is free on the FierCoin website:  https://nest4fier.github.io/gittest
 - Windows PC (Windows 10 or 11): download "FierCoin-Setup-Windows.exe".
   A wallet with a built-in miner. Follow Steps 1 to 5 below.
   (On Windows 10, turn on "Extended Security Updates" in Windows Update to keep it safe.)
-- Android phone (Android 8 or newer): download "FierCoin-Android.apk".
+- Android phone (Android 8 or newer, 64-bit): download "FierCoin-Android.apk".
   A wallet with a one-tap miner. See "ON AN ANDROID PHONE" below.
 - iPhone: nothing to download. It's a web app that you open in Safari:
   https://68-183-155-121.sslip.io/wallet/    See "ON AN IPHONE" below.
@@ -136,16 +136,19 @@ ON AN ANDROID PHONE
    If your browser says the file might be harmful, tap "Download anyway".
 2. If Android asks, allow installs from this source, then tap "Install".
    It isn't from the Play Store, so you may see a warning. Tap "More details", then "Install anyway".
+   If Android wants to scan the app first, tap "Scan app" and wait for the result.
    From 2027, Android may also ask you to wait or to confirm a few more times before installing
    an app from outside the Play Store. Follow the steps on the screen: that's normal for apps
    like FierCoin.
    Does a Samsung phone block it? Turn off "Auto Blocker" (Settings > Security and privacy),
    install FierCoin, then turn "Auto Blocker" on again.
+   Does the phone say that the app isn't compatible with it? Then it has a 32-bit system, like
+   some cheaper phones, and FierCoin can't run on it.
 3. Open "FierCoin". It starts by itself and joins the FierCoin network.
    The top-right corner shows how many computers ("peers") you're connected to.
 4. Make your wallet safe (do this first!): on the "Balance" tab, do the 2 steps,
    "Set a wallet password" and "Back up your wallet". The backup is saved in your
-   Downloads folder (on Android 8 and 9: in the folder Android/data/org.fiercoin.wallet/files).
+   Downloads folder. (Android 8 and 9 ask first if FierCoin may use your files: tap "Allow".)
    Copy it somewhere safe too, like a USB stick or your computer.
 5. Go to the "Mining" tab and tap the big "Start mining" button. It works best while charging.
 6. Do this once, so mining doesn't stop when the screen turns off:
@@ -157,13 +160,25 @@ UPDATING THE ANDROID APP
 When a new version comes out, install it over the old one. Never uninstall the old app: that
 deletes your wallet. After the update, your wallet, coins and settings are still there.
 1. Back up first: More > "Keep your coins safe" > "Back up wallet". Copy the file it names to a
-   computer or a USB stick. (Have more than one wallet? Choose each one under More > "Wallets"
-   and back it up too.)
+   computer or a USB stick. (On Android 8 and 9, versions before 0.21.4.4-3 save it in the
+   folder Android/data/org.fiercoin.wallet/files, not in Downloads. If your computer doesn't
+   show it, restart the phone.)
+   A good backup has about 2 MB or more, or about 1 MB if the wallet has a password. Is it
+   smaller, or empty? Then the phone's storage was full: make some room and back up again.
+   Have more than one wallet? Choose each one under More > "Wallets" and back it up too, but
+   wait a minute in between: those versions name the files by the minute, so a second one could
+   replace the first.
 2. Download the new "FierCoin-Android.apk" from the website. If asked, tap "Download again"
    or "Download anyway".
-3. Open the newest file (it may be called "FierCoin-Android (1).apk") and tap "Update" (older
-   phones say "Install"). If Android warns you, see step 2 of "ON AN ANDROID PHONE" above.
+3. In FierCoin, tap More > "Settings" > "Turn FierCoin off", then "OK", and wait half a minute,
+   so that everything is saved. Then open the newest file (it may be called
+   "FierCoin-Android (1).apk") and tap "Update" (older phones say "Install"). If Android warns
+   you, see step 2 of "ON AN ANDROID PHONE" above.
 4. Open FierCoin again. If you were mining, tap "Start mining" again: updating stops it.
+   The balance can look lower for a few minutes, even 0, until the app has caught up. It's
+   right when the block number under the card is about the same as "Blocks" on the website.
+   Then make one new backup of each wallet: on a phone with a full storage, versions before
+   0.21.4.4-3 could say "Saved" about an empty file. The new version says it if a backup failed.
 5. If the phone refuses the update, leave the old app as it is and ask for help. Your wallet is
    still in it.
 
@@ -482,7 +497,7 @@ TECH DETAILS (for anyone who asks)
 ----------------------------------
 Based on:            Litecoin Core 0.21.4 (MIT license)
 FierCoin version:    0.21.4.4 (the PC wallet, the server and the home nodes)
-                     0.21.4.4 (the Android app)
+                     0.21.4.4-3 (the Android app)
 Checkpoints:         blocks 1,000, 2,000, 3,000, 4,000, 5,000 and (since 0.21.4.3) 5,500
                      are pinned: no other block is accepted at those heights, and a node
                      that has the newest pinned block refuses any fork from before it. Since 0.21.4.2 a node also drops a fake

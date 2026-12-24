@@ -30,7 +30,7 @@ Get started
 1. Get a wallet: https://nest4fier.github.io/gittest/fiercoin/
    On iPhone, open https://68-183-155-121.sslip.io/wallet/ in Safari and add it to your Home Screen.
 2. New wallets can get 25 FIRC once, right on the Balance screen.
-3. Back up your wallet right away. On iPhone, write your 12 words on paper. On Android, go to More > Back up wallet and keep a copy off the phone. Your backup is your money. Nobody can get it back for you.
+3. Back up your wallet right away. On iPhone, write your 12 words on paper. On Android, go to More > Keep your coins safe > Back up wallet and keep a copy off the phone. Your backup is your money. Nobody can get it back for you.
 4. Stuck? Ask in #help. Someone will answer.
 
 Rules
@@ -56,13 +56,13 @@ Nothing official. FIRC isn't on any exchange and has no price. It's worth what p
 **How do I mine?**
 
 ```
-Android app: tap Mine. iPhone: open the web wallet, go to Mining, and keep the screen on. PC: the Windows wallet has a miner built in. New coins from mining can be spent after 100 more blocks, about 4 hours.
+Android app: tap Mining, then Start mining. iPhone: open the web wallet, go to Mining, and keep the screen on. PC: the Windows wallet has a miner built in. New coins from mining can be spent after 100 more blocks, about 4 hours.
 ```
 
 **I lost my 12 words (or my backup).**
 
 ```
-If the wallet is still on your phone, back it up now. iPhone: tap "Show my 12 words" and write them down. Android: More > Back up wallet. If the phone and the backup are both gone, the coins are gone. Nobody can get them back, not even the people who made FierCoin. That's the price of nobody owning it.
+If the wallet is still on your phone, back it up now. iPhone: tap "Show my 12 words" and write them down. Android: More > Keep your coins safe > Back up wallet. If the phone and the backup are both gone, the coins are gone. Nobody can get them back, not even the people who made FierCoin. That's the price of nobody owning it.
 ```
 
 **Someone messaged me offering help.**
