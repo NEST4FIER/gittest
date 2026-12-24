@@ -27,6 +27,8 @@ import java.util.Date;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
+    static final int REQ_STORAGE = 4; // ChromeClient has 2 and 3
+
     private WebView web;
     private ChromeClient chrome;
 
@@ -60,9 +62,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        if (requestCode == ChromeClient.REQ_CAMERA && chrome != null) {
-            chrome.onCameraPermission(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
-        }
+        boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (requestCode == ChromeClient.REQ_CAMERA && chrome != null) chrome.onCameraPermission(granted);
+        if (requestCode == REQ_STORAGE) web.evaluateJavascript("storageAnswer(" + granted + ")", null);
     }
 
     @Override

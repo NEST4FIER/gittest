@@ -1,12 +1,16 @@
 package org.fiercoin.wallet;
 
+import android.Manifest;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -17,6 +21,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
@@ -247,15 +252,22 @@ Bridge(MainActivity a) {
             }
     }
 
-    /** Saves a wallet backup into the phone's Downloads folder. Returns a message for the user. */
+    /**
+     * Saves a wallet backup into the phone's Downloads folder. Returns a message for the user, or "" if Android 8 or 9 first
+     * asks whether the app may do that. The page gets the answer (storageAnswer) and calls this again.
+     */
     @JavascriptInterface
     public String backup() {
-        String name = "fiercoin-wallet-backup-" + new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date()) + ".dat";
+        if (Build.VERSION.SDK_INT < 29 && a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            a.runOnUiThread(new AskTask(a));
+            return "";
+        }
+        String name = "fiercoin-wallet-backup-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".dat";
         File tmp = new File(a.getCacheDir(), name);
-        tmp.delete();
         String reply = walletRpc("backupwallet", "[\"" + tmp.getAbsolutePath() + "\"]");
-        if (!tmp.exists()) return "Backup failed: " + reply;
         try {
+            JSONObject error = new JSONObject(reply).optJSONObject("error"); // then the file is there too, but not all of it
+            if (error != null) throw new IOException(error.getString("message"));
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Downloads.DISPLAY_NAME, name);
@@ -265,18 +277,20 @@ Bridge(MainActivity a) {
                     byte[] buf = new byte[65536];
                     int r;
                     while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+                } catch (IOException e) {
+                    a.getContentResolver().delete(uri, null, null); // or half a backup would stay there that looks like a good one
+                    throw e;
                 }
-                return "Saved to your Downloads folder as " + name + ". Copy it to a safe place (USB stick, your PC).";
+            } else {
+                File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                WalletFolders.save(tmp, downloads);
+                // Now a PC sees it too. (Not with DownloadManager: Android deletes those files together with the app.)
+                MediaScannerConnection.scanFile(a, new String[]{new File(downloads, name).getPath()}, null, null);
             }
-            File dest = new File(a.getExternalFilesDir(null), name);
-            try (InputStream in = new FileInputStream(tmp); OutputStream out = new java.io.FileOutputStream(dest)) {
-                byte[] buf = new byte[65536];
-                int r;
-                while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
-            }
-            return "Saved to " + dest.getAbsolutePath();
+            return "Saved to your Downloads folder as " + name + ". Copy it to a safe place (USB stick, your PC).";
         } catch (Exception e) {
-            return "Backup failed: " + e.getMessage();
+            String full = storageFull();
+            return full.isEmpty() ? "Backup failed: " + e.getMessage() : "Backup failed. " + full;
         } finally {
             tmp.delete();
         }

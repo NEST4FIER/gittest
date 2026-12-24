@@ -9,10 +9,12 @@
   1. The app: its ID is org.fiercoin.wallet and its version name is the version. With
      --older-than, its version number is higher than the published app's (or phones refuse
      the update) and nothing else about it changed (same Android versions, same permissions).
-     From 0.21.4.4-3 on, it has the code that restore.sh and damaged.sh test (WalletFolders.java and NodeProcess.java).
+     From 0.21.4.4-3 on, it has one permission more, only for Android 8 and 9 (to save backups in Downloads), and
+     the code that restore.sh and damaged.sh test (WalletFolders.java and NodeProcess.java).
   2. Its node (lib/arm64-v8a/libfiercoind.so): an ARM64 Android program whose version text is
      exactly "v<node's version>" (no commit hash, no "-dirty"), with the credit to the Litecoin Core
-     developers and the project's real links.
+     developers and the project's real links. Every library it needs is Android's own or in the app.
+     From 0.21.4.4-3 on, it can be loaded on every phone, with memory pages of 4 KB or of 16 KB.
   3. The old links ("fiercoin.org", "fiercoin-project") are nowhere: every file in the app is
      read as plain text and as UTF-16 (both byte orders), plus the app file itself and the
      text inside its pictures.
@@ -48,7 +50,12 @@ CREDIT = "The FierCoin Core and Litecoin Core developers"
 # SHA-256 of FierCoin's app signing certificate (CN=FierCoin, O=FierCoin, C=US), the one the
 # published app is signed with. Android installs an update only if this is the same.
 CERT_SHA256 = "6b800fb38d2537996514d708d30f67d9b2eee3c6c7342bd18e42c9af9ebdcc2e"
-NODE = "lib/arm64-v8a/libfiercoind.so"
+LIBS = "lib/arm64-v8a/"
+NODE = LIBS + "libfiercoind.so"
+# Android's own libraries that an app's program may use (from the NDK's list of stable libraries).
+ANDROID_LIBS = {"libc.so", "libm.so", "libdl.so", "libz.so", "liblog.so", "libandroid.so"}
+PAGES = (4096, 16384)  # the size of a phone's memory pages: 4 KB, or 16 KB on some of the newest phones
+DOWNLOADS = "android.permission.WRITE_EXTERNAL_STORAGE up to Android API 28"  # newer phones don't need it for that
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE_LICENSES = os.path.join(HERE, "..", "..", "android-app", "assets", "licenses")
 WEB_WALLET_LICENSES = os.path.join(HERE, "..", "..", "explorer", "web", "wallet", "licenses")
@@ -171,8 +178,62 @@ def app_facts(apk):
         "versionName": top.get("versionName"),
         "minSdkVersion": sdk.get("minSdkVersion"),
         "targetSdkVersion": sdk.get("targetSdkVersion"),
-        "permissions": sorted(p.get("name", "?") for p in m.get("uses-permission", [])),
+        "permissions": sorted(p.get("name", "?") + (" up to Android API %s" % p["maxSdkVersion"] if "maxSdkVersion" in p else "")
+                              for p in m.get("uses-permission", [])),
     }
+
+
+# ---- A program or library (ELF file) ----
+
+def segments(elf):
+    """[(type, flags, offset, address, size in the file, size in memory, alignment)]: how it is loaded."""
+    at = struct.unpack("<Q", elf[32:40])[0]
+    size, count = struct.unpack("<HH", elf[54:58])
+    found = []
+    for i in range(count):
+        kind, flags, offset, vaddr, _, filesz, memsz, align = struct.unpack("<IIQQQQQQ", elf[at + i * size:at + i * size + 56])
+        found.append((kind, flags, offset, vaddr, filesz, memsz, align))
+    return found
+
+
+def needed_libraries(elf):
+    """The names of the libraries it can't start without."""
+    parts = segments(elf)
+
+    def in_file(address):
+        return next(offset + address - vaddr for kind, _, offset, vaddr, filesz, _, _ in parts
+                    if kind == 1 and vaddr <= address < vaddr + filesz)
+    names, strings = [], 0
+    for kind, _, offset, _, filesz, _, _ in parts:
+        if kind == 2:  # the "dynamic" part: pairs of a tag and a value
+            for tag, value in struct.iter_unpack("<QQ", elf[offset:offset + filesz]):
+                if tag == 0:
+                    break
+                if tag == 1:
+                    names.append(value)
+                elif tag == 5:
+                    strings = in_file(value)
+    return [elf[strings + n:elf.index(b"\0", strings + n)].decode() for n in names]
+
+
+def cannot_load(elf, page):
+    """Why a phone with memory pages of this size can't start it, or "" if it can."""
+    parts = segments(elf)
+    loads = [p for p in parts if p[0] == 1]
+
+    def whole(address):  # the end of the page
+        return -(-address // page) * page
+    if any(align < page or (vaddr - offset) % page for _, _, offset, vaddr, _, _, align in loads):
+        return "it is made for smaller pages"
+    # Once it is loaded, Android locks one part (RELRO), in whole pages. They must all be there, and nothing in them may change later.
+    for kind, _, _, start, _, memsz, _ in parts:
+        if kind == 0x6474E552:
+            for _, flags, _, vaddr, _, size, _ in loads:
+                if vaddr <= start < vaddr + size and whole(start + memsz) > whole(vaddr + size):
+                    return "Android would lock pages that aren't there"
+                if flags & 2 and max(vaddr, start + memsz) < min(vaddr + size, whole(start + memsz)):
+                    return "Android would lock data that has to stay writable"
+    return ""
 
 
 # ---- The signature ----
@@ -289,11 +350,11 @@ def main():
     check(facts["versionName"] == args.version, "version name is " + args.version, "it is %s" % facts["versionName"])
     print("      version number %s, Android %s and up (made for %s), permissions: %s" % (
         facts["versionCode"], facts["minSdkVersion"], facts["targetSdkVersion"], ", ".join(facts["permissions"])))
-    for need in ["AndroidManifest.xml", "classes.dex", "resources.arsc", NODE, "lib/arm64-v8a/libc++_shared.so",
-                 "assets/index.html"]:
+    for need in ["AndroidManifest.xml", "classes.dex", "resources.arsc", NODE, "assets/index.html"]:
         check(need in names, need + " is in the app")
     suffix = re.search(r"-(\d+)$", args.version)
-    if ([int(n) for n in node.split(".")], int(suffix.group(1)) if suffix else 1) > ([0, 21, 4, 4], 2):
+    from_3 = ([int(n) for n in node.split(".")], int(suffix.group(1)) if suffix else 1) > ([0, 21, 4, 4], 2)
+    if from_3:
         code = apk.read("classes.dex") if "classes.dex" in names else b""
         check(b"WalletFolders" in code, "it has the code that keeps every wallet in the list after a restore (restore.sh tests that code)")
         check(b"NodeProcess" in code, "it has the code that starts the node without its list if a damaged wallet stops it (damaged.sh tests that code)")
@@ -309,7 +370,10 @@ def main():
               "%s, published %s" % (facts["versionCode"], was["versionCode"]))
         check((facts["minSdkVersion"], facts["targetSdkVersion"]) == (was["minSdkVersion"], was["targetSdkVersion"]),
               "same Android versions as the published app")
-        check(facts["permissions"] == was["permissions"], "same permissions as the published app")
+        wanted = set(was["permissions"]) | ({DOWNLOADS} if from_3 else set())
+        check(set(facts["permissions"]) == wanted, "same permissions as the published app" +
+              (", and on Android 8 and 9 the one for backups in Downloads" if from_3 else ""),
+              "different: " + ", ".join(set(facts["permissions"]) ^ wanted) if set(facts["permissions"]) != wanted else "")
 
     print("\n== Its node (%s) ==" % NODE)
     node = apk.read(NODE) if NODE in names else b""
@@ -320,6 +384,15 @@ def main():
               "an ARM64 Linux/Android program, built to run from any address (as Android requires)",
               "class %d, machine %d, type %d" % (node[4], e_machine, e_type))
         check(b"/system/bin/linker64" in node[:4096], "uses Android's own program loader")
+        own = [n[len(LIBS):] for n in names if n.startswith(LIBS) and n != LIBS]
+        missing = [lib for n in own for lib in needed_libraries(apk.read(LIBS + n)) if lib not in own and lib not in ANDROID_LIBS]
+        check(not missing, "every library it needs is Android's own or in the app (in the app: %s)" % ", ".join(sorted(own)),
+              "missing: " + ", ".join(missing) if missing else "")
+        if from_3:
+            for n in sorted(own):
+                for page in PAGES:
+                    why = cannot_load(apk.read(LIBS + n), page)
+                    check(not why, "%s can be loaded on phones with memory pages of %d KB" % (n, page // 1024), why)
     else:
         check(False, "the node is a program", "it is not an ELF file")
     found = sorted(set(m.group().decode() for m in re.finditer(re.escape(series.encode()) + rb"[\x21-\x7e]*", node)))

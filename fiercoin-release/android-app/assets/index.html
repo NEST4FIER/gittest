@@ -864,13 +864,17 @@ function toggleMining() {
 }
 
 // ---------- setup checklist ----------
+// Before 0.21.4.4-3 ('1'), backups on Android 8 and 9 went into a folder that Android deletes together with the app. They don't count.
+const oldBackup = (w) => localStorage.getItem('backedUp:' + w) === '1' && /Android [89]\b/.test(navigator.userAgent);
 function renderSetup() {
   let encrypted = false;
   try { encrypted = call('getwalletinfo', [], true).unlocked_until !== undefined; } catch (e) {}
-  const steps = [['stepPass', encrypted], ['stepBackup', localStorage.getItem('backedUp:' + W()) === '1']];
+  const saved = localStorage.getItem('backedUp:' + W()), lost = oldBackup(W());
+  $('stepBackup').lastElementChild.textContent = 'Back up your wallet' + (lost ? ' once more: if you uninstall FierCoin, Android deletes the last backup too' : '');
+  const steps = [['stepPass', encrypted], ['stepBackup', !!saved && !lost]];
   let all = true;
   for (const [id, done] of steps) { $(id).classList.toggle('done', done); $(id).querySelector('.box').textContent = done ? '✓' : ['I', 'II'][steps.findIndex(s => s[0] === id)]; all = all && done; }
-  $('setupCard').classList.toggle('hidden', all);
+  $('setupCard').classList.toggle('hidden', all && !$('setupMsg').offsetParent); // its last message stays until the person leaves this screen
 }
 
 // ---------- receive ----------
@@ -1164,23 +1168,48 @@ function addNode() {
 }
 
 // ---------- safety ----------
+// Scrolls just far enough that the person sees all of it, between the tabs and the bar with Send and Receive.
+// (Not with scrollIntoView: a WebView before version 69 doesn't know scroll-padding, and would leave it behind that bar.)
+function bringIntoView(id) {
+  const box = (e) => e.getBoundingClientRect(), r = box($(id)), bar = box($('actionBar'));
+  if (r.height) scrollBy(0, Math.max(0, r.bottom + 8 - (bar.height ? bar.top : innerHeight)) || Math.min(0, r.top - 8 - box(document.querySelector('nav')).height));
+}
+// The answer goes under the button that was tapped, where the person can see it. An older one in the other place goes away.
+function answer(id, text, ok) {
+  for (const m of ['setupMsg', 'safeMsg']) $(m).style.display = 'none';
+  show(id, text, ok);
+  refresh();
+  bringIntoView(id);
+}
 function encryptWallet(fromSetup) {
   const msg = fromSetup ? 'setupMsg' : 'safeMsg';
-  if (damaged.has(W())) return show(msg, damagedError(W()).message, false);
+  if (damaged.has(W())) return answer(msg, damagedError(W()).message, false);
   const info = call('getwalletinfo', [], true);
-  if (info.unlocked_until !== undefined) { show(msg, 'Your wallet already has a password.'); return; }
+  if (info.unlocked_until !== undefined) { answer(msg, 'Your wallet already has a password.'); return; }
   const p1 = prompt('Choose a wallet password.\nWRITE IT DOWN: if you forget it, your coins are lost.');
   if (!p1) return;
   const p2 = prompt('Type the same password again');
-  if (p1 !== p2) { show(msg, 'The passwords did not match. Nothing changed.', false); return; }
-  try { call('encryptwallet', [p1], true); show(msg, 'Password set. You will need it to send coins. Next: back up your wallet.'); refresh(); }
-  catch (e) { show(msg, e.message, false); }
+  if (p1 !== p2) { answer(msg, 'The passwords did not match. Nothing changed.', false); return; }
+  try { call('encryptwallet', [p1], true); answer(msg, 'Password set. You will need it to send coins.' + ($('stepBackup').classList.contains('done') ? '' : ' Next: back up your wallet.')); }
+  catch (e) { answer(msg, e.message, false); }
 }
+let askedFor = 'safeMsg'; // where the message goes when the person has answered Android's question
+let nextBackup = 0; // a tap before this moment is the second half of a double tap
 function backup(fromSetup) {
-  const r = damaged.has(W()) ? damagedError(W()).message : Fier.backup();
-  if (r.indexOf('Saved') === 0) localStorage.setItem('backedUp:' + W(), '1');
-  show(fromSetup ? 'setupMsg' : 'safeMsg', r, r.indexOf('Saved') === 0);
-  refresh();
+  if (performance.now() < nextBackup) return;
+  const msg = fromSetup ? 'setupMsg' : 'safeMsg', r = damaged.has(W()) ? damagedError(W()).message : Fier.backup(), saved = r.indexOf('Saved') === 0;
+  if (!r) askedFor = msg;
+  if (saved) localStorage.setItem('backedUp:' + W(), 'Downloads');
+  const other = saved && walletNames().find(w => oldBackup(w) && !damaged.has(w));
+  answer(msg, (r || 'Tap “Allow”, so that FierCoin can save the backup in your Downloads folder.')
+    + (other ? ' Your wallet “' + walletLabel(other) + '” needs a new backup too: open it under More > Wallets.' : ''), saved || !r);
+  nextBackup = performance.now() + 1000; // last, because the page gets the second tap only after all this
+}
+// The app calls this. Only Android 8 and 9 ask, and only until the answer is yes.
+function storageAnswer(yes) {
+  nextBackup = 0;
+  if (yes) return backup(askedFor === 'setupMsg');
+  answer(askedFor, 'Not saved, because FierCoin isn’t allowed to use your Downloads folder. Try again, and tap “Allow” when Android asks. If it doesn’t ask any more, open Android’s Settings > Apps > FierCoin > Permissions and turn on “Storage”.', false);
 }
 function renderWalletPicker() {
   const sel = $('walletPick'); sel.innerHTML = '';
@@ -1192,7 +1221,7 @@ function renderWalletPicker() {
   sel.value = W();
 }
 function switchWallet(name) {
-  $('walletMsg').style.display = 'none';
+  for (const id of ['walletMsg', 'setupMsg', 'safeMsg']) $(id).style.display = 'none'; // they are about the other wallet
   const old = W();
   Fier.setActiveWallet(name);
   try {
@@ -1217,30 +1246,31 @@ function createNewWallet() {
 function restoreBackup(input) {
   const f = input.files && input.files[0]; input.value = '';
   if (!f) return;
-  show('safeMsg', 'Restoring ' + f.name + '…');
+  const says = (text, ok) => { show('safeMsg', text, ok); bringIntoView('safeMsg'); };
+  says('Restoring ' + f.name + '…');
   const r = new FileReader();
   r.onload = () => {
     const b64 = String(r.result).split(',')[1] || '';
     const name = Fier.restoreWallet(b64);
-    if (name.indexOf('ERROR') === 0) { show('safeMsg', name.slice(7), false); return; }
+    if (name.indexOf('ERROR') === 0) { says(name.slice(7), false); return; }
     try { walletFile('loadwallet', [name, true]); }
     catch (e) {
-      if (e.stopped) { show('safeMsg', 'Could not open the backup, because FierCoin stopped. Start it again, then open “' + walletLabel(name) + '” under Wallets.', false); return; }
-      show('safeMsg', 'Could not open the backup: ' + (e.damaged ? 'that file is damaged.' : e.message || e), false);
+      if (e.stopped) { says('Could not open the backup, because FierCoin stopped. Start it again, then open “' + walletLabel(name) + '” under Wallets.', false); return; }
+      says('Could not open the backup: ' + (e.damaged ? 'that file is damaged.' : e.message || e), false);
       if (e.damaged) { damaged.set(name, true); saveDamaged(); renderWalletPicker(); } // this message says it, so no card
       return;
     }
     switchWallet(name);
-    if (W() !== name) { show('safeMsg', 'Could not open the backup.', false); return; }
+    if (W() !== name) { says('Could not open the backup.', false); return; }
     const twins = walletNames().filter(w => w !== name && isMine(lastAddr(w))), twin = twins.find(w => !damaged.has(w)) || twins[0];
     if (damaged.has(twin)) { damaged.set(twin, true); saveDamaged(); showDamaged(); } // it is back, so its card has nothing more to say
-    show('safeMsg', damaged.has(twin)
+    says(damaged.has(twin)
       ? 'Restored! The app now shows “' + walletLabel(twin) + '” from your backup. The damaged one stays in the list too, marked as damaged.'
       : twin
       ? 'Restored! It is a copy of a wallet that is already on this phone: ' + walletLabel(twin) + '. Both show the same coins, not extra ones. You can switch under Wallets.'
       : 'Restored! The app now shows your backup wallet. Your other wallets are still here: switch under Wallets. If this is a backup of one of them, both show the same coins, not extra ones. Coins can take a minute to appear.');
   };
-  r.onerror = () => show('safeMsg', 'Could not read that file.', false);
+  r.onerror = () => says('Could not read that file.', false);
   r.readAsDataURL(f);
 }
 

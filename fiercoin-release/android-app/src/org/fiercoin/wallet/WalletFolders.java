@@ -41,6 +41,22 @@ final class WalletFolders {
         return data.getUsableSpace() < 50 << 20 ? "This phone's storage is full. Make some room, then try again." : "";
     }
 
+    /**
+     * Saves a backup in this folder (the phone's Downloads). It never overwrites a file, and if something goes wrong,
+     * no half one stays behind that looks like a good backup.
+     */
+    static void save(File backup, File folder) throws IOException {
+        File copy = new File(folder, backup.getName());
+        folder.mkdirs();
+        if (!copy.createNewFile()) throw new IOException("There is a file with this name already. Try again.");
+        try (FileOutputStream out = new FileOutputStream(copy)) {
+            Files.copy(backup.toPath(), out);
+        } catch (IOException e) {
+            copy.delete();
+            throw e;
+        }
+    }
+
     /** Puts a backup next to the other wallets, in a folder of its own. Returns the new wallet's name. */
     static String restore(File data, byte[] backup) throws IOException {
         if (backup.length < 4096) throw new IOException("That file is too small to be a FierCoin wallet backup.");

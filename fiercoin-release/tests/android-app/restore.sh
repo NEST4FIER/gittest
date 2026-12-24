@@ -8,7 +8,8 @@
 # before disappeared from the list (their files stayed on the phone). This runs the app's node the way
 # it runs on a phone, with the app's own code for these folders (WalletFolders.java), on a private
 # test network, on five phones:
-#   1. This version restores a backup: the new wallet and the ones from before are all there.
+#   1. This version saves a backup in Downloads, whole or not at all (its own code for Android 8 and 9), and restores it:
+#      the new wallet and the ones from before are all there.
 #   2. An older version restored it: the hidden wallets come back. One with a damaged file can't stop the node.
 #   3. An older version also made a new, empty wallet "phone": it stays, and the first one comes back.
 #   4. Somebody named wallets "blocks" and "wallets", like the node's own folders: they come back too, and
@@ -29,13 +30,22 @@ first_phone 29885
 for p in new old empty odd; do cp -a "$T/first" "$T/$p"; done
 
 phone1() {
-  echo; echo "== 1. This version restores a backup =="
+  echo; echo "== 1. This version saves a backup and restores it =="
   use new 29885; on
+  DOWNLOADS=$T/Download   # not there yet
+  is "it goes into Downloads" "$(folders save "$T/backup.dat" "$DOWNLOADS")" saved
+  is "whole" "$(cmp "$T/backup.dat" "$DOWNLOADS/backup.dat" && ls "$DOWNLOADS")" backup.dat
+  mkdir "$T/other"; w phone backupwallet "$T/other/backup.dat"
+  is "a second one with the same name doesn't overwrite it" "$(folders save "$T/other/backup.dat" "$DOWNLOADS" | cut -c1-6)" ERROR:
+  is "the first one is still whole" "$(cmp "$T/backup.dat" "$DOWNLOADS/backup.dat" && echo yes)" yes
+  # No file may be bigger than 500 KB now. For the app that is like a storage that gets full in the middle of the copy.
+  is "the storage gets full: the app says so" "$(ulimit -f 500; folders save "$T/backup.dat" "$T/Full" | cut -c1-6)" ERROR:
+  is "and leaves no half backup" "$(ls -A "$T/Full")" ""
   touch "$TOP/full"
   is "the phone's storage is full: the app says so" "$(folders restore "$T/backup.dat")" "ERROR: This phone's storage is full. Make some room, then try again."
   is "and leaves no half copy" "$(names listwalletdir)" "Savings phone"
   rm "$TOP/full"
-  R=$(folders restore "$T/backup.dat")
+  R=$(folders restore "$DOWNLOADS/backup.dat")
   c loadwallet "$R" true >/dev/null   # what the page does next
   is "the list has all three wallets" "$(names listwalletdir)" "Savings phone $R"
   off; on

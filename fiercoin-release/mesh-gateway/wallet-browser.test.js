@@ -363,6 +363,8 @@ test("Android app: the page calls only what the app's Java code has, and the sta
   const has = [...fs.readFileSync(path.join(app, 'src/org/fiercoin/wallet/Bridge.java'), 'utf8').matchAll(/@JavascriptInterface\s+public \w+ (\w+)\(/g)].map((m) => m[1]).sort();
   const calls = new Set([...fs.readFileSync(path.join(app, 'assets/index.html'), 'utf8').matchAll(/\bFier\.(\w+)/g)].map((m) => m[1]));
   assert.deepEqual([...calls].filter((f) => !has.includes(f)), []);
+  const page = fs.readFileSync(path.join(app, 'assets/index.html'), 'utf8');
+  assert.deepEqual([...fs.readFileSync(path.join(app, 'src/org/fiercoin/wallet/MainActivity.java'), 'utf8').matchAll(/evaluateJavascript\("(\w+)\(/g)].map((m) => page.includes(`\nfunction ${m[1]}(`) && m[1]), ['storageAnswer']);
   const window = {};
   vm.runInNewContext(`(${androidStandIn})({})`, { window });
   assert.deepEqual(Object.keys(window.Fier).sort(), has);
@@ -371,6 +373,9 @@ test("Android app: the page calls only what the app's Java code has, and the sta
   for (const [file, f, does] of [
     ['Bridge', 'storageFull', 'WalletFolders.storageFull('], ['Bridge', 'walletFiles', 'WalletFolders.names('],
     ['Bridge', 'turningOff', 'NodeService.isTurningOff('], ['NodeService', 'isTurningOff', 'node.isStopping()'],
+    // If the phone's storage is full, the node says so, but it leaves half a backup behind. The app must not save that one.
+    ['Bridge', 'backup', 'if (error != null) throw new IOException('],
+    ['Bridge', 'backup', 'getContentResolver().delete('], // on Android 10 and newer, if the storage gets full while the app copies it into Downloads
     // The page asks document.hidden whether the app is on the screen. When only the screen goes off, it has to be told.
     ['MainActivity', 'onStop', 'web.onPause();'], ['MainActivity', 'onStart', 'web.onResume();'],
     ['MainActivity', 'onDestroy', 'web.destroy();'], // or an old page would go on working next to the one of a new screen
@@ -435,7 +440,8 @@ test('Android app: a QR code with a broken amount still fills in the address, an
 // backup: the wallet in the backup file, back: the wallets that WalletFolders.java put back in the list,
 // refuses: how many times Android refuses to start the node, runs: false if it isn't running yet, fails: why it can't start,
 // error: why it couldn't start some time ago, turningOff: true while it is still turning off,
-// full: the storage is full, and what the node says about every wallet then (a key of SAYS) }.
+// full: the storage is full, and what the node says about every wallet then (a key of SAYS),
+// asks: Android has to ask first whether the app may save to Downloads (only Android 8 and 9 do that) }.
 // No wallet is open at the start, except those in s.opened. It tells which ones are open, and whether the node opens them by itself the next time;
 // s.tried has every try. A broken wallet is one of the keys of SAYS.
 function androidWallets(s) {
@@ -486,7 +492,7 @@ function androidWallets(s) {
   window.alert = (text) => { s.alert = text; };
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!s.away }); // the app is not on the screen
   Object.assign(Fier, { rpc, walletRpc, activeWallet: () => s.active, setActiveWallet: (n) => { s.active = n; },
-    backup: () => s.active in s.opened ? 'Saved to your Downloads folder as backup.dat.' : 'Backup failed: ' + walletRpc('backupwallet', '[]'),
+    backup: () => { s.backups = (s.backups || 0) + 1; return s.asks ? '' : s.full ? 'Backup failed. ' + Fier.storageFull() : s.active in s.opened ? 'Saved to your Downloads folder as backup.dat.' : 'Backup failed: ' + JSON.parse(walletRpc('backupwallet', '[]')).error.message; },
     restoreWallet: () => { if (s.full) return 'ERROR: ' + Fier.storageFull(); s.wallets['restored-20261223-101500'] = s.backup; return 'restored-20261223-101500'; },
     walletsBack: () => JSON.stringify(s.back || {}),
     walletFiles: () => JSON.stringify(Object.keys(s.wallets).filter((name) => s.broke(name) !== 'noFile')),
@@ -774,6 +780,119 @@ test('Android app: if the open wallet is damaged, the app says so in plain words
       const before = (await tried()).length;
       await b.evaluate('refresh()');
       assert.ok((await tried()).length > before);
+    }
+  } finally {
+    b.close();
+  }
+});
+
+test('Android app: Android 8 and 9 ask once whether the app may save to Downloads, and only a saved backup is ticked', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    const ticked = () => b.evaluate("refresh(); $('stepBackup').classList.contains('done')"), phone = { addr: 'firc1phone', coins: 90 };
+    const old = 'Mozilla/5.0 (Linux; Android 9; A Phone Build/PQ1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36';
+    for (const [button, msg] of [["$('stepBackup')", 'setupMsg'], ["[...document.querySelectorAll('button')].find((x) => x.textContent === 'Back up wallet (saves to Downloads)')", 'safeMsg']]) {
+      const tap = () => b.evaluate(button + '.click()'), says = () => b.evaluate(`$('${msg}').textContent`), red = () => b.evaluate(`$('${msg}').classList.contains('bad')`);
+      await openFresh(b, { active: 'phone', wallets: { phone }, asks: true });
+      await tap();
+      assert.match(await says(), /Tap “Allow”/, 'why Android asks');
+      assert.equal(await red(), false);
+      assert.equal(await ticked(), false);
+      await b.evaluate('storageAnswer(false)');
+      assert.match(await says(), /^Not saved.*tap “Allow”.*Settings > Apps > FierCoin > Permissions/);
+      assert.equal(await red(), true);
+      assert.equal(await ticked(), false);
+      await tap(); // it asks again
+      await b.evaluate("__s.asks = false; __s.full = 'page'; storageAnswer(true)");
+      assert.equal(await says(), "Backup failed. This phone's storage is full. Make some room, then try again.");
+      assert.equal(await red(), true);
+      assert.equal(await ticked(), false);
+      await b.evaluate('__s.full = false; storageAnswer(true)');
+      assert.equal(await says(), 'Saved to your Downloads folder as backup.dat.');
+      assert.equal(await ticked(), true);
+    }
+    // The tick stays after a restart. But one from a version before 0.21.4.4-3 doesn't count there: that backup is in a folder that Android
+    // deletes together with the app. On newer phones it was in Downloads already.
+    for (const [userAgent, mark, counts] of [[old, null, true], [old.replace('Android 9', 'Android 10'), '1', true], [old.replace('Android 9', 'Android 8.1.0'), '1', false], [old, '1', false]]) {
+      if (mark) await b.evaluate(`localStorage.setItem('backedUp:phone', '${mark}')`);
+      await b.page('Emulation.setUserAgentOverride', { userAgent });
+      await openAndroid(b, { active: 'phone', wallets: { phone } });
+      assert.equal(await ticked(), counts, userAgent + ' ' + mark);
+      assert.match(await b.evaluate("$('stepBackup').textContent"), counts ? /Back up your wallet$/ : /Back up your wallet once more: .* deletes the last backup/);
+    }
+    await b.evaluate('backup(true)');
+    assert.match(await b.evaluate("$('stepBackup').textContent"), /Back up your wallet$/);
+    // There, every wallet from before needs a new backup, but the first screen shows only the open one.
+    const wallets = { phone, Holiday: { addr: 'firc1holiday', coins: 1, broken: 'page' }, Savings: { addr: 'firc1savings', coins: 7 } };
+    for (const userAgent of [old, old.replace('Android 9', 'Android 10')]) {
+      await b.evaluate("localStorage.clear(); for (const w of ['phone', 'Holiday', 'Savings']) localStorage.setItem('backedUp:' + w, '1')");
+      await b.page('Emulation.setUserAgentOverride', { userAgent });
+      await openAndroid(b, { active: 'phone', wallets });
+      const says = async (open) => { await b.evaluate(`${open}; storageAnswer(true)`); return b.evaluate("$('safeMsg').textContent"); };
+      await b.evaluate('__s.asks = true; backup(); __s.asks = false');
+      assert.match(await b.evaluate("$('safeMsg').textContent"), /Downloads folder\.$/, 'nothing is saved yet');
+      assert.equal(await says(''), 'Saved to your Downloads folder as backup.dat.' + (userAgent === old ? ' Your wallet “Savings” needs a new backup too: open it under More > Wallets.' : ''));
+      assert.equal(await says("switchWallet('Savings')"), 'Saved to your Downloads folder as backup.dat.');
+    }
+  } finally {
+    b.close();
+  }
+});
+
+test('Android app: the answer to "Back up your wallet" is on the screen until it is read, and only where it belongs', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    // A small phone: 360 x 640, of which Android needs some for itself.
+    await b.page('Emulation.setDeviceMetricsOverride', { width: 360, height: 568, deviceScaleFactor: 1, mobile: true });
+    // Its WebView is old (before version 69, like on an Android 9 phone without updates): it doesn't know scroll-padding.
+    const open = async (state) => { await openFresh(b, state); await b.evaluate("document.documentElement.style.scrollPadding = '0px'"); };
+    const phone = { addr: 'firc1phone', coins: 90 }, onScreen = (id) => b.evaluate(`$('${id}').getClientRects().length > 0`);
+    // The message can be seen from its first to its last line: nothing lies on top of it, like the bar with Send and Receive.
+    const readable = (id) => b.evaluate(`(() => { const e = $('${id}'), r = e.getBoundingClientRect(); return [r.top + 4, r.bottom - 4].every((y) => document.elementFromPoint(r.left + 9, y) === e) })()`);
+    await open({ active: 'phone', wallets: { phone, Savings: { addr: 'firc1savings', coins: 7 } }, backup: { addr: 'firc1other', coins: 3 }, asks: true });
+    // A double tap makes one backup, also on a slow phone: there, the page gets the second tap only after it has shown the answer to the first.
+    await b.evaluate("(() => { const fast = refresh; refresh = () => { fast(); const t = performance.now(); while (performance.now() - t < 1100); }; $('stepBackup').click(); refresh = fast; $('stepBackup').click(); })()");
+    assert.equal(await b.evaluate('__s.backups'), 1, 'the second half of a double tap does nothing');
+    assert.equal(await readable('setupMsg'), true, 'why Android asks');
+    await b.evaluate('storageAnswer(false)');
+    assert.equal(await readable('setupMsg'), true, 'not saved');
+    // Saved from the More tab: the Balance tab doesn't go on saying "Not saved".
+    await b.evaluate("__s.asks = false; openMore('dSafe'); backup()");
+    assert.equal(await readable('safeMsg'), true, 'saved');
+    await b.evaluate("tab('home')");
+    assert.equal(await onScreen('setupCard'), true, 'there is no password yet');
+    assert.equal(await onScreen('setupMsg'), false);
+    // Another wallet needs its own backup, so it doesn't say "Saved" about the first one.
+    await b.evaluate("switchWallet('Savings')");
+    assert.equal(await onScreen('setupCard'), true);
+    await b.evaluate("openMore('dSafe')");
+    assert.equal(await onScreen('safeMsg'), false);
+    // With the last step done, the card stays until the person has read where the backup is, and leaves this screen.
+    await b.evaluate("(() => { const rpc = Fier.walletRpc; Fier.walletRpc = (m, a) => m === 'getwalletinfo' ? JSON.stringify({ result: { unlocked_until: 0 }, error: null }) : rpc(m, a); })(); tab('home')"); // it has a password
+    await until(b.evaluate, "($('stepBackup').click(), $('setupMsg').getClientRects().length > 0)", 'the backup');
+    await b.evaluate('refresh()');
+    assert.equal(await b.evaluate("$('setupMsg').textContent"), 'Saved to your Downloads folder as backup.dat.');
+    assert.equal(await readable('setupMsg'), true, 'saved, on the Balance tab');
+    await b.evaluate("tab('history'); tab('home')");
+    assert.equal(await onScreen('setupCard'), false);
+    // The answer to "Restore from a backup file" too, even if that button was at the very bottom of the screen.
+    for (const [full, words] of [[true, /^This phone's storage is full/], [false, /^Restored! /]]) {
+      await b.evaluate(`__s.full = ${full}; tab('more'); $('dSafe').open = true; scrollTo(0, scrollY + $('restoreFile').previousElementSibling.getBoundingClientRect().bottom - innerHeight + 4)`);
+      assert.match(await restoreAndroid(b), words);
+      assert.equal(await readable('safeMsg'), true, String(words));
+    }
+    // The other way round, the password is the last step.
+    for (const [mark, next] of [[false, ' Next: back up your wallet.'], [true, '']]) {
+      await open({ active: 'phone', wallets: { phone } });
+      await b.evaluate("(() => { let n = 0; window.prompt = () => 'password ' + n++; })(); $('stepPass').click()");
+      assert.equal(await b.evaluate("$('setupMsg').textContent"), 'The passwords did not match. Nothing changed.');
+      assert.equal(await readable('setupMsg'), true, 'the passwords did not match');
+      await b.evaluate('scrollTo(0, 0)');
+      if (mark) await b.evaluate('backup(true)');
+      await b.evaluate(`(() => { let has = false; const rpc = Fier.walletRpc; window.prompt = () => 'a password';
+        Fier.walletRpc = (m, a) => m === 'encryptwallet' ? (has = true, JSON.stringify({ result: 'encrypted', error: null })) : m === 'getwalletinfo' && has ? JSON.stringify({ result: { unlocked_until: 0 }, error: null }) : rpc(m, a); })(); $('stepPass').click()`);
+      assert.equal(await b.evaluate("$('setupMsg').textContent"), 'Password set. You will need it to send coins.' + next);
+      assert.equal(await readable('setupMsg'), true, 'password set');
     }
   } finally {
     b.close();
