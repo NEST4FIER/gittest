@@ -158,8 +158,9 @@ ON AN ANDROID PHONE
 
 UPDATING THE ANDROID APP
 ------------------------
-When a new version comes out, install it over the old one. Never uninstall the old app: that
-deletes your wallet. After the update, your wallet, coins and settings are still there.
+When a new version comes out, install it over the old one. Never uninstall the old app or clear
+its data: that deletes your wallet. After the update, your wallet, coins and settings are still
+there.
 1. Back up first: More > "Keep your coins safe" > "Back up wallet". Copy the file it names to a
    computer or a USB stick. (On Android 8 and 9, versions before 0.21.4.4-3 save it in the
    folder Android/data/org.fiercoin.wallet/files, not in Downloads. If your computer doesn't
@@ -169,7 +170,8 @@ deletes your wallet. After the update, your wallet, coins and settings are still
    wait a minute and back up again.
 3. Have more than one wallet? The app backs up only the open one. Choose each one under More >
    "Wallets" and back it up too, but wait a minute in between: versions before 0.21.4.4-3 name
-   the files by the minute, so a second one could replace the first.
+   the files by the minute, so a second one could replace the first. Then choose your usual
+   wallet again.
 4. In FierCoin, tap More > "Settings" > "Turn FierCoin off", then "OK", and wait half a minute,
    so that everything is saved.
 5. Download the new "FierCoin-Android.apk" from the website. If asked, tap "Download again"
