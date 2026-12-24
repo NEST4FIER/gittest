@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 env:
-  APP_VERSION: "0.21.4.4-2" # the app waiting in android-app/next/: the second one with a 0.21.4.4 node
+  APP_VERSION: "0.21.4.4-3" # the app waiting in android-app/next/: the third one with a 0.21.4.4 node
   TESTS: fiercoin-release/tests/android-app
 
 defaults:
