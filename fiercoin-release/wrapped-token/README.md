@@ -186,7 +186,7 @@ Put the settings in `/etc/fiercoin-bridge.env` (mode 600):
 | `POLL_INTERVAL` | No | `30` | Seconds between polls |
 | `STATE_FILE` | No | `bridge-state.json` next to `bridge.py` | Bridge state |
 | `PENDING_FILE` | No | `wrap-pending.json` next to `bridge.py` | Deposit txid → EVM address map. The explorer adds website wraps to it: use the same full path for both (see *Explorer*) |
-| `MAX_LOG_RANGE` | No | `2000` | Most BSC blocks per `eth_getLogs` call (use `100` on Base) |
+| `MAX_LOG_RANGE` | No | `2000` | Most BSC blocks per `eth_getLogs` call (on Base: `10000` with Infura, `100` with Base's own public server; see *On Base*) |
 | `UNWRAP_CONFIRMATIONS` | No | `15` | BSC blocks behind the head treated as final when the RPC has no `finalized` tag |
 | `MIN_UNWRAP_SATS` | No | `10000000` | Smallest burn listed for payout (0.1 FIRC) |
 | `MAX_GAS_PRICE` | No | `5000000000` | Highest gas price, in wei (5 gwei), a stuck mint is signed again with |
@@ -198,17 +198,19 @@ Put the settings in `/etc/fiercoin-bridge.env` (mode 600):
 The variable names still say BSC, but the bridge works on any EVM chain. For the token on Base (chain 8453):
 
 ```
-BSC_RPC_URL=https://mainnet.base.org
+BSC_RPC_URL=https://base-mainnet.infura.io/v3/<your Infura key>
 BSC_CHAIN_ID=8453
-MAX_LOG_RANGE=100
+MAX_LOG_RANGE=10000
 ```
 
-- `BSC_RPC_URL=https://mainnet.base.org` (Base's own public server), not `https://base-rpc.publicnode.com`. PublicNode passes each question to one of several copies of the chain, and on 22 December 2026 they disagreed about the newest final block: some answers were about 5,000 blocks behind the newest block, others about 262,000 blocks (days) behind. The bridge skips a poll whenever an answer goes back like that (see `The BSC server answered from a copy that is behind` below), so it still works, but it waits more. `mainnet.base.org` gave the same final block every time it was asked. It answers `request limit reached` when asked too often; the bridge just tries again on the next poll.
-- `MAX_LOG_RANGE=100`: Base's public servers refuse bigger `eth_getLogs` reads (HTTP 413, "Payload Too Large"). The bridge also splits a read in half when it gets that answer, but a small setting avoids the extra calls.
+- `BSC_RPC_URL`: Infura is what the real bridge uses. Without an Infura key, use `https://mainnet.base.org` (Base's own public server) with `MAX_LOG_RANGE=100`, not `https://base-rpc.publicnode.com`. PublicNode passes each question to one of several copies of the chain, and on 22 December 2026 they disagreed about the newest final block: some answers were about 5,000 blocks behind the newest block, others about 262,000 blocks (days) behind. The bridge skips a poll whenever an answer goes back like that (see `The BSC server answered from a copy that is behind` below), so it still works, but it waits more. `mainnet.base.org` gave the same final block every time it was asked. It answers `request limit reached` when asked too often; the bridge just tries again on the next poll.
+- `MAX_LOG_RANGE=10000` with Infura: fewer, bigger reads. Infura's free plan allows 500 credits a second and one `eth_getLogs` costs 255, so about two reads a second; above that it answers `429 Too Many Requests` and the bridge tries again on the next poll. Before each mint the bridge reads every block since the last final one, and Base made a block every 0.2 seconds in December 2026, so that was about 5,500 blocks for 18 minutes: 2 reads at `10000`, 7 at `1000` and 57 at `100` (counted with a pretend server that has Infura's limits). Infura has no limit on the number of blocks in a read, only on the events in the answer (10,000) and the time it takes (10 seconds). On 24 December 2026 it answered a 10,000-block read for the wFIER contract from the real server.
+- `MAX_LOG_RANGE=100` with `https://mainnet.base.org`: it refuses bigger reads (HTTP 413, "Payload Too Large"). The bridge also splits a read in half when it gets that answer, but a small setting avoids the extra calls.
 - Base marks blocks final well behind the newest one, and how far behind varies (on Base Sepolia it was up to about 2.5 hours during the test). The bridge only reads final blocks, so mints and burn listings wait for that. `--init-state` starts the burn scan at the newest final block, not the newest block, so it doesn't sit "ahead" and stall.
+- On the real server these settings are in `/etc/fiercoin-bridge-base.env`. `/etc/fiercoin-bridge.env` still has the old BNB ones, so use the first with `--env-file` there.
 - Raise `MAX_GAS_PRICE` only if mints get stuck: Base gas is far below 5 gwei.
 
-These settings were tried on Base Sepolia (chain 84532) on 20 December 2026: a 1 FIRC wrap, mint, redeem and payout all went through.
+`https://mainnet.base.org` with `MAX_LOG_RANGE=100` was tried on Base Sepolia (chain 84532) on 20 December 2026: a 1 FIRC wrap, mint, redeem and payout all went through.
 
 ### Run
 
@@ -292,11 +294,11 @@ A mint outside the bridge that minted a registered deposit exactly needs only st
 
 #### Burn scan gap
 
-Public BSC nodes keep event logs for about two and a half days and receipts about as long. If the bridge was stopped for more than about a day and a half, the burn scan pauses (no mints, no new payouts) because it cannot read the blocks it missed. Within the next day:
+Public BSC nodes keep event logs for about two and a half days and receipts about as long. If the bridge was stopped for more than about a day and a half, the burn scan pauses (no mints, no new payouts) because it cannot read the blocks it missed. That limit is 300,000 blocks, so on Base, at 0.2 seconds a block, it is reached after about 16 hours: don't leave the bridge stopped longer than that. Within the next day:
 
 1. Stop the bridge. On BscScan, open the WFIRC token page, tab *Transfers*. Every transfer from `0x0000…0000` is a mint (the bridge's own mints included) and every transfer to `0x0000…0000` is a burn. Copy the transaction hash of each one since the block named in the message (the burn scan's position; after an older state file was put back, that can be well before the bridge last stopped) until now, and run `--scan-tx` once with all of them: `--scan-tx <hash 1> --scan-tx <hash 2> …`. The order does not matter; they are read in chain order, and the bridge recognises its own mints.
-2. Run `--move-burn-scan oldest --checked-bscscan`. The burn scan moves to the oldest block BSC nodes still keep (about 35 hours back), so the bridge itself reads everything from there on, including anything that happened after your BscScan list.
-3. Start the bridge within about two hours. The payouts found are checked against the peg like any other.
+2. Run `--move-burn-scan oldest --checked-bscscan`. The burn scan moves to the oldest block BSC nodes still keep (about 35 hours back, or about 15 on Base), so the bridge itself reads everything from there on, including anything that happened after your BscScan list.
+3. Start the bridge within about two hours (on Base, within about an hour). The payouts found are checked against the peg like any other.
 
 If BSC no longer gives the details of a transaction (`--scan-tx` says so), ask for help.
 
