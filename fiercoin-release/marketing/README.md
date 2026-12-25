@@ -10,7 +10,7 @@ Everything here is ready to copy and paste. Nothing has been posted.
 | [`short-posts.md`](short-posts.md) | 9 short posts, one idea each | Nostr and X, one every day or two |
 | [`community-welcome.md`](community-welcome.md) | Pinned welcome message, rules, and quick answers | Your FierCoin Discord server and Telegram group |
 | [`account-kit.md`](account-kit.md) | Step-by-step setup for the FierCoin X account, Discord server and Telegram group: names, bio, channels, safety | Do this first, before posting |
-| [`images/`](images/) | Profile pictures, X header, Discord icon and banner, and a square picture for posts | Account setup and posts |
+| [`images/`](images/) | Profile pictures, X header, Discord icon and banner, and a square picture for posts, all in FierCoin's black and gold (drawn by [`make-post-images.js`](../branding/make-post-images.js)) | Account setup and posts |
 
 The first round of posts (X thread, Reddit, Discord announcement, a note for a local shop) is in [`../launch-posts.md`](../launch-posts.md).
 
