@@ -6,6 +6,7 @@ Counts the FierCoin at the custody address on this computer's own FierCoin node 
 - **Install or update:** `curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/reserves-reporter/install.sh | sudo bash`, or `sudo bash install.sh` in a copy of this folder. After changing one of the installed files, run `sha256sum reporter.py requirements.lock rpc-allowed.txt > SHA256SUMS`.
 - **Look, send nothing:** `wfier-report` · **Diary:** `journalctl -u wfier-reporter -n 30` · **Remove:** `sudo bash install.sh --uninstall`
 - **Give it the job:** from the admin wallet, `grantRole(RESERVE_REPORTER_ROLE, <the computer's address>)`, plus a little ETH on Base. **Take it away:** `revokeRole` with the same two values.
+- **Daily limit:** 1,000 FIRC in 24 hours, kept low on purpose while FierCoin is young. It is `MAX_RISE_PER_DAY` in `/etc/wfier-reporter/settings`; restart with `sudo systemctl restart wfier-reporter`. A bigger rise waits for a report by hand, and smaller deposits wait with it. Installing again keeps the settings already there.
 - **What the contract does not do:** it has no limit on how high a report can be and no expiry date for old reports. The daily limit is in this program only, so it doesn't bind someone who steals the key. That person still can't make wFIER without the minting key as well.
 
 ## Tests

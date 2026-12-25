@@ -88,7 +88,8 @@ STATE_FILE=$DATA/state.json
 FIERCOIN_RPC_USER=wfier-reporter
 FIERCOIN_RPC_PASS=$PASS
 # The most the reported number may go up in 24 hours, in FIRC. Past this, report by hand from the CoolWallet.
-MAX_RISE_PER_DAY=25,000
+# The rise is counted in total: while a bigger deposit waits for a report by hand, smaller ones wait too.
+MAX_RISE_PER_DAY=1,000
 EOF
   )
   chown "root:$USR" "$ETC/settings"

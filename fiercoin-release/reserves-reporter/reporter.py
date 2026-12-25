@@ -470,7 +470,7 @@ def load_settings(path):
         node_pass=get("FIERCOIN_RPC_PASS"), key_file=get("KEY_FILE"), state_file=get("STATE_FILE"),
         chain=get("FIERCOIN_CHAIN", "main"), confirmations=get("CONFIRMATIONS", 6, int, 1),
         min_peers=get("MIN_PEERS", 1, int, 0), max_tip_age=get("MAX_TIP_AGE", 6 * 3600, int, 60),
-        rules=Rules(get("MIN_RISE", 1 * SATS, amount, 1), get("MAX_RISE_PER_DAY", 25_000 * SATS, amount, 0),
+        rules=Rules(get("MIN_RISE", 1 * SATS, amount, 1), get("MAX_RISE_PER_DAY", 1_000 * SATS, amount, 0),
                     get("MIN_GAP_SECONDS", 600, int, 0), get("REFRESH_SECONDS", DAY, int, 60)),
         max_fee=get("MAX_FEE_GWEI", 500_000_000, lambda t: int(Decimal(t) * 10**9), 1), poll=get("POLL_SECONDS", 120, int, 1),
         stuck_after=get("STUCK_SECONDS", 180, int, 1), receipt_wait=get("RECEIPT_WAIT_SECONDS", 60, int, 0))
