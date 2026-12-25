@@ -7,7 +7,7 @@ Pin this before you invite anyone. Scammers go straight for new coin groups. The
 **Discord:**
 
 - Server Settings > Safety Setup: set the verification level to **Medium** (members need a verified email and a Discord account older than 5 minutes).
-- Make `#announcements` read-only for everyone but you.
+- Make `#welcome` and `#announcements` read-only for everyone but you. That takes four switches: see "Discord", step 3, in [`account-kit.md`](account-kit.md).
 - Make a `#help` channel for questions.
 - Tell members they can turn off private messages from server members (Privacy Settings). Most scams come by private message.
 

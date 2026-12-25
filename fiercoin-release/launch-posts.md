@@ -80,13 +80,9 @@ FierCoin is a coin nobody owns, built from Litecoin's open code.
 ❓ Why FIER: https://nest4fier.github.io/gittest/fiercoin/why.html
 ```
 
-### Start your own FierCoin Discord server (free, about 5 minutes)
+### Start your own FierCoin Discord server (free)
 
-1. In Discord, tap **+** (Add a Server), then **Create My Own**, then **For a club or community**.
-2. Name it **FierCoin** and upload the FierCoin logo.
-3. Make these channels: `#announcements`, `#general`, `#mining-help`, `#show-your-blocks`.
-4. Paste the announcement above in `#announcements`.
-5. Tap the server name, then **Invite People**, then **Edit invite link**, and set it to **Never expire**. Send me that invite link and I'll put a "Join our Discord" button on the website.
+The steps are in [`marketing/account-kit.md`](marketing/account-kit.md), under "Discord": the icon, the channels, the safety settings and an invite link that never ends.
 
 ---
 
