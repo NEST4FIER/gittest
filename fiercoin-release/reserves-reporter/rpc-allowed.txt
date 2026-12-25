@@ -1,0 +1,1 @@
+getblockchaininfo,getconnectioncount,getblockheader,getblockhash,getbestblockhash,validateaddress,scantxoutset,gettxout,getrawtransaction,getrawmempool
