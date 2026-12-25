@@ -141,3 +141,11 @@ def test_check_says_in_one_line_when_base_does_not_answer(tmp_path):
     out = subprocess.run([sys.executable, r.__file__, "--settings", tmp_path / "s", "check"], capture_output=True, text=True)
     assert addr in out.stdout and "Not ready" in out.stdout and "Nothing was sent" in out.stdout
     assert "Traceback" not in out.stderr and "secretkey" not in out.stdout + out.stderr
+
+
+def test_daily_limit_is_1000_unless_the_settings_say_otherwise(tmp_path):
+    base = "CUSTODY_ADDRESS=a\nTOKEN_ADDRESS=b\nEXPLORER_URL=c\nFIERCOIN_RPC_USER=d\nFIERCOIN_RPC_PASS=e\nKEY_FILE=f\nSTATE_FILE=g\n"
+    (tmp_path / "s").write_text(base)
+    assert r.load_settings(tmp_path / "s").rules.max_rise_per_day == 1_000 * F
+    (tmp_path / "s").write_text(base + "MAX_RISE_PER_DAY=2,500\n")
+    assert r.load_settings(tmp_path / "s").rules.max_rise_per_day == 2_500 * F
