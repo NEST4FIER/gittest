@@ -97,8 +97,13 @@ main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
 .info-box small { display: block; margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--fg-muted); text-wrap: pretty; }
 .info-box small:empty { display: none; }
 /* On a phone the addresses break in the middle, into halves of the same length that are easy to compare. */
-#pay-evm { display: block; }
-@media (max-width: 640px) { #pay-evm { max-width: 21.5ch; } #custodian-addr { max-width: 22.5ch; } }
+#pay-evm, #confirm-evm { display: block; }
+#confirm-addr { outline: none; }
+#confirm-evm { margin: 0 0 12px; font-size: 17px; line-height: 1.5; color: var(--fg-gold-pale); }
+#confirm-addr .info-box p { margin: 0 0 8px; }
+#confirm-addr .info-box p:last-child { margin: 0; }
+#confirm-addr .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+@media (max-width: 640px) { #pay-evm, #confirm-evm { max-width: 21.5ch; } #custodian-addr { max-width: 22.5ch; } }
 .pay-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .pay-line b { font: 600 17px/1.5 var(--fg-font-mono); color: var(--fg-gold-pale); overflow-wrap: anywhere; }
 .pay-line .copy { flex: none; margin-left: auto; min-width: 98px; }
@@ -183,6 +188,7 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
       <div id="wrap-msg" aria-live="polite"></div>
 
       <div id="wrap-ask">
+       <div id="ask-form">
         <p class="hint">First say where your wFIER should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
         <div class="field">
           <label class="fg-label" for="evm-addr">Your Base (EVM) address</label>
@@ -193,6 +199,20 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
           <input class="fg-field" id="wrap-amount" type="text" inputmode="decimal" placeholder="12.5" spellcheck="false" autocomplete="off">
         </div>
         <button class="fg-btn" id="ask-btn" onclick="askForWrap()">Get my deposit details</button>
+       </div>
+       <!-- asked when the address came without its capitals, which are its only check against typing mistakes -->
+       <div id="confirm-addr" style="display:none;" tabindex="-1" role="group" aria-labelledby="confirm-title">
+        <div class="info-box">
+          <div class="lbl fg-label" id="confirm-title">Is this your Base address?</div>
+          <span id="confirm-evm" class="mono"></span>
+          <p>Your address came without its usual mix of capital and small letters, so this page added them. It can't tell if a letter or digit is wrong.</p>
+          <p><b>Compare all of it with your wallet.</b> Capital or small letters make no difference. wFIER sent to a wrong address can't be brought back.</p>
+        </div>
+        <div class="buttons">
+          <button class="fg-btn" onclick="confirmAddress()">Yes, this is my address</button>
+          <button class="fg-btn fg-btn--ghost" onclick="changeAddress()">Go back</button>
+        </div>
+       </div>
       </div>
 
       <div id="wrap-result" style="display:none;">
@@ -381,6 +401,46 @@ async function loadInfo() {
   } catch(_) {}
 }
 
+/* ── Base addresses ─────────────────────────────────────────────── */
+// keccak256 (Ethereum's hash) of a short text, under 136 letters, as 64 hex digits.
+function keccak256(text) {
+  const MASK = (1n << 64n) - 1n, rotl = (v, n) => n ? ((v << BigInt(n)) | (v >> BigInt(64 - n))) & MASK : v;
+  const block = new Uint8Array(136);
+  block.set(new TextEncoder().encode(text));
+  block[text.length] ^= 0x01;
+  block[135] ^= 0x80;
+  const a = new Array(25).fill(0n); // the state: 5 by 5 words of 64 bits, a[x + 5 * y]
+  block.forEach((b, i) => { a[i >> 3] |= BigInt(b) << BigInt(8 * (i % 8)); });
+  let lfsr = 1;
+  for (let round = 0; round < 24; round++) {
+    const c = [0, 1, 2, 3, 4].map(x => a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20]); // theta
+    for (let i = 0; i < 25; i++) a[i] ^= c[(i + 4) % 5] ^ rotl(c[(i + 1) % 5], 1);
+    let x = 1, y = 0, moved = a[1]; // rho and pi
+    for (let t = 1; t <= 24; t++) {
+      [x, y] = [y, (2 * x + 3 * y) % 5];
+      [moved, a[x + 5 * y]] = [a[x + 5 * y], rotl(moved, (t * (t + 1) / 2) % 64)];
+    }
+    for (let r = 0; r < 25; r += 5) { // chi
+      const row = a.slice(r, r + 5);
+      for (let i = 0; i < 5; i++) a[r + i] = row[i] ^ (~row[(i + 1) % 5] & MASK & row[(i + 2) % 5]);
+    }
+    for (let j = 0; j < 7; j++) { // iota
+      if (lfsr & 1) a[0] ^= 1n << ((1n << BigInt(j)) - 1n);
+      lfsr = (lfsr << 1) ^ ((lfsr >> 7) * 0x171);
+    }
+  }
+  let hex = "";
+  for (let i = 0; i < 32; i++) hex += Number((a[i >> 3] >> BigInt(8 * (i % 8))) & 255n).toString(16).padStart(2, "0");
+  return hex;
+}
+
+// An address (0x and 40 hex digits, in any case) with the capitals EIP-55 gives it: a letter is a
+// capital when the same digit of keccak256(the address in small letters) is 8 or more.
+function checksumAddress(address) {
+  const small = address.slice(2).toLowerCase(), hash = keccak256(small);
+  return "0x" + [...small].map((c, i) => parseInt(hash[i], 16) >= 8 ? c.toUpperCase() : c).join("");
+}
+
 /* ── Wrap ───────────────────────────────────────────────────────── */
 // A wrap starts with a request: the server answers with the exact amount to send (the amount asked
 // for plus a tag in the last six decimals), which ties the deposit to this Base address. The request's
@@ -390,6 +450,7 @@ let wrapReq   = null;
 let pollTimer = null;
 let shown     = null; // the wrap's state as the page shows it (showStatus)
 let kept      = true; // whether this browser keeps the wrap for a later visit
+let toConfirm = null; // the address (with its capitals) and amount the page is asking about, if it is
 let asked     = 0;    // asks about the wrap's state so far: only the latest one's answer counts
 
 function remember(id) { try { localStorage.setItem(REQ_KEY, id); kept = localStorage.getItem(REQ_KEY) === id; } catch (_) { kept = false; } }
@@ -406,6 +467,35 @@ async function askForWrap() {
   if (!/^[0-9]{1,8}(\.[0-9]{1,8})?$/.test(amount) || Number(amount) < 1) {
     return showMsg("wrap-msg", "err", "Enter an amount of at least 1 FIRC, like 12.5.");
   }
+  // The capitals of an address are its check (EIP-55). Some wallets show it without them: then nothing
+  // can catch a wrong letter, so the page adds the capitals and the person compares the address.
+  const address = checksumAddress(evm), digits = evm.slice(2);
+  if (digits === digits.toLowerCase() || digits === digits.toUpperCase()) {
+    toConfirm = { address: address, amount: amount };
+    document.getElementById("confirm-evm").textContent = address;
+    document.getElementById("ask-form").style.display = "none";
+    document.getElementById("confirm-addr").style.display = "";
+    return document.getElementById("confirm-addr").focus();
+  }
+  if (evm !== address) {
+    return showMsg("wrap-msg", "err", "This address has a typing mistake (its capital letters don't add up). Copy it again from your wallet.");
+  }
+  await requestWrap(address, amount);
+}
+
+// "Yes, this is my address". The first button is off while a request is under way or wrapping is paused.
+async function confirmAddress() {
+  if (!toConfirm || document.getElementById("ask-btn").disabled) return;
+  await requestWrap(toConfirm.address, toConfirm.amount);
+}
+
+function changeAddress() {
+  toConfirm = null;
+  document.getElementById("confirm-addr").style.display = "none";
+  document.getElementById("ask-form").style.display = "";
+}
+
+async function requestWrap(evm, amount) {
   const btn = document.getElementById("ask-btn");
   btn.disabled = true;
   try {
@@ -424,6 +514,7 @@ async function askForWrap() {
     showMsg("wrap-msg", "err", "The bridge's server can't be reached right now. Nothing was set up; please try again in a minute.");
   } finally {
     btn.disabled = false;
+    changeAddress();
   }
 }
 
