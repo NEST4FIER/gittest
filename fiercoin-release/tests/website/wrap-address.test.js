@@ -29,7 +29,7 @@ const CAPS  = '0x' + GOOD.slice(2).toUpperCase();
 function open(address, amount = '12.5', server = { ok: true, status: 200 }) {
   const els = {}, sent = [];
   const element = id => els[id] ||= {
-    value: '', textContent: '', className: '', disabled: false, style: {},
+    value: '', textContent: '', className: '', disabled: false, style: { setProperty() {} },
     append() {}, focus() {}, insertAdjacentHTML() {},
   };
   const page = vm.createContext({

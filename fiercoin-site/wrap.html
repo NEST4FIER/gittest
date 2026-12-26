@@ -109,6 +109,20 @@ main .fg-btn--small { padding-left: 14px; padding-right: 14px; }
 .pay-line .copy { flex: none; margin-left: auto; min-width: 98px; }
 @media (max-width: 640px) { .pay-line .copy { min-height: 44px; } }
 @media (max-width: 359px) { .pay-line { gap: 8px; } .pay-line .copy { min-width: 88px; padding-left: 10px; padding-right: 10px; } }
+/* The exact amount: as large as its box allows, never broken over two lines (--len is its length, set by the page). */
+.exact { padding: 18px 16px 16px; border: 2px solid var(--fg-gold); background: #14100a; container-type: inline-size; }
+.exact > .lbl { color: var(--fg-gold-pale); }
+#pay-amount { display: block; margin: 2px 0 0; font: 700 24px/1.25 var(--fg-font-mono); font-size: clamp(20px, calc(100cqw / (var(--len, 14) * .62)), 46px); letter-spacing: 0; white-space: nowrap; color: var(--fg-gold-pale); }
+#pay-amount .tag-digits { color: var(--fg-gold); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.exact__unit { margin: 6px 0 14px; font-size: 14px; line-height: 1.5; color: var(--fg-text-soft); }
+main .exact .fg-btn { width: 100%; min-height: 56px; font-size: 15px; }
+.dont { margin: 14px 0 0; padding: 12px 14px; border: 1px solid rgba(241, 154, 134, .5); border-left-width: 4px; border-radius: var(--fg-r-s); background: #1d0f0b; font-size: 15px; line-height: 1.5; color: var(--fg-text); text-wrap: pretty; }
+.dont b { display: block; margin-bottom: 3px; font-size: 19px; line-height: 1.3; color: var(--fg-error); overflow-wrap: anywhere; }
+.said { margin: 10px 0 0; font-size: 14px; line-height: 1.5; color: var(--fg-ok); overflow-wrap: anywhere; }
+.said:empty { display: none; }
+.check-amount { font: 600 17px/1.4 var(--fg-font-mono); color: var(--fg-gold-pale); overflow-wrap: anywhere; }
+#paid-msg:empty { display: none; }
+#paid-msg.msg { margin-top: 14px; }
 .mono { font-family: var(--fg-font-mono); overflow-wrap: anywhere; }
 #qr-canvas { display: flex; justify-content: center; margin: 20px auto 0; text-align: center; }
 /* A camera needs a white margin around the code, about four of its little squares wide. */
@@ -189,14 +203,15 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
 
       <div id="wrap-ask">
        <div id="ask-form">
-        <p class="hint">First say where your wFIER should go. You then get an exact amount to send: its last digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
+        <p class="hint">First say where your wFIER should go. You then get an exact amount to send, with extra digits at the end. Those digits tell the bridge that the deposit is yours, so nobody else can claim it.</p>
         <div class="field">
           <label class="fg-label" for="evm-addr">Your Base (EVM) address</label>
           <input class="fg-field" id="evm-addr" type="text" placeholder="0x&hellip; exactly as MetaMask shows it" spellcheck="false" autocomplete="off">
         </div>
         <div class="field">
           <label class="fg-label" for="wrap-amount">Amount (FIRC, at least 1)</label>
-          <input class="fg-field" id="wrap-amount" type="text" inputmode="decimal" placeholder="12.5" spellcheck="false" autocomplete="off">
+          <input class="fg-field" id="wrap-amount" type="text" inputmode="decimal" placeholder="12.5" spellcheck="false" autocomplete="off" aria-describedby="amount-hint">
+          <p class="hint" id="amount-hint" style="margin:8px 0 0;"><b>Don't send this amount.</b> Wait for the exact one on the next screen.</p>
         </div>
         <button class="fg-btn" id="ask-btn" onclick="askForWrap()">Get my deposit details</button>
        </div>
@@ -217,17 +232,26 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
 
       <div id="wrap-result" style="display:none;">
        <div id="pay-details">
-        <div class="info-box">
-          <div class="lbl fg-label">Send exactly</div>
-          <div class="pay-line"><b id="pay-amount"></b><span>FIRC</span><button class="copy fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('pay-amount', this)">Copy</button></div>
-          <small>All 8 decimals. The last six are your wrap's tag: a payment of any other amount can't be matched to you.</small>
+        <div class="info-box exact">
+          <div class="lbl fg-label">1. Send exactly this amount</div>
+          <b id="pay-amount"></b>
+          <p class="exact__unit">FIRC, with every digit. The underlined ones show that the payment is yours.</p>
+          <button class="fg-btn" id="copy-amount" onclick="copyText('pay-amount', this, 'amount-said')">Copy exact amount</button>
+          <p class="said" id="amount-said" aria-live="polite"></p>
+          <p class="dont" id="dont-round"><b>Don't send <span id="round-amount"></span></b>A round number, or any other amount, can't be matched to you. Your <span class="fg-plain">wFIER</span> would not be made until the bridge's operator fixes it by hand.</p>
         </div>
         <div class="info-box">
-          <div class="lbl fg-label">To the bridge's address</div>
-          <div class="pay-line pay-line--addr"><b id="custodian-addr"></b><button class="copy fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('custodian-addr', this)">Copy</button></div>
+          <div class="lbl fg-label">2. To the bridge's address</div>
+          <div class="pay-line pay-line--addr"><b id="custodian-addr"></b><button class="copy fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('custodian-addr', this, 'addr-said')">Copy</button></div>
+          <p class="said" id="addr-said" aria-live="polite"></p>
+        </div>
+        <div class="info-box">
+          <div class="lbl fg-label">3. Before you press Send</div>
+          Your wallet must show <span class="check-amount" id="check-amount"></span> FIRC, all 8 decimals. If it shows <span id="check-round"></span>, stop and paste the exact amount again.
+          <small>Send it as one payment. The network fee goes on top: if your wallet offers to subtract the fee from the amount, leave that off.</small>
         </div>
         <div id="qr-canvas"></div>
-        <p id="qr-caption">Scan with a FierCoin wallet: it fills in the address and the amount.</p>
+        <p id="qr-caption">Or scan this with a FierCoin wallet: it fills in the address and the exact amount for you.</p>
         <p class="pay-web"><a class="fg-btn fg-btn--ghost" id="webwallet-link" href="#" target="_blank" rel="noopener">Pay with the FierCoin web wallet</a></p>
        </div>
         <div class="info-box" id="pay-to">
@@ -236,18 +260,19 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
           <small id="pay-expires"></small>
         </div>
         <ul class="rules" id="pay-rules">
-          <li>Pay it in <b>one</b> transaction, and don't let your wallet take the fee out of the amount: the fee goes on top.</li>
           <li>Pay before the time above. After it, this page no longer shows these details.</li>
-          <li>These details are for this wrap only. For another wrap, ask again.</li>
+          <li>This amount works once. For another wrap, ask again and use the new amount.</li>
         </ul>
         <div id="wrap-status" class="msg info">Waiting for your payment&hellip;</div>
         <details class="paid" id="paid-box">
-          <summary>Already paid? Register it now with its transaction ID</summary>
+          <summary>Paid, but this page still says waiting? Check your payment</summary>
+          <p class="hint">Paste its transaction ID. The page tells you if the amount was right.</p>
           <div class="field">
             <input class="fg-field" id="paid-txid" type="text" placeholder="64 letters and digits, from your wallet" spellcheck="false" autocomplete="off" aria-label="Transaction ID">
           </div>
-          <button class="fg-btn fg-btn--ghost" id="paid-btn" onclick="registerTxid()">Register my deposit</button>
-          <small>Not needed: the bridge's server registers your payment by itself once it is in a block.</small>
+          <button class="fg-btn fg-btn--ghost" id="paid-btn" onclick="registerTxid()">Check my payment</button>
+          <div id="paid-msg" aria-live="polite"></div>
+          <small>Not needed when you sent the exact amount: the bridge's server registers that payment by itself once it is in a block.</small>
         </details>
         <p id="other-wrap"><a href="#" onclick="newWrap(); return false;">Start a different wrap</a></p>
         <p id="next-wrap" style="display:none;"><button class="fg-btn" onclick="newWrap()">Start a new wrap</button></p>
@@ -279,7 +304,7 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
       <h2>Architecture</h2>
       <div class="how-list">
 
-        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIER):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code class="fg-code">wrap()</code> on the wFIER contract and your wFIER arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
+        <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIER):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. A round amount, or any other, can't be matched to you. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code class="fg-code">wrap()</code> on the wFIER contract and your wFIER arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
 
         <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIER → FIRC):</strong> You call <code class="fg-code">redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIER, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
 
@@ -451,6 +476,7 @@ let pollTimer = null;
 let shown     = null; // the wrap's state as the page shows it (showStatus)
 let kept      = true; // whether this browser keeps the wrap for a later visit
 let toConfirm = null; // the address (with its capitals) and amount the page is asking about, if it is
+let typed     = "";   // the amount asked for in this visit, before the page got the exact one
 let asked     = 0;    // asks about the wrap's state so far: only the latest one's answer counts
 
 function remember(id) { try { localStorage.setItem(REQ_KEY, id); kept = localStorage.getItem(REQ_KEY) === id; } catch (_) { kept = false; } }
@@ -509,6 +535,7 @@ async function requestWrap(evm, amount) {
       return showMsg("wrap-msg", "err", "The bridge's server gave an answer this page doesn't understand. Please try again later.");
     }
     remember(d.id);
+    typed = plainAmount(amount);
     showRequest(d);
   } catch (e) {
     showMsg("wrap-msg", "err", "The bridge's server can't be reached right now. Nothing was set up; please try again in a minute.");
@@ -518,8 +545,31 @@ async function requestWrap(evm, amount) {
   }
 }
 
+// An amount as people write it: "100.00" is "100", "012.50" is "12.5".
+function plainAmount(text) {
+  const [whole, frac = ""] = text.split("."), kept = frac.replace(/0+$/, "");
+  return (whole.replace(/^0+(?=\d)/, "") || "0") + (kept ? "." + kept : "");
+}
+
+// The amount someone would send by mistake: the one they typed, or, when the page shows a wrap asked
+// for in an earlier visit, the exact amount without its tag (the last six decimals).
+function roundAmount(exact) { return typed || plainAmount(exact.slice(0, -6)); }
+
+function showAmount(exact) {
+  const el = document.getElementById("pay-amount"), tag = document.createElement("span");
+  tag.className = "tag-digits";
+  tag.textContent = exact.slice(-6);
+  el.textContent = exact.slice(0, -6);
+  el.append(tag); // together still the plain amount: that is what Copy copies
+  el.style.setProperty("--len", exact.length);
+  document.getElementById("check-amount").textContent = exact;
+  for (const id of ["round-amount", "check-round"]) document.getElementById(id).textContent = roundAmount(exact);
+}
+
 function showRequest(d) {
   wrapReq = d;
+  for (const id of ["amount-said", "addr-said"]) document.getElementById(id).textContent = "";
+  clearMsg("paid-msg");
   document.getElementById("wrap-ask").style.display    = "none";
   document.getElementById("wrap-result").style.display = "block";
   showStatus(d);
@@ -543,7 +593,7 @@ function showStatus(d) {
   }
   if (waiting) {
     const uri = "fiercoin:" + CUSTODIAN + "?amount=" + d.amount;
-    document.getElementById("pay-amount").textContent     = d.amount;
+    showAmount(d.amount);
     document.getElementById("custodian-addr").textContent = CUSTODIAN;
     document.getElementById("webwallet-link").href = API + "/wallet/#pay=" + encodeURIComponent(uri);
     drawQR(document.getElementById("qr-canvas"), uri);
@@ -600,9 +650,16 @@ function showStatus(d) {
       "If you paid it anyway, keep this page: a late payment is still registered by itself for 30 days. Otherwise, start a new wrap.");
   } else if (waiting) {
     el.className = "msg info";
-    el.append(kept
-      ? "Waiting for your payment. Once it is in a block (about 2.5 minutes) it is registered by itself; you can close this page and come back later."
-      : "Waiting for your payment. Once it is in a block (about 2.5 minutes) it is registered by itself. Keep this page open: this browser doesn't let it remember your wrap, so it can't show it again later.");
+    el.append("Waiting for a payment of exactly " + d.amount + " FIRC. Once it is in a block (about 2.5 minutes) it is registered by itself" + (kept
+      ? "; you can close this page and come back later."
+      : ". Keep this page open: this browser doesn't let it remember your wrap, so it can't show it again later."));
+    if (d.created && Date.now() / 1000 - d.created > 900) { // long enough for a payment made at once to be in a block
+      const t = document.createElement("small");
+      t.style.display = "block";
+      t.textContent = "Already paid? No payment of this exact amount has come in yet. Look in your wallet at what you sent: " +
+        "if it was " + roundAmount(d.amount) + " or any other amount, don't pay again. Check your payment below.";
+      el.append(t);
+    }
   } else {
     el.className = "msg err";
     el.append("This page can't show this wrap's state right now, so don't pay it for now. Please come back later.");
@@ -634,13 +691,17 @@ async function refreshRequest() {
   if (d.status === "registered" && d.confirmations >= 12) clearInterval(pollTimer);
 }
 
+// Asks the server to register a payment by its transaction ID. The server does that only for the exact
+// amount and the address of this wrap's request, so nobody can claim someone else's payment here. For a
+// payment of any other amount it says so, and the page tells the person what to do about it.
 async function registerTxid() {
   clearMsg("wrap-msg");
+  clearMsg("paid-msg");
   const txid = document.getElementById("paid-txid").value.trim();
   if (!/^[0-9a-fA-F]{64}$/.test(txid)) {
-    return showMsg("wrap-msg", "err", "A transaction ID has 64 letters and digits (0-9 and a-f). Copy it from your wallet.");
+    return showMsg("paid-msg", "err", "A transaction ID has 64 letters and digits (0-9 and a-f). Copy it from your wallet.");
   }
-  const btn = document.getElementById("paid-btn");
+  const btn = document.getElementById("paid-btn"), exact = wrapReq.amount;
   btn.disabled = true;
   try {
     const r = await fetch(API + "/api/wrap/pending", {
@@ -648,13 +709,19 @@ async function registerTxid() {
       body: JSON.stringify({ txid: txid, evm_address: wrapReq.evm_address })
     });
     const d = (await r.json().catch(() => null)) || {};
-    if (r.ok) showMsg("wrap-msg", "ok", d.amount && d.evm_address
+    if (r.ok) showMsg("paid-msg", "ok", d.amount && d.evm_address
       ? "Registered: " + d.amount + " wFIER is minted to " + d.evm_address + " once the deposit has 6 confirmations."
       : "Registered: your wFIER is minted once the deposit has 6 confirmations.");
-    else showMsg("wrap-msg", r.status === 409 ? "info" : "err", d.error || ("The bridge's server said " + r.status + "."));
+    else {
+      const other = /^No wrap request asked for exactly ([0-9]+\.[0-9]{8}) FIRC/.exec(d.error || "");
+      showMsg("paid-msg", r.status === 409 ? "info" : "err", other
+        ? "This payment was " + plainAmount(other[1]) + " FIRC, not the exact " + exact + " FIRC of this wrap, so it couldn't be matched to you. " +
+          "Don't pay again. Give this transaction ID and your Base address to the bridge's operator, who has to fix it by hand."
+        : d.error || ("The bridge's server said " + r.status + "."));
+    }
     refreshRequest();
   } catch (e) {
-    showMsg("wrap-msg", "err", "The bridge's server can't be reached right now. Your payment is still registered by itself once it is in a block.");
+    showMsg("paid-msg", "err", "The bridge's server can't be reached right now. Your payment is still registered by itself once it is in a block.");
   } finally {
     btn.disabled = false;
   }
@@ -665,15 +732,34 @@ function newWrap() {
   if (wrapReq && !["registered", "stopped", "expired"].includes(shown) &&
       !confirm("Start a different wrap? Only do this if you have NOT paid the wrap you asked for before: this page won't show it again.")) return;
   forget();
+  typed = "";
+  document.getElementById("paid-txid").value = "";
   clearMsg("wrap-msg");
   document.getElementById("wrap-result").style.display = "none";
   document.getElementById("wrap-ask").style.display    = "block";
 }
 
-function copyText(id, btn) {
-  const text = document.getElementById(id).textContent;
-  const done = () => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy", 1500); };
-  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => {});
+// Copies an element's text and says under it what was copied. Where the browser doesn't let a page
+// copy (inside some apps), the text is selected, and the page says to copy it by hand.
+async function copyText(id, btn, said) {
+  const el = document.getElementById(id), text = el.textContent, exact = document.getElementById("pay-amount").textContent;
+  const label = btn.dataset.label = btn.dataset.label || btn.textContent;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
+    try {
+      const pick = window.getSelection();
+      pick.selectAllChildren(el);
+      ok = document.execCommand("copy");
+      if (ok) pick.removeAllRanges();
+    } catch (_) {}
+  }
+  const note = document.getElementById(said);
+  if (!ok) return note.textContent = "This browser didn't let the page copy it. Press and hold it above, then choose Copy.";
+  note.textContent = id === "pay-amount"
+    ? "Copied " + text + ". Paste it as the amount in your wallet."
+    : "Address copied. The amount that goes with it is " + exact + ", not " + roundAmount(exact) + ".";
+  btn.textContent = "Copied";
+  setTimeout(() => { btn.textContent = label; }, 1500);
 }
 
 // Back on the page: show the wrap asked for earlier, if the server still has it. While the server
