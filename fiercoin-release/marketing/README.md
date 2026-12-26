@@ -8,9 +8,10 @@ Everything here is ready to copy and paste. Nothing has been posted.
 | [`show-hn.md`](show-hn.md) | A "Show HN" post about paying over mesh radio, plus answers to the questions people will ask | Hacker News |
 | [`video-script-60s.md`](video-script-60s.md) | A 60-second video of a payment with no internet | TikTok, YouTube Shorts, Instagram Reels, X |
 | [`short-posts.md`](short-posts.md) | 9 short posts, one idea each | Nostr and X, one every day or two |
+| [`app-news.md`](app-news.md) | News about the Android app: a gold picture, and a text for each account | Your own X, Discord and Telegram |
 | [`community-welcome.md`](community-welcome.md) | Pinned welcome message, rules, and quick answers | Your FierCoin Discord server and Telegram group |
 | [`account-kit.md`](account-kit.md) | Step-by-step setup for the FierCoin X account, Discord server and Telegram group: names, bio, channels, safety | Do this first, before posting |
-| [`images/`](images/) | Profile pictures, X header, Discord icon and banner, and a square picture for posts, all in FierCoin's black and gold (drawn by [`make-post-images.js`](../branding/make-post-images.js)) | Account setup and posts |
+| [`images/`](images/) | Profile pictures, X header, Discord icon and banner, a square picture for posts, and one for the news about the Android app, all in FierCoin's black and gold (drawn by [`make-post-images.js`](../branding/make-post-images.js)) | Account setup and posts |
 
 The first round of posts (X thread, Reddit, Discord announcement, a note for a local shop) is in [`../launch-posts.md`](../launch-posts.md).
 

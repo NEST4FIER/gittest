@@ -42,10 +42,12 @@ each carry a copy, so every page works on its own and nothing is loaded from oth
 | `make-font.sh` | `style/fonts/cinzel-fier.woff2` | Python with `fonttools` and `brotli` |
 | `make-icons.py` | every icon, put where it is used | Node with Playwright; Python with Pillow and NumPy |
 | `make-share-image.js` | `fiercoin-site/og.png`, the picture shown when someone shares a link | Node with Playwright; the font Inter |
-| `make-post-images.js` | the five pictures in `../marketing/images/`, for Discord, Telegram and X | Node with Playwright; the font Inter |
+| `make-post-images.js` | the six pictures in `../marketing/images/`, for Discord, Telegram and X | Node with Playwright; the font Inter |
 
-`draw.js` is what the last two share: it turns a page into a picture. It does nothing on its own. Without the font Inter
-(package `fonts-inter`) the pictures still come out, but their small words get other letters.
+`draw.js` is what the last two share: it turns a page into a picture. `app-screen.js` opens the app's own page and takes
+the picture of its wallet screen for `app-news.png`. Neither does anything on its own: when the app looks different, run
+`make-post-images.js` again. Without the font Inter (package `fonts-inter`) the pictures still come out, but their small
+words get other letters.
 
 ## Good to know
 
