@@ -4,8 +4,9 @@
 const fs = require('fs');
 const path = require('path');
 const { inline, draw } = require('./draw');
+const { walletScreen } = require('./app-screen');
 
-const MAX_KB = 1900; // X takes pictures up to 2 MB
+const MAX_KB = 1900; // X takes profile pictures up to 2 MB
 
 // Colors, lettering, coin and divider come from the shared style, by name: when the look changes, run this again.
 const style = fs.readFileSync(path.join(__dirname, 'style/fier-gold.css'), 'utf8')
@@ -14,6 +15,7 @@ const coin = inline('logo.svg', 'image/svg+xml');
 const smallCoin = inline('logo-small.svg', 'image/svg+xml'); // without the small lettering: these icons are mostly seen at 40 to 54 px
 
 const gold = (part) => `color-mix(in srgb, var(--fg-gold) ${part * 100}%, transparent)`; // see-through gold
+const dim = (part) => `color-mix(in srgb, var(--fg-gold) ${part * 100}%, var(--fg-onyx))`; // the same gold with less light on it
 
 const MOTTO = '<b>F</b>reedom <b>I</b>s<br><b>E</b>veryone&rsquo;s <b>R</b>ight';
 
@@ -97,6 +99,39 @@ const pictures = {
 <p class="words" data-room="900">A coin nobody owns.<br>Mine it free on your phone or PC.<br>No ID, no bank, no permission.</p><p class="address" data-room="900">nest4fier.github.io/gittest/fiercoin</p></div>`)],
 };
 
-const folder = path.resolve(process.argv[2] || path.join(__dirname, '../marketing/images'));
-draw(Object.entries(pictures).map(([name, [width, height, html, scale]]) => ({ file: path.join(folder, name), width, height, scale, maxKb: MAX_KB, html })))
-  .catch((e) => { console.error(e); process.exit(1); });
+// For the news about the Android app: a wallet of onyx and gold, with the coin as its clasp and a plain phone (no real brand) in it.
+// On the phone is the real app. The light comes from behind the coin, at 540, 540.
+const pocket = 'M40 1120V576A36 36 0 0 1 76 540H416A22 22 0 0 1 437.7 558.2A104 104 0 0 0 642.3 558.2A22 22 0 0 1 664 540H1004A36 36 0 0 1 1040 576V1120Z';
+const appNews = (screen) => page(1080, 1080, `
+  body { background: radial-gradient(ellipse 760px 600px at 540px 300px, ${gold(.5)}, ${gold(.2)} 24%, ${gold(.07)} 45%, transparent 76%), var(--fg-onyx); }
+  .phone { position: absolute; left: 163px; top: 24px; width: 754px; height: 560px; overflow: hidden; padding: 4px 4px 0; border-radius: 80px 80px 0 0; background: linear-gradient(90deg, ${dim(.5)}, ${dim(.75)} 30%, var(--fg-gold) 50%, ${dim(.75)} 70%, ${dim(.5)}); }
+  .glass { height: 100%; padding: 64px 13px 0; border-radius: 76px 76px 0 0; background: radial-gradient(circle at 373px 38px, var(--fg-onyx-4), #000 10px, ${dim(.18)} 10.5px, ${dim(.18)} 11.5px, transparent 12px), var(--fg-onyx-1); box-shadow: inset 0 0 0 13px #000; }
+  .glass img { width: 100%; }
+  .phone::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 377px 516px, ${gold(.7)} 92px, ${gold(.3)} 118px, ${gold(.12)} 158px, transparent 225px), linear-gradient(transparent 480px, #000a 516px); }
+  .rings { mask: linear-gradient(#000 300px, transparent 700px); }
+  .coin { position: absolute; left: 448px; top: 448px; width: 184px; height: 184px; filter: drop-shadow(0 2px 4px #0008); }
+  .all { padding-top: 666px; }
+  .name { padding-left: .14em; font-size: 38px; letter-spacing: .14em; }
+  .motto { margin-top: 12px; font-size: 100px; line-height: 96px; letter-spacing: .02em; }
+  .motto b { font-weight: 600; }
+  .words { margin-top: 12px; font-size: 38px; line-height: 48px; }
+  .address { margin-top: 10px; font-size: 34px; font-weight: 500; line-height: 42px; }`,
+`<svg class="rings" width="1080" height="1080">${rings(540, 540, 330, .3, 190)}</svg>
+<div class="phone"><div class="glass"><img src="${screen}" alt=""></div></div>
+<svg width="1080" height="1080"><defs>
+<radialGradient id="light" gradientUnits="userSpaceOnUse" cx="540" cy="540" r="340"><stop offset=".3" stop-color="var(--fg-gold)"/><stop offset="1" stop-color="${gold(0)}"/></radialGradient>
+<radialGradient id="ring"><stop offset=".86" stop-color="${dim(.38)}"/><stop offset="1" stop-color="var(--fg-gold)"/></radialGradient>
+<radialGradient id="onyx" gradientUnits="userSpaceOnUse" cx="540" cy="556" r="600"><stop stop-color="${dim(.23)}"/><stop offset=".3" stop-color="${dim(.12)}"/><stop offset=".6" stop-color="${dim(.065)}"/><stop offset="1" stop-color="${dim(.035)}"/></radialGradient>
+<linearGradient id="edge"><stop stop-color="${dim(.6)}"/><stop offset=".3" stop-color="${dim(.78)}"/><stop offset=".5" stop-color="var(--fg-gold-pale)"/><stop offset=".7" stop-color="${dim(.78)}"/><stop offset="1" stop-color="${dim(.6)}"/></linearGradient>
+<filter id="soft"><feGaussianBlur stdDeviation="9"/></filter></defs>
+<path d="${pocket}" stroke="url(#light)" stroke-width="18" filter="url(#soft)"/><circle cx="540" cy="540" r="104" fill="url(#ring)" stroke="none"/>
+<path d="${pocket}" fill="url(#onyx)" stroke="url(#edge)" stroke-width="3.5"/>
+<path d="M63 578V1080M1017 578V1080" stroke="${dim(.34)}" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="10 8"/></svg>
+<img class="coin" src="${coin}" alt="">
+<div class="all"><p class="name">THE FIERCOIN APP FOR ANDROID</p><p class="motto">Now in Black<br><b>and Gold</b></p><p class="words">Takes better care of your wallets.</p><p class="address">Free at nest4fier.github.io/gittest/fiercoin</p></div>`);
+
+(async () => {
+  const folder = path.resolve(process.argv[2] || path.join(__dirname, '../marketing/images'));
+  pictures['app-news.png'] = [1080, 1080, appNews(await walletScreen()), 2];
+  await draw(Object.entries(pictures).map(([name, [width, height, html, scale]]) => ({ file: path.join(folder, name), width, height, scale, maxKb: MAX_KB, html })));
+})().catch((e) => { console.error(e); process.exit(1); });
