@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { inline, draw } = require('./draw');
-const { walletScreen } = require('./app-screen');
+const { appScreen } = require('./app-screen');
 
 const MAX_KB = 1900; // X takes profile pictures up to 2 MB
 
@@ -132,6 +132,7 @@ const appNews = (screen) => page(1080, 1080, `
 
 (async () => {
   const folder = path.resolve(process.argv[2] || path.join(__dirname, '../marketing/images'));
-  pictures['app-news.png'] = [1080, 1080, appNews(await walletScreen()), 2];
+  const wallet = await appScreen('wallet', 800, 6, { type: 'png' }); // many pixels: app-news.png shows the app almost twice as large as a phone does
+  pictures['app-news.png'] = [1080, 1080, appNews('data:image/png;base64,' + wallet.toString('base64')), 2];
   await draw(Object.entries(pictures).map(([name, [width, height, html, scale]]) => ({ file: path.join(folder, name), width, height, scale, maxKb: MAX_KB, html })));
 })().catch((e) => { console.error(e); process.exit(1); });

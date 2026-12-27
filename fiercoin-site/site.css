@@ -46,15 +46,39 @@ html { scroll-padding-top: 52px; } /* jump links and the Tab key stop below the 
 .device { padding-bottom: 12px; }
 .device__icon { display: block; width: 46px; height: 46px; margin: 2px auto 14px; color: var(--fg-gold); }
 .device > h3 { margin: 0 0 6px; font-size: 20px; text-align: center; }
+
+/* The real app, on a phone in the Android card. On small screens it stands right below the Download button, so that the button still comes
+   first. On big screens it stands on the card: see "min-width: 861px" below. */
+.device--app > .device__app {
+  position: relative; box-sizing: border-box; width: 88%; max-width: 250px; margin: 26px auto 0; padding: 27px 8px 0;
+  border: solid transparent; border-width: 3px 3px 0; border-radius: 44px 44px 0 0;
+  background: /* the camera, the glass, the gold edge */
+    radial-gradient(circle at 50% 13px, var(--fg-onyx-4), var(--fg-onyx) 4.5px, #2c230e 5px, transparent 6px) padding-box,
+    linear-gradient(var(--fg-onyx), var(--fg-onyx)) padding-box,
+    linear-gradient(90deg, rgba(242, 193, 78, .5), rgba(242, 193, 78, .75) 30%, var(--fg-gold) 50%, rgba(242, 193, 78, .75) 70%, rgba(242, 193, 78, .5)) border-box, var(--fg-onyx);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); /* its lower end fades into the card */
+}
+.device__app img { display: block; width: 100%; height: auto; }
+.device__app a { position: absolute; inset: 0; } /* people press the button in the picture: this leads them to the real one */
+
 .device__meta { margin: 0 0 6px; font-size: 10.5px; text-align: center; }
 .device__what { margin: 0 0 18px; font-size: 15px; text-align: center; }
 .device > .fold { margin-top: 20px; }
+.device > .fold:not([open]) + .fold { margin-top: 0; } /* two closed rows stand close together */
 .device .fold ol { margin-bottom: 10px; padding-left: 22px; font-size: 15px; line-height: 1.6; }
 .device__note { font-size: 14px; line-height: 1.6; color: var(--fg-muted); }
+@media screen and (min-width: 861px) { /* the phone rises above its card, and the steps beside it keep that room free */
+  .device--app > .device__app { position: absolute; left: 0; right: 0; bottom: calc(100% - 72px); max-width: 236px; margin: 0 auto; }
+  .device--app > h3:first-child { margin-top: 60px; } /* level with the names of the other two, which have a small drawing */
+  .home-start .fg-roman { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 12px; min-height: 190px; max-width: none; margin: -9px 0 24px; margin-inline-start: calc(100% / 3 + 33px); }
+  .devices { margin-top: 0; }
+  #start { scroll-margin-top: max(-48px, -3.75vw); } /* less empty room above the heading, so that the Download buttons fit on the screen */
+}
 @media (max-width: 860px) {
   .home-start .fg-roman { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 460px; }
   .devices { grid-template-columns: minmax(0, 1fr); max-width: 520px; margin-left: auto; margin-right: auto; }
 }
+@media print { .device__app, .device__icon { display: none; } } /* no black phone on paper, and no drawings on the other two: the names stay level */
 
 .home-coin .fg-stats { max-width: 1040px; margin: 0 auto; }
 

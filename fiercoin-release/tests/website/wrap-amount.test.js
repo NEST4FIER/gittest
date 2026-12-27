@@ -1,6 +1,6 @@
 // Tests how the website's wrap page (fiercoin-site/wrap.html) makes people send the exact amount: the
 // page's own script runs here with a stand-in for the browser, and nothing goes out to the internet.
-// Run: node --test 'fiercoin-release/tests/website/*.test.js'
+// Run: node --test fiercoin-release/tests/website/wrap-amount.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
