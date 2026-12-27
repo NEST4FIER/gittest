@@ -2,7 +2,7 @@
 
 Runs an always-on FierCoin node, plus the FierCoin Explorer website and the iPhone web wallet at a free secure (https) address.
 
-**Needs:** a fresh **Ubuntu 24.04** x86_64 server. 1 GB of RAM is enough, for example a $5–6/month droplet.
+**Needs:** a fresh **Ubuntu 24.04** or **26.04** x86_64 server. 1 GB of RAM is enough, for example a $5–6/month droplet.
 
 Log in as root, then run:
 
@@ -22,7 +22,7 @@ What it does:
 
 - **Network page:** the explorer's Network page counts the computers connected to this node by country (never showing their addresses). The installer downloads the free DB-IP country list (CC BY 4.0) to `/var/lib/fiercoin/dbip-country-lite.csv.gz`, and again when it's over 25 days old. If the download fails, the page shows totals only.
 
-It is safe to run again to update; the blockchain is kept.
+It is safe to run again to update; the blockchain is kept. That includes a server that was upgraded from Ubuntu 24.04 to 26.04: run the same command again. On any other version the installer stops before it changes anything.
 
 The files in `bin/` are FierCoin 0.21.4.4 and the Explorer (`../explorer`), which also serves the iPhone web wallet.
 
@@ -46,6 +46,8 @@ If the old node didn't get to close the wallet (for example, a power cut during 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/3d5d6abf195552013d8f12e0ac8e9573ca9ca5a9/fiercoin-release/server/install.sh | FIERCOIN_BASE=https://raw.githubusercontent.com/NEST4FIER/gittest/3d5d6abf195552013d8f12e0ac8e9573ca9ca5a9/fiercoin-release/server/bin bash
 ```
+
+This way back only works on Ubuntu 24.04. The 0.21.4.3 programs need libraries that Ubuntu 26.04 no longer has, and that older installer refuses to run there. So if a server still runs 0.21.4.3, update FierCoin before you upgrade Ubuntu. If you're already on 26.04 and the node won't start, don't delete anything in `/var/lib/fiercoin` (the welcome wallet is in there): ask for help first.
 
 Friends who want to help can run a home node (`../home-node/`), one command on a Raspberry Pi or an old PC. It's the node only, without the website, and it never installs on a computer that has this server on it.
 

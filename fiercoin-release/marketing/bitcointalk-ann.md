@@ -74,7 +74,7 @@ You can mine it on a phone. You can pay with it when the internet is down. And a
 [li][b]Blocks keep coming.[/b] When no block has been found for 10 minutes, the main server mines with one low-priority thread, and stops the moment anyone else finds a block. Whatever it mines goes to the welcome coins.[/li]
 [li][b]Coin vaults.[/b] Anyone can lock their coins until a date, so nobody can move them before then, not even the owner. The network enforces it, and the explorer lists every vault and the total locked.[/li]
 [li][b]Ready for shops.[/b] "Charge an amount" shows a QR code with the amount in it and says Paid when it arrives. "Print pay-me cards" makes 10 business cards with your QR code.[/li]
-[li][b]Run your own node in one command.[/b] On any Ubuntu 24.04 server with 1 GB of RAM, the installer sets up a node, the explorer, the web wallet at its own https address, and Tor.[/li]
+[li][b]Run your own node in one command.[/b] On any Ubuntu 24.04 or 26.04 server with 1 GB of RAM, the installer sets up a node, the explorer, the web wallet at its own https address, and Tor.[/li]
 [/list]
 
 [size=12pt][b]Links[/b][/size]

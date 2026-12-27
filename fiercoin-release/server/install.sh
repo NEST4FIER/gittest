@@ -3,7 +3,7 @@
 # the FierCoin Explorer website, and the FierCoin web wallet for iPhone.
 # A free secure (https) address is set up automatically: https://<ip-with-dashes>.sslip.io
 #
-# Use on a fresh Ubuntu 24.04 server, logged in as root:
+# Use on a fresh Ubuntu 24.04 or 26.04 server, logged in as root:
 #   curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/claude/salon-work-website-95l1m7/fiercoin-release/server/install.sh | bash
 #
 # Safe to run again: it updates the programs and keeps the blockchain.
@@ -25,7 +25,10 @@ die() { printf '\n\033[1;31mERROR: %s\033[0m\n' "$*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "Please run this as root (or put 'sudo' in front)."
 [ "$(uname -m)" = x86_64 ] || die "This server is $(uname -m); FierCoin's server files are for x86_64 (Intel/AMD) servers."
 . /etc/os-release
-[ "${ID:-}" = ubuntu ] && [ "${VERSION_ID:-}" = "24.04" ] || die "Please use Ubuntu 24.04 (this server is ${PRETTY_NAME:-unknown})."
+case "${ID:-}:${VERSION_ID:-}" in
+  ubuntu:24.04 | ubuntu:26.04) ;;
+  *) die "Please use Ubuntu 24.04 or 26.04 (this server is ${PRETTY_NAME:-unknown}). Nothing was changed." ;;
+esac
 [[ "$WELCOME" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "FIERCOIN_WELCOME must be a number of FIRC, like 25."
 
 say "Installing the web server, Tor and the firewall"

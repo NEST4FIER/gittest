@@ -1,4 +1,4 @@
-# Tests the FierCoin server installer on a fresh Ubuntu 24.04 machine.
+# Tests the FierCoin server installer on fresh Ubuntu 24.04 and 26.04 machines.
 # Runs install.sh twice (it must be safe to run again), then checks that the node and Tor
 # are running, that the node got a private .onion address, and that welcome coins and the
 # keeper are set up. The keeper is tested on a private test network (regtest): these test
@@ -25,7 +25,11 @@ defaults:
 
 jobs:
   install:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -143,10 +147,31 @@ jobs:
           b=$(grep -Eo '[a-z2-7]{56}\.onion' install2.log | head -1)
           echo "first: $a  second: $b"; test -n "$a" && test "$a" = "$b"
 
+  # Any other system must be refused with a clear message, before anything is changed.
+  refuse:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:25.10", "debian:12"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh refuses ${{ matrix.image }}
+        run: |
+          docker run --rm -v "$PWD/fiercoin-release/server:/srv/fc:ro" "${{ matrix.image }}" bash -c '
+            if bash /srv/fc/install.sh >/tmp/out 2>&1; then echo "It did not refuse"; exit 1; fi
+            cat /tmp/out
+            grep -F "Please use Ubuntu 24.04 or 26.04" /tmp/out && test ! -e /opt/fiercoin && test ! -e /var/lib/fiercoin'
+
   # Tor is broken (a bad line in torrc): the install must still finish and say Tor failed,
   # not "not ready yet".
   tor-broken:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -178,7 +203,11 @@ jobs:
 
   # The owner already set up Tor's control port: leave it alone, don't add a second one.
   tor-customised:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -207,7 +236,11 @@ jobs:
   # the installer stops the old node normally first.
   update:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -223,6 +256,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/published"
           git archive "$BASE" fiercoin-release/server | tar -x -C "$RUNNER_TEMP/published"
           P="$RUNNER_TEMP/published/fiercoin-release/server"
+          # The installer before this one only ran on Ubuntu 24.04. On 26.04, skip that one check, to
+          # get a server like one that was set up on 24.04 and then upgraded.
+          . /etc/os-release
+          sed -i "s/= \"24\.04\" \]/= \"$VERSION_ID\" ]/" "$P/install.sh"
           sudo env FIERCOIN_BASE="file://$P/bin" bash "$P/install.sh" | tee install-old.log
           echo "published version: $(/opt/fiercoin/fiercoind -version | head -1)"
 
