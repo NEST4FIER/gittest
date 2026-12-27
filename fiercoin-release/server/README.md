@@ -47,7 +47,7 @@ If the old node didn't get to close the wallet (for example, a power cut during 
 curl -fsSL https://raw.githubusercontent.com/NEST4FIER/gittest/3d5d6abf195552013d8f12e0ac8e9573ca9ca5a9/fiercoin-release/server/install.sh | FIERCOIN_BASE=https://raw.githubusercontent.com/NEST4FIER/gittest/3d5d6abf195552013d8f12e0ac8e9573ca9ca5a9/fiercoin-release/server/bin bash
 ```
 
-This way back only works on Ubuntu 24.04. The 0.21.4.3 programs need libraries that Ubuntu 26.04 no longer has, and that older installer refuses to run there. So if a server still runs 0.21.4.3, update FierCoin before you upgrade Ubuntu. If you're already on 26.04 and the node won't start, don't delete anything in `/var/lib/fiercoin` (the welcome wallet is in there): ask for help first.
+This way back only works on Ubuntu 24.04. The 0.21.4.3 programs need libraries that Ubuntu 26.04 no longer has, and that older installer refuses to run there. So if a server still runs 0.21.4.3, it's safest to update FierCoin before you upgrade Ubuntu (updating it afterwards works too, as long as the old node was closed properly). If you're already on 26.04 and the node won't start, don't delete anything in `/var/lib/fiercoin` (the welcome wallet is in there): ask for help first.
 
 Friends who want to help can run a home node (`../home-node/`), one command on a Raspberry Pi or an old PC. It's the node only, without the website, and it never installs on a computer that has this server on it.
 
