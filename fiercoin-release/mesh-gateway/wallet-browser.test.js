@@ -441,7 +441,7 @@ test('Android app: a QR code with a broken amount still fills in the address, an
 // refuses: how many times Android refuses to start the node, runs: false if it isn't running yet, fails: why it can't start,
 // error: why it couldn't start some time ago, turningOff: true while it is still turning off,
 // full: the storage is full, and what the node says about every wallet then (a key of SAYS),
-// asks: Android has to ask first whether the app may save to Downloads (only Android 8 and 9 do that) }.
+// asks: Android has to ask first whether the app may save to Downloads and Pictures (only Android 8 and 9 do that) }.
 // No wallet is open at the start, except those in s.opened. It tells which ones are open, and whether the node opens them by itself the next time;
 // s.tried has every try. A broken wallet is one of the keys of SAYS.
 function androidWallets(s) {
@@ -493,6 +493,7 @@ function androidWallets(s) {
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!s.away }); // the app is not on the screen
   Object.assign(Fier, { rpc, walletRpc, activeWallet: () => s.active, setActiveWallet: (n) => { s.active = n; },
     backup: () => { s.backups = (s.backups || 0) + 1; return s.asks ? '' : s.full ? 'Backup failed. ' + Fier.storageFull() : s.active in s.opened ? 'Saved to your Downloads folder as backup.dat.' : 'Backup failed: ' + JSON.parse(walletRpc('backupwallet', '[]')).error.message; },
+    saveImage: () => { s.cards = (s.cards || 0) + 1; return s.asks ? '' : 'Saved to your photos, in the FierCoin album.'; },
     restoreWallet: () => { if (s.full) return 'ERROR: ' + Fier.storageFull(); s.wallets['restored-20261223-101500'] = s.backup; return 'restored-20261223-101500'; },
     walletsBack: () => JSON.stringify(s.back || {}),
     walletFiles: () => JSON.stringify(Object.keys(s.wallets).filter((name) => s.broke(name) !== 'noFile')),
@@ -834,6 +835,39 @@ test('Android app: Android 8 and 9 ask once whether the app may save to Download
       assert.equal(await says(''), 'Saved to your Downloads folder as backup.dat.' + (userAgent === old ? ' Your wallet “Savings” needs a new backup too: open it under More > Wallets.' : ''));
       assert.equal(await says("switchWallet('Savings')"), 'Saved to your Downloads folder as backup.dat.');
     }
+  } finally {
+    b.close();
+  }
+});
+
+test('Android app: Android 8 and 9 ask once whether the app may save the pay-me card, and the answer belongs to the card or to the backup', { skip: !exe && 'no Edge/Chrome/Chromium found' }, async () => {
+  const b = await launch(exe);
+  try {
+    const save = "[...document.querySelectorAll('#paycard button')].find((x) => x.textContent === 'Save as a picture').click()";
+    const says = (id) => b.evaluate(`$('${id}').textContent`), red = () => b.evaluate("$('pcMsg').classList.contains('bad')");
+    const count = () => b.evaluate('[__s.cards || 0, __s.backups || 0]');
+    await openFresh(b, { active: 'phone', wallets: { phone: { addr: 'firc1phone', coins: 90 } }, asks: true });
+    await b.evaluate(`openPayCard(); ${save}; ${save}`);
+    assert.deepEqual(await count(), [1, 0], 'the second half of a double tap does nothing while Android asks');
+    assert.match(await says('pcMsg'), /^Tap “Allow”.*photos/, 'why Android asks');
+    assert.equal(await red(), false);
+    await b.evaluate('storageAnswer(false)');
+    assert.match(await says('pcMsg'), /^Not saved.*tap “Allow”.*Settings > Apps > FierCoin > Permissions/);
+    assert.equal(await red(), true);
+    assert.deepEqual(await count(), [1, 0]);
+    await b.evaluate(save); // it asks again
+    await b.evaluate('__s.asks = false; storageAnswer(true)');
+    assert.equal(await says('pcMsg'), 'Saved to your photos, in the FierCoin album.');
+    assert.equal(await red(), false);
+    assert.deepEqual(await count(), [3, 0], 'a yes for the card makes no backup');
+    // The other way round: after a card, a yes for a backup saves the backup.
+    await b.evaluate("$('paycard').style.display = 'none'; openMore('dSafe'); __s.asks = true; backup(); __s.asks = false; storageAnswer(true)");
+    assert.deepEqual(await count(), [3, 2], 'a yes for the backup saves no card');
+    assert.equal(await says('safeMsg'), 'Saved to your Downloads folder as backup.dat.');
+    // Allowed already, or Android 10 and newer: saved at the first tap.
+    await b.evaluate(`openPayCard(); ${save}`);
+    assert.deepEqual(await count(), [4, 2]);
+    assert.equal(await says('pcMsg'), 'Saved to your photos, in the FierCoin album.');
   } finally {
     b.close();
   }

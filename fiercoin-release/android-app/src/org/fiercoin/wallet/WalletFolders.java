@@ -42,8 +42,8 @@ final class WalletFolders {
     }
 
     /**
-     * Saves a backup in this folder (the phone's Downloads). It never overwrites a file, and if something goes wrong,
-     * no half one stays behind that looks like a good backup.
+     * Saves a backup in this folder (the phone's Downloads), or a pay-me card in Pictures/FierCoin. It never overwrites
+     * a file, and if something goes wrong, no half one stays behind that looks like a good backup.
      */
     static void save(File backup, File folder) throws IOException {
         File copy = new File(folder, backup.getName());

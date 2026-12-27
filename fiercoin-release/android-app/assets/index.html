@@ -986,10 +986,14 @@ function printPayCards() {
   Promise.all([...$('printSheet').querySelectorAll('img')].map(i => i.decode().catch(() => {})))
     .then(() => Fier.print('FierCoin pay-me cards')); // Android's print screen: a printer, or Save as PDF
 }
+let nextCard = 0; // like nextBackup
 function savePayCard() {
+  if (performance.now() < nextCard) return;
   const r = Fier.saveImage(cardPng().split(',')[1], 'fiercoin-pay-me-card.png');
-  show('pcMsg', r, r.indexOf('Saved') === 0);
+  if (!r) { askedFor = 'pcMsg'; nextCard = performance.now() + 1000; } // Android 8 or 9 asks first
+  cardAnswer(r || 'Tap “Allow”, so that FierCoin can save the card with your photos.', !r || r.indexOf('Saved') === 0);
 }
+function cardAnswer(text, ok) { show('pcMsg', text, ok); $('pcMsg').scrollIntoView({ block: 'nearest' }); }
 
 // ---------- send ----------
 let sendAll = false;
@@ -1207,7 +1211,11 @@ function backup(fromSetup) {
 }
 // The app calls this. Only Android 8 and 9 ask, and only until the answer is yes.
 function storageAnswer(yes) {
-  nextBackup = 0;
+  nextBackup = nextCard = 0;
+  if (askedFor === 'pcMsg') {
+    if (yes) return savePayCard();
+    return cardAnswer('Not saved, because FierCoin isn’t allowed to use your photos. Try again, and tap “Allow” when Android asks. If it doesn’t ask any more, open Android’s Settings > Apps > FierCoin > Permissions and turn on “Storage”.', false);
+  }
   if (yes) return backup(askedFor === 'setupMsg');
   answer(askedFor, 'Not saved, because FierCoin isn’t allowed to use your Downloads folder. Try again, and tap “Allow” when Android asks. If it doesn’t ask any more, open Android’s Settings > Apps > FierCoin > Permissions and turn on “Storage”.', false);
 }
