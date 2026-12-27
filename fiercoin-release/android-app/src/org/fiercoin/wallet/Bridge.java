@@ -21,6 +21,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -205,7 +206,10 @@ Bridge(MainActivity a) {
         }
     }
 
-    /** Saves a PNG picture (base64) into the phone's Pictures/FierCoin folder. Returns a message for the user. */
+    /**
+     * Saves a PNG picture (base64) into the phone's Pictures/FierCoin folder. Returns a message for the user, or "" if
+     * Android 8 or 9 first asks whether the app may do that. The page gets the answer (storageAnswer) and calls this again.
+     */
     @JavascriptInterface
     public String saveImage(String base64, String name) {
         String file = name == null ? "" : name.replaceAll("[^A-Za-z0-9._-]", "");
@@ -216,6 +220,7 @@ Bridge(MainActivity a) {
         } catch (IllegalArgumentException e) {
             return "Could not save the picture.";
         }
+        if (mustAskForStorage()) return "";
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();
@@ -229,11 +234,22 @@ Bridge(MainActivity a) {
                 }
                 return "Saved to your photos, in the FierCoin album.";
             }
-            File dest = new File(a.getExternalFilesDir(android.os.Environment.DIRECTORY_PICTURES), file);
-            try (OutputStream out = new java.io.FileOutputStream(dest)) {
-                out.write(png);
+            File album = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "FierCoin");
+            String base = file.substring(0, file.length() - 4);
+            // A second card gets a name of its own, as on newer phones.
+            for (int n = 1; new File(album, file).exists(); n++) file = base + " (" + n + ").png";
+            File tmp = new File(a.getCacheDir(), file);
+            try {
+                try (OutputStream out = new FileOutputStream(tmp)) {
+                    out.write(png);
+                }
+                WalletFolders.save(tmp, album);
+            } finally {
+                tmp.delete();
             }
-            return "Saved to " + dest.getAbsolutePath();
+            // Now the photo app shows it.
+            MediaScannerConnection.scanFile(a, new String[]{new File(album, file).getPath()}, new String[]{"image/png"}, null);
+            return "Saved to your photos, in the FierCoin album.";
         } catch (Exception e) {
             return "Could not save the picture: " + e.getMessage();
         }
@@ -252,16 +268,20 @@ Bridge(MainActivity a) {
             }
     }
 
+    /** Android 8 and 9: if the app may not save to Downloads and Pictures yet, asks for that and returns true. */
+    private boolean mustAskForStorage() {
+        if (Build.VERSION.SDK_INT >= 29 || a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return false;
+        a.runOnUiThread(new AskTask(a));
+        return true;
+    }
+
     /**
      * Saves a wallet backup into the phone's Downloads folder. Returns a message for the user, or "" if Android 8 or 9 first
      * asks whether the app may do that. The page gets the answer (storageAnswer) and calls this again.
      */
     @JavascriptInterface
     public String backup() {
-        if (Build.VERSION.SDK_INT < 29 && a.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            a.runOnUiThread(new AskTask(a));
-            return "";
-        }
+        if (mustAskForStorage()) return "";
         String name = "fiercoin-wallet-backup-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + ".dat";
         File tmp = new File(a.getCacheDir(), name);
         String reply = walletRpc("backupwallet", "[\"" + tmp.getAbsolutePath() + "\"]");
