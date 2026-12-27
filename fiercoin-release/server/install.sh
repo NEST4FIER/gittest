@@ -226,7 +226,7 @@ systemctl enable --now fiercoin-explorer >/dev/null 2>&1
 systemctl enable fiercoin-keeper >/dev/null 2>&1
 systemctl restart fiercoin-keeper
 systemctl enable caddy >/dev/null 2>&1
-systemctl restart caddy
+systemctl restart caddy || true # if it didn't start, the check below says so and shows why
 sleep 5
 
 if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin-explorer && systemctl is-active --quiet caddy && systemctl is-active --quiet fiercoin-keeper; then
@@ -304,6 +304,10 @@ if systemctl is-active --quiet fiercoind && systemctl is-active --quiet fiercoin
 =====================================================
 EOF
 else
-  systemctl --no-pager status fiercoind fiercoin-explorer caddy fiercoin-keeper | tail -30 || true
+  for unit in fiercoind fiercoin-explorer caddy fiercoin-keeper; do
+    systemctl is-active --quiet "$unit" && continue
+    echo "--- $unit is not running. Its last messages:"
+    journalctl -u "$unit" --no-pager -n 15 2>/dev/null | grep -vE ']: [A-Za-z_][A-Za-z0-9_.]*=' | cut -c1-400 || true
+  done
   die "Something did not start. Send a screenshot of the text above."
 fi

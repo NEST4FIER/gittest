@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -22,6 +22,10 @@ jobs:
           printf 'server=1\ntxindex=1\nlisten=0\nconnect=0\ndnsseed=0\nrpcbind=127.0.0.1\nrpcallowip=127.0.0.1\nfallbackfee=0.0001\n' | sudo tee /var/lib/fiercoin/fiercoin.conf
       - name: install
         run: sudo env FIERCOIN_BASE="file://$PWD/fiercoin-release/server/bin" bash fiercoin-release/server/install.sh
+      - name: restart caddy ten times, on the plain address only (no certificate requests)
+        run: |
+          sudo sed -i '/sslip.io {/,/^}/d' /etc/caddy/Caddyfile; cat /etc/caddy/Caddyfile
+          for i in $(seq 1 10); do sudo systemctl reset-failed caddy; sudo systemctl restart caddy || { echo "FAILED at $i"; exit 1; }; done
       - name: caddy log
         if: always()
         run: |
