@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Let Caddy share port 443 with GitHub's own proxy, on the test machines that have one
+        run: sudo bash fiercoin-release/server/test-share-port-443.sh
 
       - name: Never mine on the real network from a test machine
         run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
@@ -175,6 +177,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Let Caddy share port 443 with GitHub's own proxy, on the test machines that have one
+        run: sudo bash fiercoin-release/server/test-share-port-443.sh
       - name: An older server's settings (wallet off, no fee setting), and never mine from a test machine
         run: |
           sudo mkdir -p /var/lib/fiercoin
@@ -211,6 +215,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Let Caddy share port 443 with GitHub's own proxy, on the test machines that have one
+        run: sudo bash fiercoin-release/server/test-share-port-443.sh
       - name: Never mine on the real network from a test machine
         run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
       - name: Install Tor with its own ControlPort
@@ -244,6 +250,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Let Caddy share port 443 with GitHub's own proxy, on the test machines that have one
+        run: sudo bash fiercoin-release/server/test-share-port-443.sh
 
       - name: Never mine on the real network from a test machine
         run: sudo mkdir -p /var/lib/fiercoin && sudo touch /var/lib/fiercoin/keeper.off
