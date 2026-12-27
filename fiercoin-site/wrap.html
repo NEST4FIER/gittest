@@ -147,6 +147,37 @@ main .exact .fg-btn { width: 100%; min-height: 56px; font-size: 15px; }
 #other-wrap a { display: inline-block; margin: -5px 0; padding: 11px 0; line-height: 1.5; } /* 44 px high for a finger */
 #next-wrap { margin: 0; }
 
+/* ---------- Unwrap: choosing a wallet, and the last look before a burn ---------- */
+.wallet-line > img { flex: none; width: 28px; height: 28px; border-radius: 7px; }
+.wallet-line > b { font-size: 16px; color: var(--fg-gold-pale); overflow-wrap: anywhere; }
+.wallet-line .fg-btn { margin-left: auto; }
+#wallet-panel, #phone-panel, #review { outline: none; }
+.wallet-list { display: grid; gap: 10px; margin: 0 0 12px; }
+main .wallet-list .fg-btn, main .wallet-way { width: 100%; justify-content: flex-start; min-height: 56px; padding: 8px 16px; letter-spacing: .04em; text-transform: none; text-align: left; font-size: 16px; }
+.wallet-list img { flex: none; width: 30px; height: 30px; border-radius: 8px; }
+.wallet-list span, .wallet-way span { min-width: 0; overflow-wrap: anywhere; }
+.wallet-way small, .wallet-list small { display: block; margin: 2px 0 0; font: 400 13px/1.45 var(--fg-font-body); letter-spacing: 0; color: var(--fg-muted); }
+#wallet-panel > p { margin: 0 0 12px; }
+#wallet-panel .paid { margin: 12px 0 0; background: none; }
+#wallet-panel .paid ol { margin-top: 0; margin-bottom: 14px; padding-left: 20px; }
+#wallet-panel .paid li { margin: 0 0 8px; }
+#wallet-panel .paid .fg-btn { margin-bottom: 14px; }
+#wallet-panel > .fg-btn, #phone-panel .fg-btn { margin-top: 12px; }
+#wc-qr { display: flex; justify-content: center; margin: 14px 0 12px; text-align: center; }
+#wc-qr > canvas, #wc-qr > img { box-sizing: content-box; max-width: none; padding: 16px; border-radius: var(--fg-r-s); background: #fff; }
+#wc-open { display: none; }
+@media (pointer: coarse) { #wc-open { display: flex; } } /* on a phone the wallet is on the same phone: no camera can scan this */
+.facts { margin: 0; }
+.facts > div { padding: 11px 0; border-top: 1px solid var(--fg-line-faint); }
+.facts > div:first-child { border-top: 0; padding-top: 2px; }
+.facts dt { font-size: 13px; line-height: 1.4; color: var(--fg-muted); }
+.facts dd { margin: 2px 0 0; font-size: 16px; line-height: 1.45; color: var(--fg-text); overflow-wrap: anywhere; }
+.facts .big { font: 700 22px/1.3 var(--fg-font-mono); color: var(--fg-gold-pale); }
+.facts .mono { font-size: 15px; color: var(--fg-gold-pale); }
+#review .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+#review + .hint { margin: 18px 0 0; }
+#review .fg-btn > span { min-width: 0; overflow-wrap: anywhere; }
+
 /* ---------- How it works ---------- */
 #tab-how { font-size: 15px; line-height: 1.7; text-wrap: pretty; }
 .step { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 20px; }
@@ -283,20 +314,100 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
     <!-- UNWRAP TAB -->
     <div class="tab-pane" id="tab-unwrap">
       <h2>Burn <span class="fg-plain">wFIER</span>, receive FIRC on the native chain</h2>
-      <div id="unwrap-msg" aria-live="polite"></div>
-      <div class="field">
-        <label class="fg-label" for="firc-addr">Your FierCoin address (to receive FIRC)</label>
-        <input class="fg-field" id="firc-addr" type="text" placeholder="firc1q…" spellcheck="false" autocomplete="off">
+      <div id="unwrap-form">
+       <div class="field">
+         <label class="fg-label" for="firc-addr">Your FierCoin address (to receive FIRC)</label>
+         <input class="fg-field" id="firc-addr" type="text" placeholder="firc1q…" spellcheck="false" autocomplete="off" oninput="hideByHand()">
+       </div>
+       <div class="field">
+         <label class="fg-label" for="unwrap-amount">Amount (<span class="fg-plain">wFIER</span>, at least 0.1)</label>
+         <input class="fg-field" id="unwrap-amount" type="text" inputmode="decimal" placeholder="1.5" spellcheck="false" autocomplete="off" oninput="hideByHand()">
+       </div>
+       <div class="wallet-line" id="wallet-line" style="display:none;">
+         <img id="wallet-icon" alt="" style="display:none;">
+         <b id="wallet-name"></b>
+         <span id="wallet-addr" class="mono"></span>
+         <button class="fg-btn fg-btn--ghost fg-btn--small" id="leave-btn" onclick="leaveWallet()">Disconnect</button>
+       </div>
+       <div class="wallet-line" id="connect-line">
+         <button class="fg-btn fg-btn--ghost" id="connect-btn" onclick="chooseWallet()">Connect your wallet</button>
+       </div>
+
+       <!-- every wallet this browser has, and the ways for wallets that aren't in it -->
+       <div class="info-box" id="wallet-panel" style="display:none;" tabindex="-1" role="group" aria-labelledby="wallet-title">
+         <div class="lbl fg-label" id="wallet-title">Which wallet holds your <span class="fg-plain">wFIER</span>?</div>
+         <div class="wallet-list" id="wallet-list"></div>
+         <p class="hint" id="wallet-none">No wallet was found in this browser. That's normal for a wallet that lives in an app on your phone: use one of the ways below.</p>
+         <button class="fg-btn fg-btn--ghost wallet-way" id="phone-way" style="display:none;" onclick="connectPhone()"><span>Wallet app on a phone<small>CoolWallet and any other wallet with WalletConnect</small></span></button>
+         <details class="paid" id="app-way">
+           <summary>Wallet app on this phone? Open this page inside it</summary>
+           <ol>
+             <li>Copy the link to this page.</li>
+             <li>Open your wallet's app and go to its own web browser. In the CoolWallet app it's under <b>Explore</b>; other wallets call it Browser, Discover or dApps.</li>
+             <li>Paste the link there, choose <b>Unwrap</b>, and press <b>Connect your wallet</b>.</li>
+           </ol>
+           <span id="page-link" class="mono" style="display:none;"></span>
+           <button class="fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('page-link', this, 'link-said', 'Link copied. Paste it in your wallet\'s own browser.')">Copy the link</button>
+           <p class="said" id="link-said" aria-live="polite" style="margin-bottom:14px;"></p>
+         </details>
+         <details class="paid" id="hand-way">
+           <summary>Any other wallet? Burn on BaseScan instead</summary>
+           <p class="hint">BaseScan is Base's public block explorer. It connects to many more wallets, and you paste in two values that this page gets ready for you. Fill in your FierCoin address and the amount above first.</p>
+           <button class="fg-btn fg-btn--ghost fg-btn--small" onclick="prepareByHand()">Get my two values</button>
+           <div id="by-hand" style="display:none;">
+             <ol>
+               <li>Open <a id="hand-link" href="#" target="_blank" rel="noopener">the wFIER contract on BaseScan</a>, press <b>Connect to Web3</b> and connect your wallet.</li>
+               <li>Open <b>redeem</b>. Never use <b>transfer</b> for this: it pays nothing out.</li>
+               <li>In <b>amount</b>, paste this. It is <span id="hand-says"></span> wFIER, written the way the contract counts:
+                 <span class="pay-line"><b id="hand-amount"></b><button class="copy fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('hand-amount', this, 'hand-said', 'Amount copied. Paste it in the box named amount.')">Copy</button></span></li>
+               <li>In <b>fierAddress</b>, paste this. FIRC sent to a wrong address can't be brought back:
+                 <span class="pay-line"><b id="hand-addr"></b><button class="copy fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('hand-addr', this, 'hand-said', 'Address copied. Paste it in the box named fierAddress.')">Copy</button></span></li>
+               <li>Press <b>Write</b>. Before you approve, your wallet must show <b>Base</b> and this contract: <span id="hand-contract" class="mono"></span></li>
+             </ol>
+             <p class="said" id="hand-said" aria-live="polite" style="margin-bottom:14px;"></p>
+           </div>
+         </details>
+         <button class="fg-btn fg-btn--ghost fg-btn--small" onclick="closeWallets()">Close</button>
+       </div>
+
+       <!-- the code a wallet app scans (WalletConnect) -->
+       <div class="info-box" id="phone-panel" style="display:none;" tabindex="-1" role="group" aria-labelledby="phone-title">
+         <div class="lbl fg-label" id="phone-title">Connect a wallet app</div>
+         <p id="phone-says" class="hint" aria-live="polite" style="margin:0;"></p>
+         <div id="phone-code" style="display:none;">
+           <a class="fg-btn" id="wc-open" href="#">Open my wallet app</a>
+           <div id="wc-qr"></div>
+           <p class="hint">Scan this with your wallet's app. In the CoolWallet app, open <b>MarketPlace</b>, tap <b>WalletConnect</b> and scan. Then choose <b>Base</b> and your address there, and keep the app open.</p>
+           <span id="wc-uri" style="display:none;"></span>
+           <button class="fg-btn fg-btn--ghost fg-btn--small" onclick="copyText('wc-uri', this, 'wc-said', 'Code copied. Paste it where your wallet app asks for a WalletConnect code.')">Copy the code</button>
+           <p class="said" id="wc-said" aria-live="polite"></p>
+         </div>
+         <button class="fg-btn fg-btn--ghost fg-btn--small" onclick="cancelPhone()">Go back</button>
+       </div>
+
+       <div id="unwrap-msg" aria-live="polite"></div>
+       <button class="fg-btn" id="burn-btn" onclick="doBurn()" disabled><span>Burn <span class="fg-plain">wFIER</span></span></button>
       </div>
-      <div class="field">
-        <label class="fg-label" for="unwrap-amount">Amount (<span class="fg-plain">wFIER</span>, at least 0.1)</label>
-        <input class="fg-field" id="unwrap-amount" type="text" inputmode="decimal" placeholder="1.5" spellcheck="false" autocomplete="off">
+
+      <!-- everything the burn does, before the wallet is asked -->
+      <div id="review" style="display:none;" tabindex="-1" role="group" aria-labelledby="review-title">
+        <div class="info-box">
+          <div class="lbl fg-label" id="review-title">Check your burn</div>
+          <dl class="facts">
+            <div><dt>You burn</dt><dd class="big"><span id="review-amount"></span> wFIER</dd></div>
+            <div><dt>You receive</dt><dd><span id="review-firc"></span> FIRC, less the FierCoin network fee. The bridge's operator sends it by hand, which can take hours.</dd></div>
+            <div><dt>Paid to your FierCoin address</dt><dd id="review-dest" class="mono"></dd></div>
+            <div><dt>From your wallet</dt><dd><span id="review-wallet"></span><br><span id="review-from" class="mono"></span></dd></div>
+            <div><dt>Network</dt><dd>Base (chain 8453). Your wallet adds a small network fee in ETH.</dd></div>
+            <div><dt>wFIER contract</dt><dd id="review-contract" class="mono"></dd></div>
+          </dl>
+        </div>
+        <p class="dont"><b>A burn can't be undone</b>Your wallet asks you next. Approve only if it shows Base and the same contract. Nobody needs your recovery words for this: never type them anywhere.</p>
+        <div class="buttons" style="margin-top:16px;">
+          <button class="fg-btn" onclick="answerReview(true)"><span>Burn <span id="review-button"></span> <span class="fg-plain">wFIER</span></span></button>
+          <button class="fg-btn fg-btn--ghost" onclick="answerReview(false)">Go back</button>
+        </div>
       </div>
-      <div class="wallet-line">
-        <button class="fg-btn fg-btn--ghost" id="connect-btn" onclick="connectWallet()">Connect MetaMask</button>
-        <span id="wallet-addr" class="mono"></span>
-      </div>
-      <button class="fg-btn" id="burn-btn" onclick="doBurn()" disabled><span>Burn <span class="fg-plain">wFIER</span></span></button>
       <p class="hint">You need a little ETH on Base, in the wallet that holds your wFIER, to pay the network fee for the burn. Once your burn is final on Base, the bridge's operator sends the FIRC, less the FierCoin network fee, by hand. That can take hours rather than minutes.</p>
     </div>
 
@@ -307,7 +418,7 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
 
         <div class="step"><div class="num">1</div><div><strong>Wrap (FIRC → wFIER):</strong> You give your Base address first, and get an exact amount to send to the custodian address, with a tag in its last six decimals. A round amount, or any other, can't be matched to you. When that payment is in a block, the bridge's server matches it to your address by its amount and registers it for the bridge; a registration is never changed, and a deposit can't be registered to anyone else's address. Once your deposit has 6 confirmations (~15 min), the bridge calls <code class="fg-code">wrap()</code> on the wFIER contract and your wFIER arrives in MetaMask. The bridge first waits for Base to mark the latest blocks final, which can add some time, now and then a few hours.</div></div>
 
-        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIER → FIRC):</strong> You call <code class="fg-code">redeem(amount, fiercoinAddr)</code> on the contract (this page does it via MetaMask). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIER, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
+        <div class="step"><div class="num">2</div><div><strong>Unwrap (wFIER → FIRC):</strong> You call <code class="fg-code">redeem(amount, fiercoinAddr)</code> on the contract (this page asks your own wallet to do it). Once the burn is final on Base, the bridge lists it, and its operator sends the matching FIRC, less the FierCoin network fee, to your FierCoin address by hand. Burns under 0.1 wFIER, to an address that isn't a valid FierCoin address, or to the bridge's own address are not paid out; this page doesn't send them.</div></div>
 
         <div class="step"><div class="num">3</div><div><strong>1:1 backing:</strong> Every wFIER in circulation is backed by real FIRC locked in the custodian wallet. The bridge operator (the FierCoin server) is the sole custodian. This is a centralised trust model, the same as WBTC with Bitgo.</div></div>
 
@@ -349,18 +460,18 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
 </footer>
 
 <script>
-function drawQR(el, text) {
+function drawQR(el, text, size = 200, instead = "The QR code can't be shown right now: copy the address and the amount instead.") {
   el.innerHTML = "";
   const drawn = typeof QRCode !== "undefined"; // not when the library didn't load, or didn't match its integrity hash
-  document.getElementById("qr-caption").style.display = drawn ? "" : "none";
+  if (el.id === "qr-canvas") document.getElementById("qr-caption").style.display = drawn ? "" : "none";
   if (!drawn) {
-    el.textContent = "The QR code can't be shown right now: copy the address and the amount instead.";
+    el.textContent = instead;
     return;
   }
   new QRCode(el, {
     text: text,
-    width: 200,
-    height: 200,
+    width: size,
+    height: size,
     colorDark: "#000000",
     colorLight: "#ffffff",
     correctLevel: QRCode.CorrectLevel.L
@@ -375,7 +486,6 @@ let   contractAddress = "0xBd450459D86bACC61D590EAbfa025A592E7a29c8"; // deploye
 // The bridge's deposit address. The page shows it only with the exact amount of a wrap request, and
 // shows no other address, whatever a server says: if it is ever moved, change it here.
 const CUSTODIAN = "firc1qr59zyxgxd3kujd3k4qcrxyfayvwjc99k46f8u5";
-let   connectedWallet = "";
 
 /* ── Tabs ───────────────────────────────────────────────────────── */
 function showTab(id) {
@@ -397,6 +507,7 @@ async function loadInfo() {
     } else if (String(d.contract_address).toLowerCase() !== WFIRC_CONTRACT.toLowerCase()) {
       unwrapBlocked = "The bridge's server names another wFIER contract than this page knows, so this page won't burn. " +
         "Please tell the bridge operator.";
+      hideByHand();
       showMsg("unwrap-msg", "err", unwrapBlocked);
       setBurnButton();
     } else {
@@ -742,7 +853,7 @@ function newWrap() {
 
 // Copies an element's text and says under it what was copied. Where the browser doesn't let a page
 // copy (inside some apps), the text is selected, and the page says to copy it by hand.
-async function copyText(id, btn, said) {
+async function copyText(id, btn, said, told = "") {
   const el = document.getElementById(id), text = el.textContent, exact = document.getElementById("pay-amount").textContent;
   const label = btn.dataset.label = btn.dataset.label || btn.textContent;
   let ok = false;
@@ -755,8 +866,11 @@ async function copyText(id, btn, said) {
     } catch (_) {}
   }
   const note = document.getElementById(said);
-  if (!ok) return note.textContent = "This browser didn't let the page copy it. Press and hold it above, then choose Copy.";
-  note.textContent = id === "pay-amount"
+  if (!ok) {
+    el.style.display = ""; // the link and the wallet code are only shown when they have to be copied by hand
+    return note.textContent = "This browser didn't let the page copy it. Press and hold it above, then choose Copy.";
+  }
+  note.textContent = told ? told : id === "pay-amount"
     ? "Copied " + text + ". Paste it as the amount in your wallet."
     : "Address copied. The amount that goes with it is " + exact + ", not " + roundAmount(exact) + ".";
   btn.textContent = "Copied";
@@ -796,9 +910,10 @@ const SATS = 100000000n;
 let unwrapBlocked = /^0x[0-9a-fA-F]{40}$/.test(WFIRC_CONTRACT) ? "" :
   "Unwrapping is paused on this page while the bridge moves to the new wFIER contract. Please check back soon.";
 let burning = false;     // a burn is being asked for, sent or waited on
+let wallet = null;       // the wallet in use: { provider, name, icon, phone, leave }
+let connectedWallet = ""; // its address, in small letters
 let walletOnBase = false;
 let walletAsk = 0;       // the newest wallet check; older ones' answers are dropped
-let walletEvents = false;
 
 function fmtSats(s) {
   const frac = (s % SATS).toString().padStart(8, "0").replace(/0+$/, "");
@@ -931,96 +1046,462 @@ function checkFircAddress(text) {
   return { addr: addr };
 }
 
-// ── Wallet ──
+// ── Wallets ──
+// Any wallet that speaks Ethereum's common language (EIP-1193) can burn here. The page reaches one in three ways:
+//  1. it is in this browser: an extension, or the browser inside a wallet's own app. Each one announces
+//     itself (EIP-6963), so somebody with several can pick; an older one is only found as window.ethereum;
+//  2. it is an app on a phone, reached with WalletConnect: a code to scan, see below;
+//  3. neither: the page prepares the two values to paste on BaseScan.
+// Nothing here ever sees a key or recovery words: the wallet shows the burn and signs it itself.
+const PAGE_URL = "https://nest4fier.github.io/gittest/fiercoin/wrap.html";
+const announced = new Map(); // the wallets that announced themselves, by their uuid
+let   looking = false;
+let   choice = 0;            // the newest choice of a wallet: an older one that answers late is dropped
+
 function why(e) { return String((e && e.message) || e).slice(0, 200); }
 
-async function walletChain() {
-  return String(await window.ethereum.request({ method: "eth_chainId" })).toLowerCase();
+// A wallet writes its own name and picture, so neither is trusted: plain text only, no hidden or
+// text-turning characters, and only a picture that comes with the name (never one fetched from somewhere).
+function walletName(name) {
+  return String(name || "").replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "").trim().slice(0, 40) || "Your wallet";
+}
+function walletIcon(icon) { return /^data:image\//.test(icon || "") ? icon : ""; }
+
+function lookForWallets() {
+  if (!looking) {
+    looking = true;
+    window.addEventListener("eip6963:announceProvider", e => {
+      const d = e.detail;
+      if (!d || !d.info || !d.provider || typeof d.provider.request !== "function") return;
+      announced.set(String(d.info.uuid), { provider: d.provider, name: walletName(d.info.name), icon: walletIcon(d.info.icon) });
+      listWallets();
+    });
+    window.addEventListener("ethereum#initialized", listWallets); // some phone wallets arrive a moment after the page
+  }
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
 }
 
-// The wallet's wFIER in sats, read from the contract on the network the wallet is on.
-async function readBalance(wallet) {
-  const data = "0x" + BALANCE_OF_SELECTOR + wallet.slice(2).toLowerCase().padStart(64, "0");
-  const r = await window.ethereum.request({ method: "eth_call", params: [{ to: WFIRC_CONTRACT, data: data }, "latest"] });
+function walletsHere() {
+  const all = [...announced.values()], old = window.ethereum;
+  if (old && typeof old.request === "function" && !all.some(w => w.provider === old)) {
+    all.push({ provider: old, name: all.length ? "Another wallet in this browser" : "The wallet in this browser", icon: "" });
+  }
+  return all;
+}
+
+function listWallets() {
+  const list = document.getElementById("wallet-list"), all = walletsHere();
+  list.textContent = "";
+  for (const w of all) {
+    const row = document.createElement("button"), name = document.createElement("span");
+    row.className = "fg-btn fg-btn--ghost";
+    row.onclick = () => connectHere(w);
+    if (w.icon) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = w.icon;
+      row.append(img);
+    }
+    name.textContent = w.name;
+    row.append(name);
+    list.append(row);
+  }
+  document.getElementById("wallet-none").style.display = all.length ? "none" : "";
+}
+
+function show(id, on) { document.getElementById(id).style.display = on ? "" : "none"; }
+
+function chooseWallet() {
+  if (burning) return;
+  clearMsg("unwrap-msg");
+  if (unwrapBlocked) return showMsg("unwrap-msg", "err", unwrapBlocked);
+  lookForWallets();
+  listWallets();
+  show("connect-line", false);
+  show("wallet-panel", true);
+  document.getElementById("wallet-panel").focus();
+}
+
+function closeWallets() {
+  choice++;
+  clearMsg("unwrap-msg");
+  show("wallet-panel", false);
+  show("connect-line", !connectedWallet);
+}
+
+// Base's public servers, for what a wallet app on a phone doesn't answer, or a wallet can't. They only
+// read: what a burn does is decided by the wallet and the contract.
+const BASE_RPCS = ["https://mainnet.base.org", "https://base-rpc.publicnode.com"];
+async function publicRead(method, params) {
+  let last;
+  for (const url of BASE_RPCS) {
+    try {
+      const r = await fetch(url, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params })
+      });
+      const d = await r.json();
+      if (r.ok && d && !d.error && d.result !== undefined) return d.result;
+      last = new Error((d && d.error && d.error.message) || "no answer");
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+async function readBase(w, method, params) {
+  if (!w.phone) {
+    try {
+      const r = await w.provider.request({ method: method, params: params });
+      if (r) return r;
+    } catch (_) {}
+  }
+  return publicRead(method, params);
+}
+
+// The network the wallet is on, as "0x2105". Wallets write it as "0x2105", "0x02105", "8453" or 8453.
+async function walletChain(w) {
+  return "0x" + BigInt(await w.provider.request({ method: "eth_chainId" })).toString(16);
+}
+
+// The wallet's wFIER in sats, read from the contract on Base.
+async function readBalance(w, address) {
+  const data = "0x" + BALANCE_OF_SELECTOR + address.slice(2).toLowerCase().padStart(64, "0");
+  const r = await readBase(w, "eth_call", [{ to: WFIRC_CONTRACT, data: data }, "latest"]);
   if (!/^0x[0-9a-fA-F]{64}$/.test(r)) throw new Error("no answer from the wFIER contract");
   return BigInt(r);
 }
 
 function setBurnButton() {
   document.getElementById("burn-btn").disabled = burning || !connectedWallet || !walletOnBase || !!unwrapBlocked;
+  document.getElementById("leave-btn").disabled = burning;
 }
 
-function setWallet(account) {
-  connectedWallet = /^0x[0-9a-fA-F]{40}$/.test(account || "") ? account.toLowerCase() : "";
+function setAccount(account) {
+  connectedWallet = wallet && /^0x[0-9a-fA-F]{40}$/.test(account || "") ? account.toLowerCase() : "";
+  document.getElementById("wallet-name").textContent = connectedWallet ? wallet.name : "";
   document.getElementById("wallet-addr").textContent =
     connectedWallet ? connectedWallet.slice(0, 6) + "…" + connectedWallet.slice(-4) : "";
-  document.getElementById("connect-btn").textContent = connectedWallet ? "Connected" : "Connect MetaMask";
+  const icon = document.getElementById("wallet-icon");
+  if (connectedWallet && wallet.icon) icon.src = wallet.icon;
+  show("wallet-icon", !!connectedWallet && !!wallet.icon);
+  show("wallet-line", !!connectedWallet);
+  show("connect-line", !connectedWallet);
+}
+
+// From now on this is the wallet the page uses. What an earlier one says no longer counts.
+function useWallet(w, account) {
+  dropWallet();
+  wallet = w;
+  setAccount(account);
+  w.heard = {
+    accountsChanged: a => { if (wallet === w) { setAccount(a && a[0]); refreshWallet(); } },
+    chainChanged: () => { if (wallet === w) refreshWallet(); }
+  };
+  if (w.provider.on) for (const name in w.heard) w.provider.on(name, w.heard[name]);
+}
+
+function dropWallet() {
+  const w = wallet;
+  wallet = null;
+  walletOnBase = false;
+  walletAsk++;
+  setAccount("");
+  setBurnButton();
+  if (!w) return;
+  if (w.provider.removeListener) for (const name in w.heard) w.provider.removeListener(name, w.heard[name]);
+  if (w.leave) w.leave();
+}
+
+function leaveWallet() {
+  if (burning) return;
+  dropWallet();
+  clearMsg("unwrap-msg");
 }
 
 // Checks the wallet's network and balance, and says so (not while a burn is under way: its messages stay).
 async function refreshWallet() {
-  const ask = ++walletAsk;
+  const ask = ++walletAsk, w = wallet, address = connectedWallet;
   walletOnBase = false;
   setBurnButton();
-  if (!connectedWallet) {
-    if (!burning) showMsg("unwrap-msg", "err", "MetaMask is not connected to this page. Press Connect MetaMask to burn.");
+  if (!w) return;
+  if (!address) {
+    if (!burning) showMsg("unwrap-msg", "err", w.name + " is no longer connected to this page. Connect it again to burn.");
     return;
   }
   let chain = "", balance = null;
-  try { chain = await walletChain(); } catch (_) {}
+  try { chain = await walletChain(w); } catch (_) {}
   if (chain === CHAIN_ID) {
-    try { balance = await readBalance(connectedWallet); } catch (_) {}
+    try { balance = await readBalance(w, address); } catch (_) {}
   }
   if (ask !== walletAsk) return;
   walletOnBase = chain === CHAIN_ID;
   setBurnButton();
   if (burning) return;
   if (unwrapBlocked) return showMsg("unwrap-msg", "err", unwrapBlocked);
-  if (!walletOnBase) {
-    return showMsg("unwrap-msg", "err",
-      "MetaMask is not on Base. Switch it to Base (or press Connect MetaMask again) to burn.");
-  }
-  showMsg("unwrap-msg", "ok", "Wallet connected on Base." +
-    (balance === null ? "" : " It holds " + fmtSats(balance) + " wFIER."));
+  if (!walletOnBase) return showMsg("unwrap-msg", "err", offBase(w));
+  showMsg("unwrap-msg", "ok", "Connected on Base." +
+    (balance === null ? "" : " This wallet holds " + fmtSats(balance) + " wFIER."));
 }
 
-async function connectWallet() {
-  clearMsg("unwrap-msg");
-  if (!window.ethereum) {
-    return showMsg("unwrap-msg", "err", "MetaMask not found. Install it from metamask.io.");
-  }
+function offBase(w) { return w.name + " is not on Base. Switch it to Base in the wallet itself, or disconnect and connect it again, to burn."; }
+
+// 1. A wallet in this browser.
+async function connectHere(w) {
+  const pick = ++choice;
+  showMsg("unwrap-msg", "info", "Open " + w.name + " and let it connect to this page…");
   let accounts;
   try {
-    accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    accounts = await w.provider.request({ method: "eth_requestAccounts" });
   } catch (e) {
-    return showMsg("unwrap-msg", "err", "MetaMask didn't connect: " + why(e));
+    if (pick !== choice) return;
+    return showMsg("unwrap-msg", "err", isNo(e) ? "You closed the request in " + w.name + ", so it isn't connected."
+      : e && e.code === -32002 ? w.name + " already has a request waiting. Open the wallet and answer it there."
+      : w.name + " didn't connect: " + why(e));
   }
-  setWallet(accounts && accounts[0]);
-  if (!walletEvents && window.ethereum.on) {
-    walletEvents = true;
-    window.ethereum.on("accountsChanged", a => { setWallet(a && a[0]); refreshWallet(); });
-    window.ethereum.on("chainChanged", () => refreshWallet());
-  }
+  if (pick !== choice || burning) return;
+  if (!accounts || !accounts[0]) return showMsg("unwrap-msg", "err", w.name + " didn't share an address, so it isn't connected.");
+  useWallet({ provider: w.provider, name: w.name, icon: w.icon }, accounts[0]);
+  show("wallet-panel", false);
+  await askForBase(w.provider);
+  if (pick === choice) await refreshWallet(); // the network the wallet is really on decides, whatever it answered
+}
+
+async function askForBase(provider) {
   try {
-    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_ID }] });
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_ID }] });
   } catch (err) {
-    const code = err && (err.code || (err.data && err.data.originalError && err.data.originalError.code));
-    if (code === 4902) {
-      try {
-        await window.ethereum.request({
-          method: "wallet_addEthereumChain",
-          params: [{
-            chainId: CHAIN_ID,
-            chainName: "Base",
-            rpcUrls: ["https://mainnet.base.org"],
-            nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-            blockExplorerUrls: ["https://basescan.org"]
-          }]
-        });
-      } catch (_) {}
-    }
+    const code = err && ((err.data && err.data.originalError && err.data.originalError.code) || err.code);
+    if (code !== 4902 && !/unrecognized chain|not (been )?added|unknown chain/i.test(why(err))) return;
+    try {
+      await provider.request({
+        method: "wallet_addEthereumChain",
+        params: [{
+          chainId: CHAIN_ID,
+          chainName: "Base",
+          rpcUrls: ["https://mainnet.base.org"],
+          nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+          blockExplorerUrls: ["https://basescan.org"]
+        }]
+      });
+    } catch (_) {}
   }
-  await refreshWallet(); // the network MetaMask is really on decides, whatever the requests above answered
+}
+
+// The person said no in the wallet: 4001 in a browser wallet, 5000 to 5002 over WalletConnect. Only a clear no
+// counts, because after it the page says that nothing was burned.
+function isNo(e) {
+  return !!e && ([4001, 5000, 5001, 5002].includes(e.code) || /\buser (has )?(reject|denied|declined|cancel)|(rejected|denied|declined|cancell?ed) by (the )?user/i.test(why(e)));
+}
+
+// 2. A wallet app on a phone, through WalletConnect. The messages between page and wallet are encrypted; they
+// go over a relay of the company Reown, which asks for a (free) project number, made at dashboard.reown.com.
+// The number isn't a secret: every visitor's browser sends it. Its settings there say which websites may use
+// it. Without a number the page doesn't offer this way, and loads nothing of it.
+// The library is a copy in this website (vendor/walletconnect, with where it comes from), loaded only when
+// somebody picks this way, and only if it is exactly the file that was tested.
+const WC_PROJECT_ID = "";
+const WC_FILE = "vendor/walletconnect/sign-client-2.21.8.umd.js";
+const WC_HASH = "sha384-VCu2tt3PaWLW01kxIqCAG5vKfGyvEwouuV2/yWRzZXap6ACKPp965ZUh0PifpxL/";
+const WC_CHAIN = "eip155:8453"; // Base
+const WC_WAIT = 900;            // seconds a wallet has to answer a burn: a card or a stick takes a while
+let   wcReady = null;           // the library, started once
+
+function phoneWallets() { return /^[0-9a-f]{32}$/.test(WC_PROJECT_ID); }
+
+function startPhone() {
+  return wcReady ||= (async () => {
+    if (!window["@walletconnect/sign-client"]) {
+      await new Promise((ok, no) => {
+        const el = document.createElement("script");
+        el.src = WC_FILE;
+        el.integrity = WC_HASH;
+        el.crossOrigin = "anonymous";
+        el.onload = ok;
+        el.onerror = () => no(new Error("its part of the page didn't load"));
+        document.head.append(el);
+      });
+    }
+    const client = await window["@walletconnect/sign-client"].SignClient.init({
+      projectId: WC_PROJECT_ID,
+      telemetryEnabled: false,
+      metadata: {
+        name: "FierCoin", description: "Unwrap wFIER to FIRC",
+        url: new URL(".", PAGE_URL).href, icons: [new URL("logo-192.png", PAGE_URL).href]
+      }
+    });
+    // connections left over from an earlier visit: this page starts afresh
+    for (const old of client.session.getAll()) endSession(client, old.topic);
+    return client;
+  })().catch(e => { wcReady = null; throw e; });
+}
+
+function endSession(client, topic) {
+  Promise.resolve(client.disconnect({ topic: topic, reason: { code: 6000, message: "User disconnected." } })).catch(() => {});
+}
+
+// The address on Base a connected wallet app shares, or "".
+function baseAccount(namespaces) {
+  const all = Object.values(namespaces || {}).flatMap(n => (n && n.accounts) || []);
+  const found = all.find(a => /^eip155:8453:0x[0-9a-fA-F]{40}$/.test(a));
+  return found ? found.slice(WC_CHAIN.length + 1) : "";
+}
+
+async function connectPhone() {
+  const pick = ++choice, says = document.getElementById("phone-says");
+  clearMsg("unwrap-msg");
+  show("wallet-panel", false);
+  show("phone-panel", true);
+  show("phone-code", false);
+  says.textContent = "Getting your code…";
+  document.getElementById("phone-panel").focus();
+  let client, uri, approval, tooLong;
+  try {
+    ({ client, uri, approval } = await Promise.race([
+      startPhone().then(async c => ({ client: c, ...await c.connect({
+        optionalNamespaces: { eip155: { chains: [WC_CHAIN], methods: ["eth_sendTransaction"], events: ["accountsChanged", "chainChanged"] } }
+      }) })),
+      new Promise((_, no) => { tooLong = setTimeout(() => no(new Error("no answer")), 25000); })
+    ]));
+  } catch (e) {
+    if (pick === choice) phoneFailed("Wallet apps can't be reached right now (" + why(e) + "). Please try again in a minute, or use another way.");
+    return;
+  } finally {
+    clearTimeout(tooLong);
+  }
+  const waiting = approval();
+  if (pick !== choice) return void waiting.then(s => endSession(client, s.topic), () => {});
+  document.getElementById("wc-uri").textContent = uri;
+  document.getElementById("wc-open").href = uri;
+  document.getElementById("wc-said").textContent = "";
+  drawQR(document.getElementById("wc-qr"), uri, 216, "The QR code can't be shown right now: copy the code instead.");
+  says.textContent = "Waiting for your wallet app…";
+  show("phone-code", true);
+  let session;
+  try {
+    session = await waiting;
+  } catch (e) {
+    if (pick === choice) phoneFailed(isNo(e) ? "You said no in your wallet app, so it isn't connected." : "The code ran out before a wallet app used it. Get a new one to try again.");
+    return;
+  }
+  if (pick !== choice || burning) return endSession(client, session.topic);
+  const account = baseAccount(session.namespaces);
+  if (!account) {
+    endSession(client, session.topic);
+    return phoneFailed("Your wallet app didn't share an address on Base. Connect it again and choose Base there, or check that it supports Base.");
+  }
+  show("phone-panel", false);
+  usePhone(client, session, account);
+  await refreshWallet();
+}
+
+function phoneFailed(text) {
+  show("phone-panel", false);
+  show("wallet-panel", true);
+  showMsg("unwrap-msg", "err", text);
+}
+
+function cancelPhone() {
+  choice++;
+  clearMsg("unwrap-msg");
+  show("phone-panel", false);
+  show("wallet-panel", true);
+}
+
+// A connected wallet app, made to answer like a wallet in the browser.
+function usePhone(client, session, account) {
+  const topic = session.topic, ears = { accountsChanged: [], chainChanged: [] };
+  const on = (name, fn) => client.on(name, fn);
+  let live = true;
+  const w = {
+    phone: true, icon: "", name: walletName(session.peer && session.peer.metadata && session.peer.metadata.name),
+    provider: {
+      on(name, fn) { ears[name].push(fn); },
+      async request({ method, params }) {
+        if (!live) throw new Error("the wallet app is no longer connected");
+        if (method === "eth_chainId") return CHAIN_ID; // every request below names Base itself
+        if (method !== "eth_sendTransaction") throw new Error("not asked of a wallet app");
+        return client.request({ topic: topic, chainId: WC_CHAIN, expiry: WC_WAIT, request: { method: method, params: params } });
+      }
+    },
+    leave() { if (live) { live = false; endSession(client, topic); } }
+  };
+  const gone = e => {
+    if (e.topic !== topic || !live) return;
+    live = false;
+    if (wallet !== w) return;
+    dropWallet();
+    if (!burning) showMsg("unwrap-msg", "err", w.name + " disconnected from this page. Connect it again to burn.");
+  };
+  on("session_delete", gone);
+  on("session_expire", gone);
+  on("session_update", e => { if (e.topic === topic) ears.accountsChanged.forEach(fn => fn([baseAccount(e.params.namespaces)])); });
+  on("session_event", e => {
+    if (e.topic !== topic || e.params.chainId !== WC_CHAIN || e.params.event.name !== "accountsChanged") return;
+    const first = String([].concat(e.params.event.data)[0] || "");
+    // only an address the wallet shares with this page: it can't sign for another one
+    const shared = Object.values(client.session.get(topic).namespaces).flatMap(n => n.accounts).map(a => a.toLowerCase());
+    const address = first.split(":").pop();
+    if (shared.includes((WC_CHAIN + ":" + address).toLowerCase())) ears.accountsChanged.forEach(fn => fn([address]));
+  });
+  useWallet(w, account);
+}
+
+// 3. Any other wallet: the two values for the contract's own "redeem" on BaseScan, after the same checks.
+function prepareByHand() {
+  hideByHand();
+  clearMsg("unwrap-msg");
+  if (unwrapBlocked) return showMsg("unwrap-msg", "err", unwrapBlocked);
+  const form = checkForm();
+  if (form.err) {
+    showMsg("unwrap-msg", "err", form.err);
+    return document.getElementById(form.field).focus();
+  }
+  document.getElementById("hand-link").href = "https://basescan.org/address/" + WFIRC_CONTRACT + "#writeContract";
+  document.getElementById("hand-says").textContent = fmtSats(form.sats);
+  document.getElementById("hand-amount").textContent = form.sats.toString();
+  document.getElementById("hand-addr").textContent = form.addr;
+  document.getElementById("hand-contract").textContent = WFIRC_CONTRACT;
+  show("by-hand", true);
+}
+
+// The values belong to what was typed: when that changes, they go.
+function hideByHand() {
+  show("by-hand", false);
+  document.getElementById("hand-said").textContent = "";
+}
+
+// What is typed in the form: { addr, sats }, or { err: what to tell the person, field: where }.
+function checkForm() {
+  const dest = checkFircAddress(document.getElementById("firc-addr").value);
+  if (dest.err) return { err: dest.err, field: "firc-addr" };
+  const sats = parseFircAmount(document.getElementById("unwrap-amount").value);
+  if (sats === null || sats === 0n) {
+    return { err: "Enter an amount in wFIER, like 1.5 (at most 8 decimals).", field: "unwrap-amount" };
+  }
+  if (sats < MIN_UNWRAP_SATS) {
+    return { err: "The bridge pays out burns of " + fmtSats(MIN_UNWRAP_SATS) +
+      " wFIER or more. A smaller burn is not paid out, so this page doesn't send one.", field: "unwrap-amount" };
+  }
+  return { addr: dest.addr, sats: sats };
+}
+
+// ── The last look ──
+// On the page itself, not in the browser's own question box: some wallets' browsers don't show that box.
+let answered = null;
+function review(facts) {
+  for (const id in facts) document.getElementById("review-" + id).textContent = facts[id];
+  show("unwrap-form", false);
+  show("review", true);
+  document.getElementById("review").focus();
+  return new Promise(done => { answered = done; });
+}
+function answerReview(yes) {
+  const done = answered;
+  if (!done) return;
+  answered = null;
+  show("review", false);
+  show("unwrap-form", true);
+  done(yes);
 }
 
 // redeem(uint256 amount, string fierAddress), ABI-encoded (it burns the tokens and asks for the FIRC).
@@ -1046,67 +1527,65 @@ async function doBurn() {
 
 async function burnOnce() {
   clearMsg("unwrap-msg");
-  const dest = checkFircAddress(document.getElementById("firc-addr").value);
-  if (dest.err) return showMsg("unwrap-msg", "err", dest.err);
-  const sats = parseFircAmount(document.getElementById("unwrap-amount").value);
-  if (sats === null || sats === 0n) {
-    return showMsg("unwrap-msg", "err", "Enter an amount in wFIER, like 1.5 (at most 8 decimals).");
-  }
-  if (sats < MIN_UNWRAP_SATS) {
-    return showMsg("unwrap-msg", "err", "The bridge pays out burns of " + fmtSats(MIN_UNWRAP_SATS) +
-      " wFIER or more. A smaller burn is not paid out, so this page doesn't send one.");
-  }
+  const form = checkForm();
+  if (form.err) return showMsg("unwrap-msg", "err", form.err);
+  const sats = form.sats, amount = fmtSats(sats);
   if (unwrapBlocked) return showMsg("unwrap-msg", "err", unwrapBlocked);
-  if (!connectedWallet || !window.ethereum) return showMsg("unwrap-msg", "err", "Connect MetaMask first.");
-  const from = connectedWallet;
+  const w = wallet, from = connectedWallet;
+  if (!w || !from) return showMsg("unwrap-msg", "err", "Connect your wallet first.");
   let chain = "";
-  try { chain = await walletChain(); } catch (_) {}
+  try { chain = await walletChain(w); } catch (_) {}
   if (chain !== CHAIN_ID) {
     walletOnBase = false;
-    return showMsg("unwrap-msg", "err",
-      "MetaMask is not on Base. Switch it to Base (or press Connect MetaMask again) to burn.");
+    return showMsg("unwrap-msg", "err", offBase(w));
   }
   let balance;
   try {
-    balance = await readBalance(from);
+    balance = await readBalance(w, from);
   } catch (e) {
     return showMsg("unwrap-msg", "err", "Couldn't read your wFIER balance on Base. Try again in a moment.");
   }
   if (sats > balance) {
-    return showMsg("unwrap-msg", "err", "This wallet holds " + fmtSats(balance) + " wFIER, less than " +
-      fmtSats(sats) + ".");
+    return showMsg("unwrap-msg", "err", "This wallet holds " + fmtSats(balance) + " wFIER, less than " + amount + ".");
   }
-  const amount = fmtSats(sats);
-  if (!confirm("Burn " + amount + " wFIER?\n\nThe bridge's operator then sends " + amount +
-               " FIRC, less the FierCoin network fee, by hand to:\n\n" + dest.addr +
-               "\n\nCheck this address: a burn can't be undone.")) {
+  if (!await review({
+    amount: amount, button: amount, firc: amount, dest: form.addr,
+    wallet: w.name, from: checksumAddress(from), contract: WFIRC_CONTRACT
+  })) {
     return showMsg("unwrap-msg", "info", "Nothing was burned.");
   }
-  // MetaMask may have been moved to another network, or another account, while the question was open
-  try { chain = await walletChain(); } catch (_) { chain = ""; }
+  // the wallet may have been moved to another network, or another account, while the question was open
+  try { chain = await walletChain(w); } catch (_) { chain = ""; }
+  if (unwrapBlocked) return showMsg("unwrap-msg", "err", unwrapBlocked);
+  if (wallet !== w || !connectedWallet) {
+    return showMsg("unwrap-msg", "err", w.name + " is no longer connected, so nothing was sent. Connect it again to burn.");
+  }
   if (chain !== CHAIN_ID || connectedWallet !== from) {
     return showMsg("unwrap-msg", "err", chain !== CHAIN_ID
-      ? "MetaMask is not on Base any more, so nothing was sent. Switch it back to Base to burn."
-      : "Another account was chosen in MetaMask, so nothing was sent. Press Burn again to burn from it.");
+      ? w.name + " is not on Base any more, so nothing was sent. Switch it back to Base to burn."
+      : "Another account was chosen in " + w.name + ", so nothing was sent. Press Burn again to burn from it.");
   }
-  showMsg("unwrap-msg", "info", "Confirm the burn in MetaMask…");
+  showMsg("unwrap-msg", "info", "Now approve it in " + w.name + (w.phone ? " on your phone: open the app if it doesn't come up by itself…" : "…"));
   let hash;
   try {
-    hash = await window.ethereum.request({
+    hash = await w.provider.request({
       method: "eth_sendTransaction",
-      // chainId: MetaMask refuses to send it on any other network
-      params: [{ from: from, to: WFIRC_CONTRACT, data: encodeBurn(sats, dest.addr), chainId: CHAIN_ID }]
+      // chainId: a wallet refuses to send it on any other network
+      params: [{ from: from, to: WFIRC_CONTRACT, data: encodeBurn(sats, form.addr), value: "0x0", chainId: CHAIN_ID }]
     });
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error("it gave no transaction number");
   } catch (e) {
-    return showMsg("unwrap-msg", "err", e && e.code === 4001
-      ? "You cancelled it in MetaMask, so nothing was burned."
-      : "The burn failed before it was sent (" + why(e) + "), so nothing was burned.");
+    // Only a clear no means that nothing was sent. A wallet can also send the burn and then lose touch with this
+    // page, and a second burn would be on top of the first.
+    return showMsg("unwrap-msg", "err", isNo(e)
+      ? "You said no in " + w.name + ", so nothing was burned."
+      : "This page can't tell if the burn was sent (" + w.name + ": " + why(e) + "). Before you try again, look in your wallet's " +
+        "activity, or look up your address on basescan.org: if the burn is there, don't send it a second time.");
   }
-  hash = String(hash);
   showMsg("unwrap-msg", "info", "Burn sent (Base transaction " + hash + "). Waiting for it to be in a block…");
   let receipt = null;
   for (let i = 0; i < 100 && !receipt; i++) { // about 5 minutes
-    try { receipt = await window.ethereum.request({ method: "eth_getTransactionReceipt", params: [hash] }); } catch (_) {}
+    try { receipt = await readBase(w, "eth_getTransactionReceipt", [hash]); } catch (_) {}
     if (!receipt) await new Promise(r => setTimeout(r, 3000));
   }
   const burned = receipt && receipt.status === "0x1" && Array.isArray(receipt.logs) && receipt.logs.some(l =>
@@ -1114,17 +1593,17 @@ async function burnOnce() {
   if (burned) {
     showMsg("unwrap-msg", "ok", "Burned " + amount + " wFIER (Base transaction " + hash + "). " +
       "The bridge lists your burn once it is final on Base, and its operator then sends " + amount +
-      " FIRC, less the FierCoin network fee, to " + dest.addr + " by hand. That can take hours rather than minutes. " +
+      " FIRC, less the FierCoin network fee, to " + form.addr + " by hand. That can take hours rather than minutes. " +
       "Keep the transaction id in case you need to ask about it.");
   } else if (receipt && receipt.status === "0x1") {
     showMsg("unwrap-msg", "err", "Transaction " + hash + " went through without burning wFIER on Base " +
-      "(was MetaMask on another network?), so nothing was burned and nothing will be paid out.");
+      "(was " + w.name + " on another network?), so nothing was burned and nothing will be paid out.");
   } else if (receipt) {
     showMsg("unwrap-msg", "err", "The burn failed on Base (transaction " + hash + "), so nothing was burned.");
   } else {
     showMsg("unwrap-msg", "info", "The burn is sent (Base transaction " + hash + ") but isn't in a block yet. " +
       "Look it up on basescan.org: once it succeeds, the bridge's operator sends " + amount + " FIRC, less the FierCoin " +
-      "network fee, to " + dest.addr + " by hand.");
+      "network fee, to " + form.addr + " by hand.");
   }
 }
 
@@ -1144,6 +1623,8 @@ function clearMsg(id) {
 document.getElementById("stat-contract").textContent =
   contractAddress.slice(0,6) + "…" + contractAddress.slice(-4);
 document.getElementById("how-contract").textContent = contractAddress;
+document.getElementById("page-link").textContent = PAGE_URL;
+document.getElementById("phone-way").style.display = phoneWallets() ? "" : "none";
 
 resumeWrap().catch(() => {}).then(loadInfo); // a wrap asked for earlier first, so a pause notice doesn't hide it
 </script>
