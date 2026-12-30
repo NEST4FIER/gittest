@@ -257,6 +257,20 @@ Each state command validates everything first and saves before it prints what it
 
 Between the payment and `--mark-paid` the custodian address is X lower while the payout is still listed, so the bridge pauses mints and holds new payouts for those few minutes, and it holds that payout (and any other listed for the same address that the payment could cover) with `DO NOT PAY … may already have paid this burn`, naming your payment and the command that records it. Those holds lift by themselves once `--mark-paid` records it. If the fee was added on top instead, the custodian address is short by the fee for good: `--mark-paid` says so, and the fix is to send that much FIRC to the custodian address from another wallet and record it with `--record-topup <firc_txid>` once it has 6 confirmations.
 
+#### With the `payout` tool (Base)
+
+`bridge/payout` does steps 1 to 3 for one burn at a time, on the server that runs the Base bridge:
+
+```
+payout                  # check, show, ask you to type PAY, send, wait for a block, record it
+payout --look           # only check and show; sends and changes nothing
+payout --record TXID    # record a payment you made from the custodian wallet on another computer
+```
+
+Run it as root. It reads `/etc/fiercoin-bridge-base.env`, stops on anything the bridge's `--dry-run` complains about, and compares the address and amount with the burn on Base itself. Each payment is written to `/root/fiercoin-payouts` before it is sent, so if it is cut off, run it again: it finishes that same payment and never makes a second one. If the server's wallet only watches the custodian address, it shows what to pay from the computer that holds the key, and `--record` does the rest.
+
+`bridge/test_payout.py` tests it with the real `bridge.py` and `fiercoind` on private chains.
+
 Refunds work the same way for a burn that could not be paid out (wrong address, below the minimum): pay it from the custodian address to the address the user gives you, fee taken from the amount, then `--mark-refunded <burn> <firc_txid>`.
 
 ### When something goes wrong
