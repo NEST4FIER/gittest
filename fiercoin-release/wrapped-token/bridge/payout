@@ -1,0 +1,372 @@
+#!/usr/bin/python3
+"""payout: pay the next wFIER unwrap from the bridge's wallet and record it, one at a time.
+
+  payout                  check, show, ask you to type PAY, send, wait for a block, record it
+  payout --look           only check and show; sends and changes nothing
+  payout --record TXID    record a payment you made from the holding wallet on another computer
+
+Run it as root on the server. It needs only Python, fiercoin-cli and the bridge that is already there.
+It never prints keys. A payment is written down before it is sent. If anything interrupts it, run it again:
+it finishes that same payment and never makes a second one for the same unwrap.
+"""
+import fcntl, json, os, re, shutil, signal, subprocess, sys, time, urllib.request
+from datetime import datetime
+from decimal import Decimal as D
+from zoneinfo import ZoneInfo
+
+E = os.environ.get
+ENV_FILE = E("PAYOUT_ENV_FILE", "/etc/fiercoin-bridge-base.env")
+PYTHON = E("PAYOUT_PYTHON", "/opt/bridge-venv/bin/python3")
+BRIDGE = E("PAYOUT_BRIDGE", "/opt/fiercoin-bridge/bridge.py")
+DATADIR = E("PAYOUT_DATADIR", "/var/lib/fiercoin")
+HOME = E("PAYOUT_HOME", "/root/fiercoin-payouts")
+SERVICE = "fiercoin-bridge"
+WAIT = float(E("PAYOUT_WAIT", "20"))
+SATS = 10**8
+MAX_FEE = 1_000_000            # 0.01 FIRC, the most the bridge accepts as a fee
+MIN_CHANGE = 100_000           # 0.001 FIRC, so change is never small enough to be dropped into the fee
+REDEEMED = "0x603e0c50f3394d237d95615a50bc4b0e094974f0777f7dbb61390b20bbc53d25"  # RedemptionRequested
+TXID = re.compile(r"[0-9a-f]{64}")
+
+
+class Stop(Exception):
+    """Ends the run with a plain message."""
+
+
+def need(ok, why):
+    if not ok:
+        raise Stop(why)
+
+
+def hide(text):
+    return re.sub(r"(https?://|/v[0-9]/)\S+", "(hidden)", text)
+
+
+def firc(sats):
+    return f"{D(sats) / SATS:.8f}".rstrip("0").rstrip(".")
+
+
+def sats(amount):
+    return int((D(str(amount)) * SATS).to_integral_exact())
+
+
+def when(seconds):
+    return datetime.fromtimestamp(seconds, ZoneInfo("America/New_York")).strftime("%b %-d, %-I:%M %p")
+
+
+def settings():
+    """KEY=VALUE lines of the bridge's own settings file (the last one wins, as for the bridge)."""
+    need(os.access(ENV_FILE, os.R_OK), f"can't read {ENV_FILE}. Type sudo -i first, then try again.")
+    found = {}
+    for line in open(ENV_FILE):
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.removeprefix("export ").split("=", 1)
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+                value = value[1:-1]
+            found[key.strip()] = value
+    for key in ("CUSTODIAN_FIRC_ADDR", "WFIRC_CONTRACT_ADDRESS", "BSC_RPC_URL", "BSC_CHAIN_ID", "FIERCOIN_WALLET", "STATE_FILE"):
+        need(found.get(key), f"{key} is missing from {ENV_FILE}")
+    return found
+
+
+class NodeError(Exception):
+    pass
+
+
+class Payout:
+    def __init__(self):
+        self.s = settings()
+        self.hold = self.s["CUSTODIAN_FIRC_ADDR"]
+        self.state_file = os.path.join(os.path.dirname(BRIDGE), self.s["STATE_FILE"])
+        os.makedirs(HOME, mode=0o700, exist_ok=True)
+
+    # ── the programs it talks to ────────────────────────────────────────────
+    def node(self, *args):
+        r = subprocess.run(["fiercoin-cli", f"-datadir={DATADIR}", f"-rpcwallet={self.s['FIERCOIN_WALLET']}", *map(str, args)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            raise NodeError(hide(r.stderr.strip()) or "fiercoin-cli failed")
+        try:
+            return json.loads(r.stdout, parse_float=D)
+        except ValueError:
+            return r.stdout.strip()
+
+    def base(self, method, *params):
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+        req = urllib.request.Request(self.s["BSC_RPC_URL"], body, {"Content-Type": "application/json", "User-Agent": "payout"})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                answer = json.loads(r.read())
+        except Exception as exc:
+            raise Stop(f"Base did not answer ({type(exc).__name__}). Wait a minute and run payout again.")
+        need(not answer.get("error"), "Base did not answer the question. Wait a minute and run payout again.")
+        return answer.get("result")
+
+    def bridge(self, *args):
+        """Runs bridge.py; returns (exit code, its lines without the time in front)."""
+        env = {k: v for k, v in os.environ.items() if k not in self.s}
+        r = subprocess.run([PYTHON, BRIDGE, "--env-file", ENV_FILE, *args], capture_output=True, text=True, env=env)
+        return r.returncode, [re.sub(r"^\d{4}-\S+ ", "", hide(l)) for l in (r.stdout + r.stderr).splitlines()]
+
+    def state(self):
+        return json.load(open(self.state_file))
+
+    # ── what this tool writes down ──────────────────────────────────────────
+    def note_path(self, burn):
+        return os.path.join(HOME, re.sub(r"[^0-9A-Za-z]", "-", burn) + ".json")
+
+    def note(self, burn):
+        path = self.note_path(burn)
+        return json.load(open(path)) if os.path.exists(path) else None
+
+    def write_note(self, burn, data):
+        path = self.note_path(burn)
+        with open(path + ".tmp", "w") as f:
+            json.dump(data, f, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(path + ".tmp", 0o600)
+        os.replace(path + ".tmp", path)
+        fd = os.open(HOME, os.O_RDONLY)
+        os.fsync(fd)
+        os.close(fd)
+
+    # ── checks ──────────────────────────────────────────────────────────────
+    def check_bridge(self, burn, rec):
+        """The bridge's own full check must call exactly this payout due, with nothing wrong anywhere."""
+        code, lines = self.bridge("--dry-run")
+        bad = [l for l in lines if l.startswith(("[ERROR]", "[CRITICAL]")) or (burn in l and "not pay" in l.lower())]
+        need(code == 0 and not bad, "the bridge says not to pay right now:\n  " + "\n  ".join(bad or lines[-3:]))
+        want = f"Payout due: {D(rec['amount']) / SATS:.8f} FIRC to {rec['firc_addr']} for burn {burn} "
+        need(any(want in l for l in lines), "the bridge does not list this payout as due any more. Run payout again.")
+        need(any("Peg OK" in l for l in lines), "the bridge did not say its coins match (Peg OK).")
+
+    def check_base(self, burn, rec):
+        """Reads the unwrap on Base itself, so a wrong or changed bridge record can't choose the address or amount."""
+        tx, index = burn.rsplit(":", 1)
+        need(int(self.base("eth_chainId"), 16) == int(self.s["BSC_CHAIN_ID"]), "the Base service is on another network.")
+        receipt = self.base("eth_getTransactionReceipt", tx)
+        need(receipt, "Base does not show this unwrap. Do not pay it, and ask for help.")
+        logs = [l for l in receipt["logs"] if int(l["logIndex"], 16) == int(index)]
+        need(int(receipt["status"], 16) == 1 and len(logs) == 1, "Base does not show this unwrap as successful.")
+        log = logs[0]
+        need(log["address"].lower() == self.s["WFIRC_CONTRACT_ADDRESS"].lower() and log["topics"][0] == REDEEMED,
+             "that record on Base is not an unwrap of your token.")
+        data = bytes.fromhex(log["data"][2:])
+        at = int.from_bytes(data[32:64], "big")
+        text = data[at + 32:at + 32 + int.from_bytes(data[at:at + 32], "big")].decode()
+        need(int.from_bytes(data[:32], "big") == rec["amount"] and text.strip().lower() == rec["firc_addr"].lower(),
+             "Base shows a different amount or address than the bridge. Do not pay it, and ask for help.")
+        final = self.base("eth_getBlockByNumber", "finalized", False)
+        need(final and int(final["number"], 16) >= int(receipt["blockNumber"], 16), "this unwrap is not final on Base yet. Try again later.")
+
+    def check_not_paid(self, rec):
+        st = self.state()
+        known = {r.get("firc_txid") for r in st["paid_unwraps"].values()} | {r.get("refund_txid") for r in st["rejected_unwraps"].values()}
+        for t in self.node("listtransactions", "*", 100000, 0, "true"):
+            if (t.get("category") == "send" and t.get("address") == rec["firc_addr"] and t["txid"] not in known
+                    and not t.get("abandoned") and t.get("confirmations", 0) >= 0):
+                raise Stop(f"the holding wallet already sent {firc(abs(sats(t['amount'])))} FIRC to that address, in payment "
+                           f"{t['txid']}, and it isn't recorded. Do not pay again. Send a photo of this.")
+
+    # ── making the payment ──────────────────────────────────────────────────
+    def pick_coins(self, amount):
+        """Coins whose total is the amount exactly, or leaves change big enough to come back whole."""
+        coins = [u for u in self.node("listunspent", 1, 9999999, json.dumps([self.hold])) if u.get("spendable")]
+        coins.sort(key=lambda u: sats(u["amount"]))
+        exact = [u for u in coins if sats(u["amount"]) == amount]
+        single = [u for u in coins if sats(u["amount"]) >= amount + MIN_CHANGE]
+        if exact or single:
+            return (exact or single)[:1]
+        chosen, total = [], 0
+        for u in reversed(coins):
+            chosen.append(u)
+            total += sats(u["amount"])
+            if total == amount or total >= amount + MIN_CHANGE:
+                return chosen
+        raise Stop(f"the holding wallet has only {firc(total)} FIRC ready to spend, and {firc(amount)} is needed. "
+                   "If you just paid another unwrap, wait for one block and try again.")
+
+    def build(self, rec):
+        amount, to = rec["amount"], rec["firc_addr"]
+        coins = self.pick_coins(amount)
+        change = sum(sats(u["amount"]) for u in coins) - amount
+        outputs = [{to: str(D(amount) / SATS)}] + ([{self.hold: str(D(change) / SATS)}] if change else [])
+        raw = self.node("createrawtransaction", json.dumps([{"txid": u["txid"], "vout": u["vout"]} for u in coins]), json.dumps(outputs))
+        funded = self.node("fundrawtransaction", raw, json.dumps({"changeAddress": self.hold, "subtractFeeFromOutputs": [0]}))
+        tx = self.node("decoderawtransaction", funded["hex"])
+        # read the finished payment back and check it, whatever the wallet did
+        value = {}
+        for o in tx["vout"]:
+            k = o["scriptPubKey"]
+            a = k.get("address") or (k.get("addresses") or ["?"])[0]
+            value[a] = value.get(a, 0) + sats(o["value"])
+        ours = {(u["txid"], u["vout"]) for u in coins}
+        need({(i["txid"], i["vout"]) for i in tx["vin"]} == ours, "the wallet picked other coins than asked. Nothing was sent.")
+        need(set(value) == {to} | ({self.hold} if change else set()) and value.get(self.hold, 0) == change, "the change is not right. Nothing was sent.")
+        need(amount - MAX_FEE <= value[to] < amount, "the network fee is not right. Nothing was sent.")
+        signed = self.node("signrawtransactionwithwallet", funded["hex"])
+        need(signed.get("complete"), "the wallet could not sign the payment. Nothing was sent.")
+        test = self.node("testmempoolaccept", json.dumps([signed["hex"]]))[0]
+        need(test["allowed"], "the FierCoin network would refuse it. Nothing was sent.")
+        return {"txid": tx["txid"], "hex": signed["hex"], "gets": value[to]}
+
+    def confirmations(self, txid):
+        try:
+            return self.node("gettransaction", txid)["confirmations"]
+        except NodeError:
+            return None
+
+    def send(self, burn, n):
+        """Sends the payment written in the note. Sending the same one twice is harmless: it is one payment."""
+        try:
+            self.node("sendrawtransaction", n["hex"])
+        except NodeError as exc:
+            if self.confirmations(n["txid"]) is None:
+                raise Stop(f"FierCoin did not take the payment ({exc}). Send a photo of this. Running payout again tries "
+                           "the same payment, never a second one.")
+        self.write_note(burn, {**n, "status": "sent", "sent_at": time.time()})
+
+    # ── recording it ────────────────────────────────────────────────────────
+    def record(self, burn, txid):
+        told = False
+        while (self.confirmations(txid) or 0) < 1:
+            if not told:
+                print("\nWaiting for a FierCoin block. This can take a while, so leave the window open.")
+                print("If it closes, run payout again. It picks up right here.")
+                told = True
+            time.sleep(WAIT)
+        print("\nThe payment is in a block. Recording it on the bridge...")
+        shutil.copy2(self.state_file, os.path.join(HOME, "bridge-records-before-last-payout.json"))
+        n = self.note(burn) or {"txid": txid}
+        # "restart" is remembered, so a run that was cut off here still gets the bridge started again
+        running = subprocess.run(["systemctl", "is-active", "--quiet", SERVICE]).returncode == 0 or n.get("restart", False)
+        if running:
+            self.write_note(burn, {**n, "restart": True})
+            subprocess.run(["systemctl", "stop", SERVICE], check=True)
+        try:
+            code, lines = self.bridge("--mark-paid", burn, txid)
+        finally:
+            if running:
+                subprocess.run(["systemctl", "start", SERVICE], check=True)
+        paid = self.state()["paid_unwraps"].get(burn, {})
+        if code or paid.get("firc_txid") != txid:
+            raise Stop("the payment went out, but it is NOT recorded yet. Don't pay again. Send a photo of this, or run payout again later:\n  "
+                       + "\n  ".join(lines[-4:]))
+        for l in lines:
+            if l.startswith("[CRITICAL]"):
+                print("  " + l)
+        self.write_note(burn, {"txid": txid, "gets": n.get("gets"), "status": "recorded", "recorded_at": time.time()})
+        self.summary(running)
+
+    def summary(self, running=None):
+        _, lines = self.bridge("--dry-run")
+        get = lambda p: next((m.group(1) for l in lines if (m := re.search(p, l))), "?")
+        print("\n  DONE. Paid and recorded.")
+        print(f"  wFIER that exist:   {get(r'WFIRC supply: ([0-9.]+)')}")
+        print(f"  FIRC behind them:   {get(r'Custodian balance: ([0-9.]+)')}")
+        print("  Do they match?      " + ("Yes" if any("Peg OK" in l for l in lines) else "NO. Send a photo of this."))
+        if running is not None:
+            active = subprocess.run(["systemctl", "is-active", "--quiet", SERVICE]).returncode == 0
+            print("  Bridge running:     " + ("Yes" if active else "NO. Send a photo of this."))
+        left = len(self.state()["payouts_due"])
+        print(f"  Payouts waiting:    {left}" + ("   (run payout again for the next one)" if left else ""))
+
+    # ── the run ─────────────────────────────────────────────────────────────
+    def run(self, look=False, outside=None):
+        due = sorted(self.state()["payouts_due"].items(), key=lambda kv: (kv[1]["block"], kv[1].get("log_index", 0)))
+        if not due:
+            print("Nobody is waiting for a payout. Nothing to do.")
+            return
+        # a payment this tool already made comes first: finish that one
+        for burn, rec in due:
+            n = self.note(burn)
+            if n:
+                need(not outside or outside == n["txid"], f"this unwrap was already paid with payment {n['txid']}.")
+                print(f"The payout of {firc(rec['amount'])} FIRC to {rec['firc_addr']} was already made,\nin payment {n['txid']}. Finishing it, not paying again.")
+                if look:
+                    return
+                if self.confirmations(n["txid"]) is None:
+                    need(n.get("hex"), "FierCoin does not know that payment. Don't pay again. Send a photo of this.")
+                    self.send(burn, n)
+                return self.record(burn, n["txid"])
+        if outside:
+            need(len(due) == 1, "more than one unwrap is waiting, so it isn't clear which one that payment was for. Ask for help.")
+            need(self.confirmations(outside) is not None, "the server does not see that payment from the holding address yet. "
+                 "Don't pay again. Check the number, wait a few minutes and run this again.")
+            return self.record(due[0][0], outside)
+        held = [r for _, r in due if r["status"] == "hold"]
+        for r in held:
+            print(f"ON HOLD, don't pay: {firc(r['amount'])} FIRC to {r['firc_addr']}\n  Why: {hide(r.get('hold', 'no reason given'))}\n")
+        ready = [(k, r) for k, r in due if r["status"] == "due"]
+        need(ready, "the bridge is holding every payout. Send a photo of this." if held and len(held) == len(due)
+             else "the bridge is still checking a new unwrap. Try again in a few minutes.")
+        burn, rec = ready[0]
+        self.check_bridge(burn, rec)
+        self.check_base(burn, rec)
+        self.check_not_paid(rec)
+        who = rec.get("evm_addr", "?")
+        print("\n  FierCoin payout" + (f", 1 of {len(ready)} waiting" if len(ready) > 1 else ""))
+        print("  " + "-" * 62)
+        print(f"  Owed:          {firc(rec['amount'])} FIRC")
+        print(f"  Pay to:        {rec['firc_addr']}")
+        print(f"  Unwrapped by:  {who}" + (f"\n                 on {when(rec['burn_time'])}" if rec.get("burn_time") else ""))
+        print("  Checked:       bridge OK, Base OK, not paid before")
+        info = self.node("getaddressinfo", self.hold)
+        if not info.get("ismine"):
+            print("\nThe holding wallet's key isn't on this server, so pay it from the computer that has it:")
+            print(f"  send {firc(rec['amount'])} FIRC to the address above, with \"Subtract fee from amount\" ticked,")
+            print(f"  and the change going back to {self.hold}")
+            print("Then run:  payout --record PAYMENT_NUMBER")
+            return
+        n = self.build(rec)
+        print(f"  They receive:  {firc(n['gets'])} FIRC (network fee {firc(rec['amount'] - n['gets'])})")
+        print("  " + "-" * 62)
+        if look:
+            print("\nOnly looking. Nothing was sent.")
+            return
+        print("\n  This can't be undone.")
+        if input("  Type PAY to send it, or press Enter to stop: ").strip() != "PAY":
+            print("\nStopped. Nothing was sent.")
+            return
+        need(self.state()["payouts_due"].get(burn, {}).get("status") == "due", "this payout changed while you were looking. Nothing was sent. Run payout again.")
+        n["status"] = "sending"
+        self.write_note(burn, n)          # written down first, so a crash can never lead to a second payment
+        self.send(burn, n)
+        print(f"\n  PAID. Payment number: {n['txid']}")
+        self.record(burn, n["txid"])
+
+
+def main():
+    args = sys.argv[1:]
+    look, outside = args == ["--look"], None
+    if len(args) == 2 and args[0] == "--record" and TXID.fullmatch(args[1].lower()):
+        outside = args[1].lower()
+    elif args and not look:
+        print(__doc__)
+        return 0 if args[0] in ("-h", "--help") else 2
+    # Ctrl+C or a closed window ends it cleanly, with the bridge started again
+    signal.signal(signal.SIGHUP, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    try:
+        p = Payout()
+        lock = open(os.path.join(HOME, "lock"), "w")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Stop("payout is already running in another window.")
+        p.run(look, outside)
+        return 0
+    except Stop as exc:
+        print(f"\nSTOPPED: {exc}")
+    except NodeError as exc:
+        print(f"\nSTOPPED: FierCoin did not answer as expected ({exc}).\nSend a photo of this. It is safe to run payout again.")
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped. If a payment was already sent, run payout again to finish recording it.")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
