@@ -5,7 +5,7 @@ name: FierCoin hourly check
 
 on:
   schedule:
-    - cron: "37 * * * *"
+    - cron: "41 * * * *"
   workflow_dispatch:
     inputs:
       practice:
