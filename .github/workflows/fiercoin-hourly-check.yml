@@ -1,0 +1,49 @@
+# Looks at FierCoin once an hour and tells the owner, with a GitHub issue, when no block has come, a
+# deposit or an unwrap waits, or the server doesn't answer. See fiercoin-release/watch/README.md.
+# It only reads public data. Its one right is to write issues in this project. No secrets.
+name: FierCoin hourly check
+
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+    inputs:
+      practice:
+        description: "Send a practice alert"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "fiercoin-release/watch/**"
+      - ".github/workflows/fiercoin-hourly-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: The check's own tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -v -s fiercoin-release/watch
+      - name: Look at the real FierCoin, without telling anyone
+        run: python3 fiercoin-release/watch/watch.py
+
+  look:
+    name: Look at FierCoin
+    if: github.event_name != 'pull_request' && github.repository == 'NEST4FIER/gittest'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency: fiercoin-hourly-check
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 fiercoin-release/watch/watch.py --report $PRACTICE
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRACTICE: ${{ inputs.practice && '--try-alert' || '' }}

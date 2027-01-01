@@ -1,0 +1,13 @@
+{
+  "explorer": "https://68-183-155-121.sslip.io",
+  "base_rpcs": [
+    "https://mainnet.base.org",
+    "https://base-rpc.publicnode.com"
+  ],
+  "wfier_contract": "0xBd450459D86bACC61D590EAbfa025A592E7a29c8",
+  "max_minutes_without_block": 60,
+  "max_hours_deposit_waits": 6,
+  "max_minutes_unwrap_waits": 30,
+  "ignore_deposits": [],
+  "ignore_unwraps": []
+}
