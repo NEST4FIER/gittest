@@ -245,7 +245,7 @@ def chapter(number, title, part=None):
     label = f"Chapter {number}" if isinstance(number, int) else number
     if isinstance(number, int):
         tl = f"{number}."
-    elif number.startswith("Appendix"):
+    elif number.startswith(("Appendix", "Project")):
         tl = number + ":"
     else:
         tl = None
