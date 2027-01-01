@@ -439,6 +439,13 @@ main .fg-code { -webkit-box-decoration-break: clone; box-decoration-break: clone
       </div>
     </div>
 
+    <!-- under every tab: the messages above send people to the bridge's operator -->
+    <div class="info-box" id="contact" style="margin:22px 0 0;">
+      <div class="lbl fg-label">Need help?</div>
+      Something went wrong with a wrap or a burn? Write to the bridge's operator on X: <a href="https://x.com/Fier_Coin" target="_blank" rel="noopener">@Fier_Coin</a>. Give the transaction ID and your address.
+      <small>Only trust that account. Others may answer and pretend to help. Nobody needs your recovery words, password or private key: never give them to anyone.</small>
+    </div>
+
   </section>
 </div>
 </main>
@@ -726,7 +733,7 @@ function showStatus(d) {
     el.append("Your payment is registered, but the bridge's server doesn't see it in a block right now. " +
       "That happens for a few minutes after the server restarts, or when the FierCoin network replaces a block: " +
       "the payment is then normally in a block again within minutes, and your wrap goes on by itself. " +
-      "If your wallet shows the payment as failed, or this stays for more than an hour, contact the bridge operator.");
+      "If your wallet shows the payment as failed, or this stays for more than an hour, contact the bridge operator (see \"Need help?\" below).");
     const t = document.createElement("small");
     t.style.display = "block";
     t.textContent = "Payment: " + d.txid;
@@ -748,7 +755,7 @@ function showStatus(d) {
     el.append(t);
   } else if (d.status === "stopped") {
     el.className = "msg err";
-    el.append("The bridge operator stopped or changed this wrap's registration by hand. Please contact the bridge operator about it.");
+    el.append("The bridge operator stopped or changed this wrap's registration by hand. Please contact the bridge operator about it (see \"Need help?\" below).");
     const t = document.createElement("small");
     t.style.display = "block";
     t.textContent = "Deposit: " + d.txid;
@@ -829,7 +836,7 @@ async function registerTxid() {
       const other = /^No wrap request asked for exactly ([0-9]+\.[0-9]{8}) FIRC/.exec(d.error || "");
       showMsg("paid-msg", r.status === 409 ? "info" : "err", other
         ? "This payment was " + plainAmount(other[1]) + " FIRC, not the exact " + exact + " FIRC of this wrap, so it couldn't be matched to you. " +
-          "Don't pay again. Give this transaction ID and your Base address to the bridge's operator, who has to fix it by hand."
+          "Don't pay again. Give this transaction ID and your Base address to the bridge's operator (see \"Need help?\" below), who has to fix it by hand."
         : d.error || ("The bridge's server said " + r.status + "."));
     }
     refreshRequest();
