@@ -15,6 +15,10 @@ A plain-English, printable guide for total beginners: from your first line of Py
 
 Includes 30+ vector diagrams (flowcharts, network layers, the TCP handshake, an isolated lab setup and more), data charts (password-cracking times, CVSS severity scale, a 12-week Gantt plan) and 40+ tables.
 
+## Companion: Hacking on a Raspberry Pi
+
+Ready for hands-on practice? [`pi/`](pi/) has a 35-page printable project book: set up and harden a Raspberry Pi, then scan your own network, run Pi-hole, sniff traffic, attack a practice web shop, build a honeypot and wire up an alarm light.
+
 ## Rebuild the PDF
 
 ```bash
