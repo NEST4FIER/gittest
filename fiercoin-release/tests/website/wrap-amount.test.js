@@ -26,6 +26,17 @@ function element() {
   return el;
 }
 
+test('the page says how to reach the operator, whichever tab is open', () => {
+  const body = html.slice(html.indexOf('<body'), html.indexOf('<footer'));
+  const at = body.indexOf('id="contact"');
+  assert.ok(at > 0, 'there is a contact box');
+  assert.match(body.slice(at), /Need help\?[\s\S]*href="https:\/\/x\.com\/Fier_Coin"[\s\S]*never give them to anyone/);
+  // it must sit outside the tabs' panes: only one pane is shown at a time
+  const last = body.slice(body.lastIndexOf('<div class="tab-pane', at), body.lastIndexOf('<div', at));
+  assert.equal(last.match(/<div\b/g).length, last.match(/<\/div>/g).length, 'the last pane is closed before it');
+  assert.match(script, /see \\"Need help\?\\" below/);
+});
+
 // Opens the page. `answer` is what the server says to a registration; `earlier` is a wrap asked for in
 // an earlier visit; `clipboard` and `byHand` say whether the browser lets the page copy.
 function open({ exact = '100.00527174', created = now(), answer, earlier = false, clipboard = true, byHand = false } = {}) {

@@ -184,8 +184,9 @@ there. If the old app doesn't start any more, begin with step 5.
    Then make one new backup of each wallet: on a phone with a full storage, versions before
    0.21.4.4-3 could say "Saved" about an empty file. The new version says it if a backup failed.
 
-- If the phone refuses the update, leave the old app as it is and ask for help. Your wallet is
-  still in it.
+- If the phone refuses the update, leave the old app as it is and ask for help on X:
+  https://x.com/Fier_Coin
+  Your wallet is still in the old app.
 
 
 ON AN IPHONE
@@ -454,8 +455,10 @@ On the FierCoin website, open the "Wrap" tab.
    within 24 hours of asking for the wrap, open "Check your payment" on the same page, paste
    your payment's transaction ID and click "Check my payment". The page tells you if the
    amount was wrong. If it was, or the box is gone, send the transaction ID and your Base
-   address to the person who runs the bridge: they have to fix it by hand. Never send anyone
-   your recovery words or password.
+   address to the person who runs the bridge: they have to fix it by hand. Write to them on
+   X: https://x.com/Fier_Coin
+   Only trust that account: others may pretend to help. Never send anyone your recovery words
+   or password.
    The fee goes on top: on the PC leave "Subtract fee from amount" unticked, and on a phone
    don't use "Max" or "Send everything".
    Then wait: the payment needs 6 confirmations, and after that the same amount of wFIER
