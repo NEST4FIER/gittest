@@ -450,32 +450,44 @@ On the FierCoin website, open the "Wrap" tab.
    shown: that's how the bridge knows the payment is yours. It can't match any other amount
    by itself. Pay it only once. For another wrap, get new details and send only what they
    show, never an amount or address saved before.
+   Sent a different amount by mistake? Don't pay again. Once the payment is in a block, and
+   within 24 hours of asking for the wrap, open "Check your payment" on the same page, paste
+   your payment's transaction ID and click "Check my payment". The page tells you if the
+   amount was wrong. If it was, or the box is gone, send the transaction ID and your Base
+   address to the person who runs the bridge: they have to fix it by hand. Never send anyone
+   your recovery words or password.
    The fee goes on top: on the PC leave "Subtract fee from amount" unticked, and on a phone
    don't use "Max" or "Send everything".
-   Then wait: after 6 confirmations the same amount of wFIER arrives in MetaMask (to see it,
-   import the token: see "Contract" below). That takes about 15 minutes when many people
-   mine. It can take hours at quiet times, when Base is slow, or when the person who holds
-   the FIRC must first confirm by hand that it arrived. To see how it's going, open the Wrap
-   page again in the same browser.
+   Then wait: the payment needs 6 confirmations, and after that the same amount of wFIER
+   arrives in MetaMask (to see it, import the token: see "Contract" below). The confirmations
+   alone take about 15 minutes when many people mine. The whole wrap often takes hours: at
+   quiet times, when Base is slow, or when the person who holds the FIRC must first confirm by
+   hand that it arrived. To see how it's going, open the Wrap page again in the same browser.
 2. Unwrap (wFIER to FIRC): on the same page, open "Unwrap" and give your firc1... address
-   and the amount, at least 0.1 wFIER. Click "Connect MetaMask", then "Burn wFIER", and
-   confirm in MetaMask. On a phone, open the Wrap page in the MetaMask app's own browser:
-   other browsers can't reach MetaMask. Once the burn is final on Base, the FIRC, less the
-   FierCoin network fee, is sent to you by hand, so it can take hours.
+   and the amount, at least 0.1 wFIER. Click "Connect your wallet" and pick the wallet that
+   holds your wFIER: MetaMask or any other wallet in your browser. Then click "Burn wFIER".
+   The page shows "Check your burn": read it, click the burn button there and confirm in your
+   wallet. A burn can't be undone. Once it is final on Base, the FIRC, less the FierCoin
+   network fee, is sent to you by hand, so it can take hours.
+   Wallet app on a phone? Open the Wrap page in the app's own browser: other browsers on the
+   phone can't reach the wallet.
+   Your wallet isn't listed? Under "Connect your wallet", open "Burn on BaseScan instead" and
+   follow its steps. The page checks your address and amount and gives you two values to paste.
 - Contract: 0xBd450459D86bACC61D590EAbfa025A592E7a29c8 on Base (chain ID 8453).
   To see your wFIER, switch MetaMask to Base, then import the token with this address.
   Symbol: wFIER. Decimals: 8. Other tokens can copy the name: only this address is wFIER.
-- Base not in your MetaMask yet? "Connect MetaMask" on the Unwrap tab offers to add it.
+- Base not in your wallet yet? "Connect your wallet" on the Unwrap tab offers to add it.
   Or add it by hand: network name Base, chain ID 8453, currency symbol ETH,
   RPC URL https://mainnet.base.org
   and block explorer https://basescan.org
 - It is custodial: one person holds the FIRC behind every wFIER. Only wrap what you're
   happy to trust them with, and check the deposit address on the official website.
-- You need a little ETH on Base in MetaMask to pay the network fee when you unwrap.
-  Wrapping needs no ETH.
-- Burn wFIER only on the Wrap page: it checks your address and amount first. Anywhere
-  else, a burn with a mistyped FierCoin address still goes through, and the bridge can't
-  send FIRC to it.
+- You need a little ETH on Base, in the wallet that holds your wFIER, to pay the network fee
+  when you unwrap. Wrapping needs no ETH.
+- Always start a burn on the Wrap page, also when you burn on BaseScan: it checks your address
+  and amount first. Without that, a burn with a mistyped FierCoin address still goes through,
+  and the bridge can't send FIRC to it. Never just send wFIER to the contract or to the
+  bridge: that pays nothing out.
 - An older token, WFIRC on BNB Smart Chain (0x80dF93531922dc14e9cb1C8197c112A73D8fb0E0),
   is not wFIER. The website no longer wraps or unwraps it. Older copies of this guide call
   it wFIERC. In MetaMask, import only the Base contract above.
